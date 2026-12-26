@@ -163,6 +163,15 @@ private data class Gap(
     val end: Instant
 )
 
+/**
+ * The part of a gap that can be tracked, or null if there is none. The future can't be tracked, and neither can
+ * anything after the start of a running timer.
+ */
+internal fun capGap(start: Instant, end: Instant, activeStart: Instant?, now: Instant): Pair<Instant, Instant>? {
+    val cappedEnd = minOf(end, activeStart ?: now, now)
+    return if (start < cappedEnd) start to cappedEnd else null
+}
+
 private fun computeIntervalsAndGaps(
     intervals: List<Interval>,
     dayStart: Instant,

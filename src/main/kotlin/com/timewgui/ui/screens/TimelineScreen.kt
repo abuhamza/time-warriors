@@ -27,19 +27,23 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.timewgui.domain.model.Interval
+import com.timewgui.domain.model.TimewarriorDateFormat
 import com.timewgui.ui.components.DayTimeline
+import com.timewgui.ui.components.FillGapDialog
 import com.timewgui.ui.components.IntervalDetailPanel
 import com.timewgui.ui.components.IntervalList
 import com.timewgui.ui.components.WeekTimeline
+import com.timewgui.ui.components.capGap
 import com.timewgui.ui.theme.LocalTimewColors
 import com.timewgui.ui.theme.TimewDimensions
 import com.timewgui.viewmodel.TimelineViewModel
 import com.timewgui.viewmodel.ViewMode
 import com.timewgui.viewmodel.TagViewModel
 import kotlinx.datetime.DatePeriod
-import kotlinx.datetime.LocalDate
 import kotlinx.datetime.minus
 import kotlinx.datetime.plus
+import kotlin.time.Clock
+import kotlin.time.Instant
 
 @Composable
 fun TimelineScreen(
@@ -49,6 +53,7 @@ fun TimelineScreen(
 ) {
     val colors = LocalTimewColors.current
     var selectedInterval by remember { mutableStateOf<Interval?>(null) }
+    var pendingGap by remember { mutableStateOf<Pair<Instant, Instant>?>(null) }
 
     LaunchedEffect(Unit) {
         timelineViewModel.switchViewMode(ViewMode.DAY)
@@ -173,7 +178,14 @@ fun TimelineScreen(
                             intervals = timelineViewModel.intervals,
                             tagColors = tagColorsMap,
                             onIntervalSelected = { selectedInterval = it },
-                            onGapClicked = { _, _ -> }
+                            onGapClicked = { gapStartInstant, gapEndInstant ->
+                                val activeStart = timelineViewModel.intervals.find { it.isActive }?.start
+                                capGap(gapStartInstant, gapEndInstant, activeStart, Clock.System.now())?.let {
+                                    // Filling a gap shifts interval IDs, so an open edit panel would act on the wrong one
+                                    selectedInterval = null
+                                    pendingGap = it
+                                }
+                            }
                         )
                         Column(
                             modifier = Modifier
@@ -227,6 +239,22 @@ fun TimelineScreen(
                 selectedInterval = null
             },
             onDismiss = { selectedInterval = null }
+        )
+    }
+
+    pendingGap?.let { (start, end) ->
+        FillGapDialog(
+            start = start,
+            end = end,
+            onConfirm = {
+                timelineViewModel.createIntervalForGap(
+                    TimewarriorDateFormat.format(start),
+                    TimewarriorDateFormat.format(end),
+                    emptyList()
+                )
+                pendingGap = null
+            },
+            onDismiss = { pendingGap = null }
         )
     }
 }
