@@ -1,5 +1,6 @@
 package com.timewgui.domain.cli
 
+import com.timewgui.domain.model.Interval
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
@@ -13,6 +14,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
+import kotlin.time.Instant
 import kotlin.time.measureTime
 
 class TimewCliTest {
@@ -59,5 +61,19 @@ class TimewCliTest {
         // UNDISPATCHED matches view models launching on Dispatchers.Main.immediate
         (1..30).map { launch(start = CoroutineStart.UNDISPATCHED) { cli.deleteInterval(it) } }.joinAll()
         assertEquals((1..30).map { "delete @$it" }, timew.calls())
+    }
+
+    @Test
+    fun `no other command runs between looking up an interval's id and acting on it`() = runBlocking {
+        val interval = Interval(7, Instant.parse("2026-01-15T08:00:00Z"), Instant.parse("2026-01-15T09:00:00Z"))
+        val timew = ScriptedTimew(dir, intervals = listOf(interval))
+        val cli = timew.cli()
+        (1..10).flatMap {
+            listOf(
+                launch(start = CoroutineStart.UNDISPATCHED) { cli.onInterval(interval) { id -> cli.deleteInterval(id) } },
+                launch(start = CoroutineStart.UNDISPATCHED) { cli.start() }
+            )
+        }.joinAll()
+        assertEquals(List(10) { listOf("export", "delete @7", "start") }.flatten(), timew.calls())
     }
 }

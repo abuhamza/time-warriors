@@ -3,6 +3,7 @@ package com.timewgui.domain.cli
 import com.timewgui.domain.model.Interval
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.asExecutor
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -11,6 +12,7 @@ import java.io.File
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.TimeoutException
+import kotlin.coroutines.CoroutineContext
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
@@ -69,7 +71,10 @@ open class TimewCli(
      * Executes a timew command and captures stdout/stderr.
      * The lock is taken before switching dispatcher so commands run in the order callers issue them.
      */
-    private suspend fun execute(vararg args: String): Result<String> = executeMutex.withLock {
+    private suspend fun execute(vararg args: String): Result<String> =
+        if (currentCoroutineContext()[LockHeld] != null) run(args) else executeMutex.withLock { run(args) }
+
+    private suspend fun run(args: Array<out String>): Result<String> =
         withContext(Dispatchers.IO) {
             try {
                 val process = ProcessBuilder(listOf(timewCommand) + args)
@@ -114,7 +119,36 @@ open class TimewCli(
                 )
             }
         }
+
+    /** Marks a coroutine that already holds [executeMutex], which is not reentrant. */
+    private object LockHeld : CoroutineContext.Element, CoroutineContext.Key<LockHeld> {
+        override val key get() = this
     }
+
+    /**
+     * Runs [action] with the ID [interval] has now. timew renumbers intervals whenever one is added or removed,
+     * so an ID read earlier may belong to another interval. Fails without running [action] if the interval was
+     * removed or changed since it was read; a timer that has only been stopped still counts as the same interval.
+     * The lock is held throughout, so no other command from the app can shift the ID in between.
+     */
+    suspend fun onInterval(interval: Interval, action: suspend (id: Int) -> Result<Unit>): Result<Unit> =
+        executeMutex.withLock {
+            withContext(LockHeld) {
+                exportIntervals().fold(
+                    onSuccess = { current ->
+                        val match = current.find {
+                            it.start == interval.start && (interval.isActive || it.end == interval.end) &&
+                                it.tags == interval.tags && it.annotation == interval.annotation
+                        }
+                        if (match != null) action(match.id)
+                        else Result.failure(
+                            TimewException("This interval was changed or removed since you opened it. Open it again and retry.")
+                        )
+                    },
+                    onFailure = { Result.failure(it) }
+                )
+            }
+        }
 
     suspend fun start(tags: List<String> = emptyList(), startTime: String? = null): Result<Unit> {
         val args = mutableListOf<String>()

@@ -1,0 +1,89 @@
+package com.timewgui.viewmodel
+
+import com.timewgui.domain.cli.ScriptedTimew
+import com.timewgui.domain.model.Interval
+import com.timewgui.ui.components.formatInstantToTime
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.setMain
+import org.junit.jupiter.api.io.TempDir
+import java.io.File
+import java.util.concurrent.CopyOnWriteArrayList
+import kotlin.test.AfterTest
+import kotlin.test.BeforeTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.Instant
+
+/** The detail panel holds an interval as it was when opened; timew renumbers intervals whenever one is added. */
+@OptIn(ExperimentalCoroutinesApi::class)
+class StaleIntervalTest {
+
+    @TempDir
+    lateinit var dir: File
+
+    private val errors = CopyOnWriteArrayList<String>()
+
+    private val shown = Interval(2, Instant.parse("2026-01-15T08:00:00Z"), Instant.parse("2026-01-15T10:00:00Z"), listOf("a"))
+    private val other = Interval(1, Instant.parse("2026-01-15T10:00:00Z"), Instant.parse("2026-01-15T12:00:00Z"), listOf("b"))
+    private val timer = Interval(1, Instant.parse("2026-01-15T13:00:00Z"))
+    private val afterTimerStart = listOf(shown.copy(id = 3), other.copy(id = 2), timer)
+
+    @BeforeTest
+    fun setUp() = Dispatchers.setMain(Dispatchers.Unconfined)
+
+    @AfterTest
+    fun tearDown() = Dispatchers.resetMain()
+
+    /** Runs [action] while timew holds [current] and returns the commands that change data. */
+    private fun changes(current: List<Interval>, action: TimelineViewModel.() -> Unit): List<String> {
+        val timew = ScriptedTimew(dir, intervals = current)
+        val vm = TimelineViewModel(timew.cli()) { errors += it }
+        timew.awaitCalls(1) // the initial refresh
+        vm.action()
+        val deadline = System.nanoTime() + 5.seconds.inWholeNanoseconds
+        // initial refresh, ID lookup, closing refresh
+        while (timew.calls().count { it.startsWith("export") } < 3 && System.nanoTime() < deadline) Thread.sleep(10)
+        return timew.calls().filterNot { it.startsWith("export") }
+    }
+
+    @Test
+    fun `delete targets the shown interval after a timer shifted the ids`() {
+        assertEquals(listOf("delete @3"), changes(afterTimerStart) { deleteInterval(shown) })
+        assertEquals(emptyList(), errors)
+    }
+
+    @Test
+    fun `split targets the shown interval after a timer shifted the ids`() {
+        assertEquals(listOf("split @3"), changes(afterTimerStart) { splitInterval(shown) })
+    }
+
+    @Test
+    fun `save targets the shown interval after a timer shifted the ids`() {
+        val commands = changes(afterTimerStart) {
+            updateInterval(shown, formatInstantToTime(shown.start), formatInstantToTime(shown.end!!), listOf("c"), "note")
+        }
+        assertEquals(listOf("retag @3 c", "annotate @3 note"), commands)
+    }
+
+    @Test
+    fun `nothing is changed when the shown interval is gone`() {
+        assertEquals(emptyList(), changes(listOf(other)) { deleteInterval(shown) })
+        assertEquals(1, errors.size, "$errors")
+    }
+
+    @Test
+    fun `nothing is changed when another interval took its start time`() {
+        val replacement = shown.copy(tags = listOf("c"))
+        assertEquals(emptyList(), changes(listOf(replacement, other)) { deleteInterval(shown) })
+        assertEquals(1, errors.size, "$errors")
+    }
+
+    @Test
+    fun `a timer that was stopped after opening it is still the same interval`() {
+        val running = shown.copy(id = 1, end = null)
+        assertEquals(listOf("delete @2"), changes(listOf(shown, other)) { deleteInterval(running) })
+    }
+}

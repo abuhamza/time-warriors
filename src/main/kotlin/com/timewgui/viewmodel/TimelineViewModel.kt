@@ -99,9 +99,9 @@ class TimelineViewModel(
         }
     }
 
-    fun deleteInterval(id: Int) {
+    fun deleteInterval(interval: Interval) {
         scope.launch {
-            timewCli.deleteInterval(id)
+            timewCli.onInterval(interval) { timewCli.deleteInterval(it) }
                 .onFailure { e -> onError(e.message ?: "Failed to delete interval") }
             refreshIntervals()
         }
@@ -118,7 +118,6 @@ class TimelineViewModel(
         tags: List<String>,
         annotation: String?
     ) {
-        val id = interval.id
         val tz = TimeZone.currentSystemDefault()
         val oldStart = interval.start.toLocalDateTime(tz)
         val oldEnd = interval.end?.toLocalDateTime(tz)
@@ -130,9 +129,9 @@ class TimelineViewModel(
         val newEnd = endTime?.let { timewTime(oldStart.date, it) }
             .takeIf { endTime != oldEnd?.time?.toString()?.take(5) }
 
-        val steps = mutableListOf<suspend () -> Result<Unit>>()
-        newStart?.let { steps += { timewCli.modifyStart(id, it) } }
-        newEnd?.let { steps += { timewCli.modifyEnd(id, it) } }
+        val steps = mutableListOf<suspend (id: Int) -> Result<Unit>>()
+        newStart?.let { steps += { id -> timewCli.modifyStart(id, it) } }
+        newEnd?.let { steps += { id -> timewCli.modifyEnd(id, it) } }
         // timew rejects a start past the current end, so when moving later the end goes first
         if (newStart != null && oldEnd != null &&
             newStart >= timewTime(oldEnd.date, oldEnd.time.toString().take(5))
@@ -141,15 +140,16 @@ class TimelineViewModel(
         }
         if (tags != interval.tags) {
             // `timew retag` refuses an empty tag list
-            steps += { if (tags.isEmpty()) timewCli.removeTags(id, interval.tags) else timewCli.replaceTags(id, tags) }
+            steps += { id -> if (tags.isEmpty()) timewCli.removeTags(id, interval.tags) else timewCli.replaceTags(id, tags) }
         }
         if (annotation.orEmpty() != interval.annotation.orEmpty()) {
-            steps += { timewCli.annotate(id, annotation.orEmpty()) }
+            steps += { id -> timewCli.annotate(id, annotation.orEmpty()) }
         }
 
         scope.launch {
-            steps.firstNotNullOfOrNull { it().exceptionOrNull() }
-                ?.let { e -> onError(e.message ?: "Failed to update interval") }
+            timewCli.onInterval(interval) { id ->
+                steps.firstNotNullOfOrNull { step -> step(id).takeIf { it.isFailure } } ?: Result.success(Unit)
+            }.onFailure { e -> onError(e.message ?: "Failed to update interval") }
             refreshIntervals()
         }
     }
@@ -194,9 +194,9 @@ class TimelineViewModel(
         }
     }
 
-    fun splitInterval(id: Int) {
+    fun splitInterval(interval: Interval) {
         scope.launch {
-            timewCli.splitInterval(id)
+            timewCli.onInterval(interval) { timewCli.splitInterval(it) }
                 .onFailure { e -> onError(e.message ?: "Failed to split interval") }
             refreshIntervals()
         }

@@ -1,5 +1,8 @@
 package com.timewgui.domain.cli
 
+import com.timewgui.domain.model.Interval
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
 import org.junit.jupiter.api.Assumptions.assumeFalse
 import java.io.File
 import kotlin.time.Duration
@@ -7,16 +10,19 @@ import kotlin.time.Duration.Companion.seconds
 
 /**
  * Stands in for the real `timew` binary, which CI does not have: a shell script that logs its arguments,
- * then runs [body]. Skips the calling test on Windows, where a shell script can't be executed directly.
+ * answers `export` with [intervals] if given, then runs [body]. Skips the calling test on Windows, where a
+ * shell script can't be executed directly.
  */
-class ScriptedTimew(dir: File, body: String = "") {
+class ScriptedTimew(dir: File, body: String = "", intervals: List<Interval>? = null) {
     init {
         assumeFalse(System.getProperty("os.name").startsWith("Windows"), "needs a POSIX shell")
     }
 
     private val log = File(dir, "calls.log").apply { createNewFile() }
+    private val export = File(dir, "export.json").apply { writeText(Json.encodeToString(intervals.orEmpty())) }
+    private val answerExport = if (intervals == null) "" else "if [ \"$1\" = export ]; then exec cat '${export.path}'; fi"
     private val script = File(dir, "timew").apply {
-        writeText("#!/bin/sh\necho \"$*\" >> '${log.path}'\n$body\n")
+        writeText("#!/bin/sh\necho \"$*\" >> '${log.path}'\n$answerExport\n$body\n")
         setExecutable(true)
     }
 
