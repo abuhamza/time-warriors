@@ -2,12 +2,17 @@ package com.timewgui.domain.cli
 
 import com.timewgui.domain.model.Interval
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.asExecutor
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
-import java.io.BufferedReader
 import java.io.File
-import java.io.InputStreamReader
+import java.util.concurrent.CompletableFuture
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.TimeoutException
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
 
 /**
  * CLI integration service that wraps all `timew` commands.
@@ -15,7 +20,8 @@ import java.util.concurrent.TimeUnit
  */
 open class TimewCli(
     private val timewCommand: String = resolveTimewPath(),
-    private val workingDirectory: File? = null
+    private val workingDirectory: File? = null,
+    private val timeout: Duration = 30.seconds
 ) {
     companion object {
         /**
@@ -57,39 +63,56 @@ open class TimewCli(
         }
     }
     private val json = Json { ignoreUnknownKeys = true }
+    private val executeMutex = Mutex()
 
     /**
      * Executes a timew command and captures stdout/stderr.
+     * The lock is taken before switching dispatcher so commands run in the order callers issue them.
      */
-    private suspend fun execute(vararg args: String): Result<String> = withContext(Dispatchers.IO) {
-        try {
-            val process = ProcessBuilder(listOf(timewCommand) + args)
-                .redirectErrorStream(true)
-                .directory(workingDirectory)
-                .start()
+    private suspend fun execute(vararg args: String): Result<String> = executeMutex.withLock {
+        withContext(Dispatchers.IO) {
+            try {
+                val process = ProcessBuilder(listOf(timewCommand) + args)
+                    .redirectErrorStream(true)
+                    .directory(workingDirectory)
+                    .start()
 
-            val stdout = BufferedReader(InputStreamReader(process.inputStream))
-                .use { it.readText() }
+                // Read on another thread: a hung process never closes stdout, so reading here would block forever.
+                val stdout = CompletableFuture.supplyAsync(
+                    { process.inputStream.bufferedReader().use { it.readText() }.trim() },
+                    Dispatchers.IO.asExecutor()
+                )
+                val output = try {
+                    if (!process.waitFor(timeout.inWholeMilliseconds, TimeUnit.MILLISECONDS)) throw TimeoutException()
+                    stdout.get(timeout.inWholeMilliseconds, TimeUnit.MILLISECONDS)
+                } catch (_: TimeoutException) {
+                    process.descendants().forEach { it.destroyForcibly() }
+                    process.destroyForcibly()
+                    return@withContext Result.failure(
+                        TimewException("timew ${args.joinToString(" ")} timed out after $timeout")
+                    )
+                }
 
-            val exitCode = process.waitFor(30, TimeUnit.SECONDS)
-            if (exitCode) {
-                Result.success(stdout.trim())
-            } else {
+                val exitCode = process.exitValue()
+                if (exitCode == 0) {
+                    Result.success(output)
+                } else {
+                    Result.failure(
+                        TimewException(
+                            "timew ${args.joinToString(" ")} failed: ${output.ifEmpty { "exit code $exitCode" }}",
+                            output
+                        )
+                    )
+                }
+            } catch (e: Exception) {
                 Result.failure(
                     TimewException(
-                        "timew ${args.joinToString(" ")} failed with exit code $exitCode",
-                        stdout.trim()
+                        "Failed to execute timew: ${e.message}",
+                        null,
+                        e
                     )
                 )
             }
-        } catch (e: Exception) {
-            Result.failure(
-                TimewException(
-                    "Failed to execute timew: ${e.message}",
-                    null,
-                    e
-                )
-            )
         }
     }
 
@@ -159,21 +182,22 @@ open class TimewCli(
     suspend fun annotate(id: Int, annotation: String): Result<Unit> =
         execute("annotate", "@$id", annotation).map { }
 
-    open suspend fun exportIntervals(range: String? = null, tags: List<String> = emptyList()): Result<List<Interval>> =
-        withContext(Dispatchers.IO) {
-            val args = mutableListOf<String>()
-            range?.let { args.addAll(it.split(" ")) }
-            args.addAll(tags)
-            execute("export", *args.toTypedArray())
-                .mapCatching { output ->
-                    val trimmed = output.trim()
-                    if (trimmed.isBlank() || trimmed == "[]") {
-                        emptyList()
-                    } else {
-                        json.decodeFromString<List<Interval>>(trimmed)
-                    }
+    open suspend fun exportIntervals(range: String? = null, tags: List<String> = emptyList()): Result<List<Interval>> {
+        val args = mutableListOf<String>()
+        range?.let { args.addAll(it.split(" ")) }
+        args.addAll(tags)
+        val result = execute("export", *args.toTypedArray())
+        return withContext(Dispatchers.IO) {
+            result.mapCatching { output ->
+                val trimmed = output.trim()
+                if (trimmed.isBlank() || trimmed == "[]") {
+                    emptyList()
+                } else {
+                    json.decodeFromString<List<Interval>>(trimmed)
                 }
+            }
         }
+    }
 
     suspend fun getActiveTags(): Result<List<String>> =
         getActiveInterval().map { interval ->
