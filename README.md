@@ -122,7 +122,8 @@ Tasks are stored in `~/.config/timewgui/tasks.json`.
 ```bash
 make run              # Run in foreground
 make compile          # Compile (~12s incremental)
-make test             # Run all tests
+make test             # Run the unit tests
+make integration-test # Run the tests against the real timew
 make dev-feedback     # Full cycle: stop -> run-bg -> wait -> screenshot
 make clean            # Clean build artifacts
 make help             # Show all targets
@@ -130,12 +131,22 @@ make help             # Show all targets
 
 ### CI/CD
 
-GitHub Actions runs on every push and PR against `main`:
+Every pull request runs these checks in parallel:
 
-- **Build & test** on macOS, Ubuntu, and Windows
-- **Package** `.dmg`, `.deb`, and `.msi` on tagged releases (`v*`)
-- **Publish** a GitHub Release with all three packages
-- **Update** the Homebrew Cask and Debian APT repository automatically
+- **Build & test** on Ubuntu and Windows (macOS runs after the merge and before each release)
+- **Integration tests** against the real `timew`
+- **Debian package**: build, install and launch
+- **PR title**: must follow [Conventional Commits](https://www.conventionalcommits.org/), because it becomes the changelog entry
+
+On pull requests from forks, a maintainer must approve the checks before they run.
+
+Merging to `main` does not ship anything. [release-please](https://github.com/googleapis/release-please) keeps a release PR open with the next version and its changelog. Merging that PR:
+
+- **Tests and packages** `.dmg`, `.deb`, and `.msi`
+- **Publishes** a GitHub Release with all three packages
+- **Updates** the Homebrew Cask and Debian APT repository
+
+To retry a failed release, open Actions → Release → Run workflow and enter its tag.
 
 ## Contributing
 
@@ -163,7 +174,7 @@ Contributions are welcome! Here's how to get started:
 
 1. Run `make test` to verify all tests pass
 2. Run `make compile` to check for warnings
-3. Submit a pull request against `main` with a clear description of what and why
+3. Submit a pull request against `main` with a clear description of what and why, and a title such as `feat: export reports as CSV` or `fix: keep the selected range`
 
 ### Code Style
 
@@ -171,3 +182,7 @@ Contributions are welcome! Here's how to get started:
 - Keep composables focused — extract reusable components to `ui/components/`
 - Use `Dispatchers.IO` for CLI calls, `Dispatchers.Main.immediate` for UI state
 - Prefer `Canvas`-based rendering for timeline visualizations
+
+## Contributors
+
+Thank you to [everyone who has contributed](https://github.com/abuhamza/time-warriors/graphs/contributors), and to [@root-intruder](https://github.com/root-intruder) for most of version 1.5.0. Each release credits its contributors in the [release notes](https://github.com/abuhamza/time-warriors/releases).

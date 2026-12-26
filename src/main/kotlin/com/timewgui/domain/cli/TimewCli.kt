@@ -9,6 +9,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import java.io.File
+import java.nio.charset.Charset
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.TimeoutException
@@ -26,6 +27,8 @@ open class TimewCli(
     private val timeout: Duration = 30.seconds
 ) {
     companion object {
+        private const val NO_INTERVAL = "@999999999"
+
         /**
          * Ensures Timewarrior config and data directories exist so that
          * `timew` doesn't prompt interactively on first run.
@@ -47,6 +50,21 @@ open class TimewCli(
                 "/snap/bin/timew",               // Linux snap
             )
             return candidates.firstOrNull { File(it).canExecute() } ?: "timew"
+        }
+
+        /**
+         * Java encodes arguments in the system's locale, so without a UTF-8 one "café" would arrive as "caf?".
+         * In that case a shell rebuilds them from their UTF-8 bytes. Windows passes arguments as UTF-16.
+         */
+        private fun commandLine(command: List<String>): List<String> {
+            val passedIntact = File.separatorChar == '\\' || command.all { arg -> arg.all { it.code < 128 } } ||
+                Charset.forName(System.getProperty("sun.jnu.encoding")) == Charsets.UTF_8
+            if (passedIntact) return command
+            val words = command.joinToString(" ") { arg ->
+                val bytes = arg.toByteArray().joinToString("") { "\\0%03o".format(it.toInt() and 0xFF) }
+                "\"$(printf %b '$bytes')\""
+            }
+            return listOf("/bin/sh", "-c", "exec $words")
         }
 
         fun isAvailable(): Boolean {
@@ -71,13 +89,17 @@ open class TimewCli(
      * Executes a timew command and captures stdout/stderr.
      * The lock is taken before switching dispatcher so commands run in the order callers issue them.
      */
-    private suspend fun execute(vararg args: String): Result<String> =
-        if (currentCoroutineContext()[LockHeld] != null) run(args) else executeMutex.withLock { run(args) }
+    private suspend fun execute(vararg args: String): Result<String> = locked { run(args) }
+
+    /** Lets no other command run during [block], which may itself call [execute]. */
+    private suspend fun <T> locked(block: suspend () -> T): T =
+        if (currentCoroutineContext()[LockHeld] != null) block()
+        else executeMutex.withLock { withContext(LockHeld) { block() } }
 
     private suspend fun run(args: Array<out String>): Result<String> =
         withContext(Dispatchers.IO) {
             try {
-                val process = ProcessBuilder(listOf(timewCommand) + args)
+                val process = ProcessBuilder(commandLine(listOf(timewCommand) + args))
                     .redirectErrorStream(true)
                     .directory(workingDirectory)
                     .start()
@@ -132,29 +154,50 @@ open class TimewCli(
      * The lock is held throughout, so no other command from the app can shift the ID in between.
      */
     suspend fun onInterval(interval: Interval, action: suspend (id: Int) -> Result<Unit>): Result<Unit> =
-        executeMutex.withLock {
-            withContext(LockHeld) {
-                exportIntervals().fold(
-                    onSuccess = { current ->
-                        val match = current.find {
-                            it.start == interval.start && (interval.isActive || it.end == interval.end) &&
-                                it.tags == interval.tags && it.annotation == interval.annotation
-                        }
-                        if (match != null) action(match.id)
-                        else Result.failure(
-                            TimewException("This interval was changed or removed in the meantime. Select it again and retry.")
-                        )
-                    },
-                    onFailure = { Result.failure(it) }
-                )
-            }
+        locked {
+            exportIntervals().fold(
+                onSuccess = { current ->
+                    val match = current.find {
+                        it.start == interval.start && (interval.isActive || it.end == interval.end) &&
+                            it.tags == interval.tags && it.annotation == interval.annotation
+                    }
+                    if (match != null) action(match.id)
+                    else Result.failure(
+                        TimewException("This interval was changed or removed in the meantime. Select it again and retry.")
+                    )
+                },
+                onFailure = { Result.failure(it) }
+            )
         }
+
+    /**
+     * Runs a command that stores [texts] as tags or as an annotation, unless timew would take one of them for
+     * something else. It reads "week" as a date and "@2" as another interval, has no way to escape them, and then
+     * drops the text or changes the wrong interval, often without an error.
+     */
+    private suspend fun executeStoring(texts: List<String>, vararg args: String): Result<Unit> = locked {
+        val misread = texts.firstOrNull { isMisread(it) }
+        if (misread == null) execute(*args).map { }
+        else Result.failure(
+            TimewException("Timewarrior reads \"$misread\" as a date, time or option. Try \"#$misread\" instead.")
+        )
+    }
+
+    /**
+     * Asks timew itself, since what it recognizes is a long list. Tagging an interval that can't exist changes
+     * nothing: timew complains about the missing interval if [text] is a tag, and about a missing tag if it isn't.
+     */
+    private suspend fun isMisread(text: String): Boolean =
+        execute("tag", NO_INTERVAL, text).fold(
+            onSuccess = { true }, // An option such as --help
+            onFailure = { "At least one tag must be specified" in (it as? TimewException)?.output.orEmpty() }
+        )
 
     suspend fun start(tags: List<String> = emptyList(), startTime: String? = null): Result<Unit> {
         val args = mutableListOf<String>()
         startTime?.let { args.add(it) }
         args.addAll(tags)
-        return execute("start", *args.toTypedArray()).map { }
+        return executeStoring(tags, "start", *args.toTypedArray())
     }
 
     suspend fun stop(): Result<Unit> = execute("stop").map { }
@@ -169,7 +212,7 @@ open class TimewCli(
     suspend fun track(startTime: String, endTime: String, tags: List<String>): Result<Unit> {
         val args = mutableListOf(startTime, "-", endTime)
         args.addAll(tags)
-        return execute("track", *args.toTypedArray()).map { }
+        return executeStoring(tags, "track", *args.toTypedArray())
     }
 
     suspend fun deleteInterval(id: Int): Result<Unit> =
@@ -199,22 +242,23 @@ open class TimewCli(
     suspend fun addTags(id: Int, tags: List<String>): Result<Unit> {
         if (tags.isEmpty()) return Result.success(Unit)
         val args = listOf("@$id") + tags
-        return execute("tag", *args.toTypedArray()).map { }
+        return executeStoring(tags, "tag", *args.toTypedArray())
     }
 
     suspend fun removeTags(id: Int, tags: List<String>): Result<Unit> {
         if (tags.isEmpty()) return Result.success(Unit)
         val args = listOf("@$id") + tags
-        return execute("untag", *args.toTypedArray()).map { }
+        return executeStoring(tags, "untag", *args.toTypedArray())
     }
 
     suspend fun replaceTags(id: Int, tags: List<String>): Result<Unit> {
         val args = listOf("@$id") + tags
-        return execute("retag", *args.toTypedArray()).map { }
+        return executeStoring(tags, "retag", *args.toTypedArray())
     }
 
     suspend fun annotate(id: Int, annotation: String): Result<Unit> =
-        execute("annotate", "@$id", annotation).map { }
+        // An empty annotation removes the current one
+        executeStoring(listOf(annotation).filter { it.isNotBlank() }, "annotate", "@$id", annotation)
 
     open suspend fun exportIntervals(range: String? = null, tags: List<String> = emptyList()): Result<List<Interval>> {
         val args = mutableListOf<String>()

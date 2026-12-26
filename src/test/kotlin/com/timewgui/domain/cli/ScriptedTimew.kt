@@ -23,7 +23,8 @@ class ScriptedTimew(dir: File, body: String = "", intervals: List<Interval>? = n
     private val export = File(dir, "export.json")
     private val answerExport = if (intervals == null) "" else "if [ \"$1\" = export ]; then exec cat '${export.path}'; fi"
     private val script = File(dir, "timew").apply {
-        writeText("#!/bin/sh\necho \"$*\" >> '${log.path}'\n$answerExport\n$body\n")
+        // Accepts every tag when asked whether it would store it, without logging the question
+        writeText("#!/bin/sh\n[ \"$2\" = @999999999 ] && exit 1\necho \"$*\" >> '${log.path}'\n$answerExport\n$body\n")
         setExecutable(true)
     }
 
