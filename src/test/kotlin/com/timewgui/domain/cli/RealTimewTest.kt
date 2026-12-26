@@ -146,6 +146,44 @@ class RealTimewTest {
         assertEquals(listOf(listOf("fifth")), inRange.map { it.tags })
     }
 
+    @Test
+    fun `tag that timew would not store is refused and nothing changes`() = runBlocking<Unit> {
+        track("20260105T080000Z", "20260105T090000Z", "older")
+        track("20260105T100000Z", "20260105T110000Z", "newer")
+        val before = intervals()
+
+        for (word in listOf("week", "today", "5min", "2026", "9:00", "for", "@2", ":adjust", "--help")) {
+            val tags = listOf("foo", word)
+            val results = mapOf(
+                "start" to cli.start(tags),
+                "track" to cli.track("20260106T080000Z", "20260106T090000Z", tags),
+                "tag" to cli.addTags(1, tags),
+                "retag" to cli.replaceTags(1, tags),
+                "untag" to cli.removeTags(1, tags)
+            )
+            results.forEach { (command, result) ->
+                assertContains(result.exceptionOrNull()?.message.orEmpty(), "\"#$word\"", message = "$command $word")
+            }
+            assertEquals(before, intervals(), word)
+
+            track("20260107T080000Z", "20260107T090000Z", "#$word")
+            assertEquals(listOf("#$word"), interval(1).tags)
+            cli.undo().getOrThrow()
+        }
+    }
+
+    @Test
+    fun `annotation that timew would not store is refused and the old one is kept`() = runBlocking<Unit> {
+        track("20260105T080000Z", "20260105T090000Z", "foo")
+        cli.annotate(1, "see you today").getOrThrow()
+
+        assertNotNull(cli.annotate(1, "today").exceptionOrNull())
+        assertEquals("see you today", interval(1).annotation)
+
+        cli.annotate(1, "").getOrThrow()
+        assertNull(interval(1).annotation)
+    }
+
     private suspend fun track(start: String, end: String, vararg tags: String) =
         cli.track(start, end, tags.toList()).getOrThrow()
 
