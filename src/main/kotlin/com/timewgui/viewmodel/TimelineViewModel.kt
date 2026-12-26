@@ -39,6 +39,9 @@ class TimelineViewModel(
     var isLoading: Boolean by mutableStateOf(false)
         private set
 
+    /** Range last requested by a report. Refreshes keep using it until the timeline's own range is shown again. */
+    private var reportRange: String? = null
+
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     init {
@@ -46,6 +49,7 @@ class TimelineViewModel(
     }
 
     fun navigateNext() {
+        reportRange = null
         selectedDate = when (viewMode) {
             ViewMode.DAY -> selectedDate.plus(DatePeriod(days = 1))
             ViewMode.WEEK -> selectedDate.plus(DatePeriod(days = 7))
@@ -54,6 +58,7 @@ class TimelineViewModel(
     }
 
     fun navigatePrevious() {
+        reportRange = null
         selectedDate = when (viewMode) {
             ViewMode.DAY -> selectedDate.minus(DatePeriod(days = 1))
             ViewMode.WEEK -> selectedDate.minus(DatePeriod(days = 7))
@@ -62,35 +67,32 @@ class TimelineViewModel(
     }
 
     fun jumpToDate(date: LocalDate) {
+        reportRange = null
         selectedDate = date
         scope.launch { refreshIntervals() }
     }
 
     fun jumpToToday() {
+        reportRange = null
         selectedDate = Clock.System.todayIn(TimeZone.currentSystemDefault())
         scope.launch { refreshIntervals() }
     }
 
     fun switchViewMode(mode: ViewMode) {
+        reportRange = null
         viewMode = mode
         scope.launch { refreshIntervals() }
     }
 
     fun fetchForRange(start: LocalDate, end: LocalDate) {
-        scope.launch {
-            isLoading = true
-            val rangeEnd = end.plus(DatePeriod(days = 1))
-            timewCli.exportIntervals(range = "$start - $rangeEnd", tags = emptyList())
-                .onSuccess { intervals = it }
-                .onFailure { e -> onError(e.message ?: "Failed to load intervals") }
-            isLoading = false
-        }
+        reportRange = "$start - ${end.plus(DatePeriod(days = 1))}"
+        refreshIntervals()
     }
 
     fun refreshIntervals() {
         scope.launch {
             isLoading = true
-            timewCli.exportIntervals(range = computeExportRange(), tags = emptyList())
+            timewCli.exportIntervals(range = reportRange ?: computeExportRange(), tags = emptyList())
                 .onSuccess { intervalList ->
                     intervals = intervalList
                 }
