@@ -180,11 +180,17 @@ jobs:
           fi
           version=${TAG#v}
           gh release upload "$TAG" "packages/TimewGUI-$version".{dmg,deb,msi} --clobber
+          # tag_name: without it, GitHub replaces the tag of a draft with an `untagged-...` placeholder.
           # target_commitish: GitHub refuses GITHUB_TOKEN if the target's workflow files differ from
           # those on main, as they do once a workflow changed after the tag. The tag stays where it is.
           # make_latest: an old draft published late must not replace a newer release as "Latest".
-          gh api --silent --method PATCH "repos/$GH_REPO/releases/$id" \
-            -f name="TimewGUI $version" -f target_commitish=main -F draft=false -f make_latest=legacy
+          published=$(gh api --method PATCH "repos/$GH_REPO/releases/$id" \
+            -f tag_name="$TAG" -f name="TimewGUI $version" -f target_commitish=main \
+            -F draft=false -f make_latest=legacy --jq '"\(.tag_name) \(.draft)"')
+          if [[ $published != "$TAG false" ]]; then
+            echo "::error::Expected $TAG to be public, but GitHub answered: tag and draft state '$published'."
+            exit 1
+          fi
 
   cask:
     name: Homebrew cask
