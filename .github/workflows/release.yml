@@ -50,7 +50,8 @@ jobs:
         id: release
         uses: googleapis/release-please-action@27f1e904f8f8f51ba798e71484ab92895a74d0dc # v5.0.4
 
-      # PRs opened with GITHUB_TOKEN start no workflows, and both checks are required to merge.
+      # On a PR opened with GITHUB_TOKEN, runs wait until a person approves them. A dispatched run
+      # starts at once, and its `report` job posts both required checks as commit statuses.
       - name: Start the checks of the release PR
         if: steps.release.outputs.pr
         env:
@@ -59,7 +60,6 @@ jobs:
         run: |
           branch=$(jq -er .headBranchName <<< "$PR")
           gh workflow run ci.yml --ref "$branch"
-          gh workflow run pr-title.yml --ref "$branch"
 
   plan:
     name: Plan
@@ -265,9 +265,8 @@ jobs:
               --body "Points the Homebrew cask at the .dmg of $TAG. Merges by itself once the checks pass."
           fi
 
-          # PRs opened with GITHUB_TOKEN start no workflows, and both checks are required to merge.
+          # As for the release PR: the dispatched run posts both required checks.
           gh workflow run ci.yml --ref "$branch"
-          gh workflow run pr-title.yml --ref "$branch"
           gh pr merge "$branch" --auto --squash
 
   apt:

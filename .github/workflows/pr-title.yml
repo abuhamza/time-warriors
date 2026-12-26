@@ -1,19 +1,16 @@
 name: PR title
 
-# `PR title` is a required check on main: keep the job name.
+# `PR title` is a required check on main: keep the job name. On the release PR and the cask PR,
+# where runs wait for approval, the `report` job in ci.yml posts it as a commit status.
 on:
   pull_request:
     types: [opened, edited, reopened, synchronize]
-  # PRs opened with GITHUB_TOKEN start no workflows, so release.yml dispatches this on their branch.
-  workflow_dispatch:
 
 permissions: {}
 
 jobs:
   pr-title:
     name: PR title
-    # A dispatched run has no title to check. GitHub counts the skipped job as passed.
-    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:

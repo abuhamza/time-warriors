@@ -6,7 +6,8 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
-  # PRs opened with GITHUB_TOKEN start no workflows, so release.yml dispatches this on their branch.
+  # On a PR opened with GITHUB_TOKEN, runs wait until a person approves them. So release.yml
+  # dispatches this on the branch of the release PR and the cask PR; see `report` below.
   workflow_dispatch:
 
 permissions: {}
@@ -114,3 +115,33 @@ jobs:
           for result in $RESULTS; do
             [[ $result == success ]] || exit 1
           done
+
+  # The ruleset on main ignores the checks of dispatched runs, but accepts commit statuses. So on
+  # the PRs that release.yml opens, post the two required checks as statuses.
+  report:
+    name: Report to the PR
+    needs: ci
+    # always(): a failed or cancelled `ci` must be reported too.
+    if: >-
+      always() && github.event_name == 'workflow_dispatch' &&
+      (github.ref == 'refs/heads/release-please--branches--main' ||
+      startsWith(github.ref, 'refs/heads/chore/cask-v'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      statuses: write # Post the two commit statuses
+    steps:
+      - name: Post the commit statuses
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CI_RESULT: ${{ needs.ci.result }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          post() {
+            gh api --silent --method POST "repos/$GITHUB_REPOSITORY/statuses/$GITHUB_SHA" \
+              -f context="$1" -f state="$2" -f target_url="$RUN_URL"
+          }
+          state=failure
+          if [[ $CI_RESULT == success ]]; then state=success; fi
+          post CI "$state"
+          post 'PR title' success # The title comes from release-please or release.yml, not from a person

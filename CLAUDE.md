@@ -35,7 +35,7 @@ Never push a tag or create a release by hand. release-please keeps a release PR 
 - Do not edit `appVersion`, `CHANGELOG.md` or `Casks/timewgui.rb` by hand: the release does that
 - If a release fails halfway, fix the cause, then run Actions → Release → Run workflow with the tag (`vX.Y.Z`)
 - If the tagged code itself is broken, no retry helps: delete the draft release, merge a fix, and ship the next version
-- If the release PR waits for `CI` or `PR title` that never started, run both workflows by hand on `release-please--branches--main`
+- If the release PR or the cask PR keeps waiting for `CI` or `PR title`, click "Approve workflows to run" on that PR
 - If a release shows up twice as a draft, delete the one without packages
 
 ## Dev Feedback Loop (UI Verification)
