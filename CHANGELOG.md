@@ -5,6 +5,28 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+Most of this release was contributed by [@root-intruder](https://github.com/root-intruder).
+
+### Added
+
+- **PDF export** for reports, with a configurable target directory (#11)
+- **Last week, last month and last year** report ranges (#9)
+- **Start and end times** in the report table (#7)
+- **Fill a gap** by clicking untracked time on the timeline (#10)
+- **Decimal target hours**, such as 38.5 (#12)
+
+### Fixed
+
+- Edits to an interval's start, end and tags no longer overwrite each other (#6)
+- Errors reported by `timew` are shown instead of being treated as success (#6)
+- Long reports scroll (#8)
+
+### Removed
+
+- **AI features** — the dashboard AI summary, "Plan Todo" task generation, and the AI Integration settings; the stored API URL and token are deleted on the next start
+
 ## [1.0.0] - 2026-03-01
 
 ### Added
