@@ -44,6 +44,8 @@ tasks.register<Test>("integrationTest") {
     testClassesDirs = sourceSets.test.get().output.classesDirs
     classpath = sourceSets.test.get().runtimeClasspath
     useJUnitPlatform { includeTags("integration") }
+    // The locale in which Java can't pass accents to another program by itself.
+    environment("LC_ALL", "C")
     // The installed timew is not a declared input, so an earlier result proves nothing.
     outputs.upToDateWhen { false }
 }

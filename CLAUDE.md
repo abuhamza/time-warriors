@@ -110,6 +110,7 @@ The design language is **"African Savanna"** — warm earth tones, not neutral g
 - `Icons.Outlined.Label` is deprecated — use `Icons.AutoMirrored.Outlined.Label`
 - First macOS launch after full rebuild may crash with MetalRedrawer error — just run again
 - `timew` must be installed and on PATH
+- `timew` reads words such as `week`, `5min` or `@2` as dates or options, never as tags or annotations, and has no escape. Commands that store user text go through `executeStoring` in `TimewCli.kt`, which refuses them
 - Idle detection and Launch at Login are macOS-only
 - Settings are persisted via `java.util.prefs.Preferences` (separate from `~/.timewarrior/timewarrior.cfg`)
 
