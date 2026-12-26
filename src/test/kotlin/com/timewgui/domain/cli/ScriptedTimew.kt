@@ -19,12 +19,19 @@ class ScriptedTimew(dir: File, body: String = "", intervals: List<Interval>? = n
     }
 
     private val log = File(dir, "calls.log").apply { createNewFile() }
-    private val export = File(dir, "export.json").apply { writeText(Json.encodeToString(intervals.orEmpty())) }
+    private val export = File(dir, "export.json")
     private val answerExport = if (intervals == null) "" else "if [ \"$1\" = export ]; then exec cat '${export.path}'; fi"
     private val script = File(dir, "timew").apply {
         writeText("#!/bin/sh\necho \"$*\" >> '${log.path}'\n$answerExport\n$body\n")
         setExecutable(true)
     }
+
+    init {
+        setIntervals(intervals.orEmpty())
+    }
+
+    /** Changes what `export` answers, as if another program had used timew. */
+    fun setIntervals(intervals: List<Interval>) = export.writeText(Json.encodeToString(intervals))
 
     fun cli(timeout: Duration = 30.seconds) = TimewCli(script.path, timeout = timeout)
 

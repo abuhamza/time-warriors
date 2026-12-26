@@ -110,6 +110,11 @@ fun main() {
         }
     }
 
+    // Reload the interval lists when a timer starts, stops or is replaced by another
+    LaunchedEffect(timerViewModel.activeInterval) {
+        timelineViewModel.refreshIntervals()
+    }
+
     // Auto-sync absence.io on launch when enabled
     LaunchedEffect(Unit) {
         if (appState.absenceIoEnabled) {
@@ -262,7 +267,9 @@ fun main() {
                             appState = appState,
                             onStartTimer = { showStartTimerDialog = true },
                             onContinueInterval = { interval ->
-                                timerViewModel.continueTimer(interval.id)
+                                timerViewModel.continueTimer(interval)
+                                // Also when it is refused: the clicked row was out of date
+                                timelineViewModel.refreshIntervals()
                             },
                             modifier = Modifier.weight(1f)
                         )

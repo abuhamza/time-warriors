@@ -142,7 +142,7 @@ open class TimewCli(
                         }
                         if (match != null) action(match.id)
                         else Result.failure(
-                            TimewException("This interval was changed or removed since you opened it. Open it again and retry.")
+                            TimewException("This interval was changed or removed in the meantime. Select it again and retry.")
                         )
                     },
                     onFailure = { Result.failure(it) }

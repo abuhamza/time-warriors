@@ -21,7 +21,8 @@ Most of this release was contributed by [@root-intruder](https://github.com/root
 
 - Edits to an interval's start, end and tags no longer overwrite each other (#6)
 - Errors reported by `timew` are shown instead of being treated as success (#6)
-- Deleting, splitting or saving from the detail panel no longer hits another interval when a timer was started meanwhile
+- Deleting, splitting, saving or continuing an interval no longer hits another one when a timer was started meanwhile
+- The interval lists update when a timer starts or stops
 - Long reports scroll (#8)
 
 ### Removed

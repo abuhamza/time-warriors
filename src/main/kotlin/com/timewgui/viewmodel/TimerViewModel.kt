@@ -78,9 +78,9 @@ class TimerViewModel(
         }
     }
 
-    fun continueTimer(id: Int? = null) {
+    fun continueTimer(interval: Interval) {
         scope.launch {
-            timewCli.continueTracking(id = id)
+            timewCli.onInterval(interval) { timewCli.continueTracking(it) }
                 .onSuccess {
                     refreshActiveState()
                     startTickingIfActive()

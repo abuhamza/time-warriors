@@ -17,7 +17,7 @@ import kotlin.test.assertEquals
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 
-/** The detail panel holds an interval as it was when opened; timew renumbers intervals whenever one is added. */
+/** The detail panel and the lists hold intervals as they were when loaded; timew renumbers intervals whenever one is added. */
 @OptIn(ExperimentalCoroutinesApi::class)
 class StaleIntervalTest {
 
@@ -43,16 +43,41 @@ class StaleIntervalTest {
         val vm = TimelineViewModel(timew.cli()) { errors += it }
         timew.awaitCalls(1) // the initial refresh
         vm.action()
+        return timew.changesAfterExports()
+    }
+
+    /** Waits for the initial refresh, the ID lookup and the closing refresh. */
+    private fun ScriptedTimew.changesAfterExports(): List<String> {
         val deadline = System.nanoTime() + 5.seconds.inWholeNanoseconds
-        // initial refresh, ID lookup, closing refresh
-        while (timew.calls().count { it.startsWith("export") } < 3 && System.nanoTime() < deadline) Thread.sleep(10)
-        return timew.calls().filterNot { it.startsWith("export") }
+        while (calls().count { it.startsWith("export") } < 3 && System.nanoTime() < deadline) Thread.sleep(10)
+        return calls().filterNot { it.startsWith("export") }
     }
 
     @Test
     fun `delete targets the shown interval after a timer shifted the ids`() {
         assertEquals(listOf("delete @3"), changes(afterTimerStart) { deleteInterval(shown) })
         assertEquals(emptyList(), errors)
+    }
+
+    @Test
+    fun `delete from a list loaded before the ids shifted targets the selected row`() {
+        val timew = ScriptedTimew(dir, intervals = listOf(shown, other))
+        val vm = TimelineViewModel(timew.cli()) { errors += it }
+        val deadline = System.nanoTime() + 5.seconds.inWholeNanoseconds
+        while (vm.intervals.isEmpty() && System.nanoTime() < deadline) Thread.sleep(10)
+        timew.setIntervals(afterTimerStart)
+        vm.deleteInterval(vm.intervals.first { it.tags == listOf("a") })
+        assertEquals(listOf("delete @3"), timew.changesAfterExports())
+    }
+
+    @Test
+    fun `continue resumes the clicked interval after a timer shifted the ids`() {
+        val timew = ScriptedTimew(dir, intervals = afterTimerStart)
+        val vm = TimerViewModel(timew.cli()) { errors += it }
+        timew.awaitCalls(1) // the initial state check
+        vm.continueTimer(shown)
+        assertEquals(listOf("continue @3"), timew.changesAfterExports())
+        vm.cancel()
     }
 
     @Test
