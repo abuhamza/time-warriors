@@ -138,6 +138,8 @@ Every pull request runs these checks in parallel:
 - **Debian package**: build, install and launch
 - **PR title**: must follow [Conventional Commits](https://www.conventionalcommits.org/), because it becomes the changelog entry
 
+On pull requests from forks, a maintainer must approve the checks before they run.
+
 Merging to `main` does not ship anything. [release-please](https://github.com/googleapis/release-please) keeps a release PR open with the next version and its changelog. Merging that PR:
 
 - **Tests and packages** `.dmg`, `.deb`, and `.msi`

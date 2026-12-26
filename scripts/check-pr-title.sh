@@ -3,7 +3,7 @@
 # commit on main, which is what release-please reads to choose the version and the changelog.
 set -euo pipefail
 
-pattern='^(build|chore|ci|deps|docs|feat|fix|perf|refactor|revert|style|test)(\([^()]+\))?!?: [^ ].*$'
+pattern='^(build|chore|ci|docs|feat|fix|perf|refactor|revert|style|test)(\([^()]+\))?!?: [^ ].*$'
 
 # The title is untrusted: it is only matched, never expanded as code or printed back.
 if [[ ! ${PR_TITLE-} =~ $pattern ]]; then

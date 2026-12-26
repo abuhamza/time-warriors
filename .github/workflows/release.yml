@@ -1,6 +1,7 @@
 name: Release
 
-# Merging the release-please PR is the only way to ship. A tag pushed by hand starts nothing.
+# Merging the release-please PR is the only way to ship. Do not push `v*` tags by hand: a tag on a
+# commit from before this file existed still runs the old release jobs in the ci.yml of that commit.
 on:
   push:
     branches: [main]
