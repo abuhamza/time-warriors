@@ -212,6 +212,7 @@ fun ReportsScreen(
                             )
                         }
                         .padding(vertical = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Text(
                         text = dateStr,
