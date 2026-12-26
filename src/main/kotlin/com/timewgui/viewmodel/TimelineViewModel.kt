@@ -233,8 +233,8 @@ class TimelineViewModel(
     fun createIntervalForGap(start: String, end: String, tags: List<String>) {
         scope.launch {
             timewCli.track(start, end, tags)
-                .onSuccess { refreshIntervals() }
                 .onFailure { e -> onError(e.message ?: "Failed to create interval") }
+            refreshIntervals()
         }
     }
 
