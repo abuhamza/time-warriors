@@ -14,7 +14,9 @@ if grep -qE '(^|[,|])[[:space:]]*timewarrior([[:space:],|(:]|$)' <<< "$DEPENDS";
 fi
 
 WORK=$(mktemp -d)
-trap 'rm -rf "$WORK"' EXIT
+# Built next to the input, so that the final mv replaces it in one step
+NEW_DEB=$(mktemp "$DEB.XXXXXX")
+trap 'rm -rf "$WORK" "$NEW_DEB"' EXIT
 
 # Extract below $WORK so the package root does not inherit mktemp's 0700 mode
 dpkg-deb -R "$DEB" "$WORK/root"
@@ -26,4 +28,6 @@ else
   echo "Depends: timewarrior" >> "$CONTROL"
 fi
 
-dpkg-deb --root-owner-group --build "$WORK/root" "$DEB"
+dpkg-deb --root-owner-group --build "$WORK/root" "$NEW_DEB"
+chmod 0644 "$NEW_DEB"
+mv "$NEW_DEB" "$DEB"

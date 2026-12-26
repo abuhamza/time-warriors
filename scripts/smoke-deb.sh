@@ -83,12 +83,17 @@ app_running() {
   kill -0 "$APP_PID" 2>/dev/null
 }
 
-window_open() {
-  xwininfo -root -tree 2>/dev/null | grep '"TimewGUI":' > /dev/null
+# The tree also lists windows that were never shown, so ask each one for its state
+window_shown() {
+  local id
+  for id in $(xwininfo -root -tree 2>/dev/null | awk '/"TimewGUI":/ { print $1 }'); do
+    xwininfo -id "$id" 2>/dev/null | grep 'Map State: IsViewable' > /dev/null && return 0
+  done
+  return 1
 }
 
 DEADLINE=$((SECONDS + 60))
-until window_open; do
+until window_shown; do
   app_running || fail "the app exited before opening a window"
   [ "$SECONDS" -lt "$DEADLINE" ] || fail "no TimewGUI window after 60 seconds"
   sleep 1
@@ -96,5 +101,7 @@ done
 
 sleep 3
 app_running || fail "the app exited after opening its window"
+# After a crash Compose shows an error dialog, which keeps the process alive
+! grep 'Exception in thread' "$APP_LOG" > /dev/null || fail "the app threw an uncaught exception"
 
 echo "OK: TimewGUI opened its window and kept running"
