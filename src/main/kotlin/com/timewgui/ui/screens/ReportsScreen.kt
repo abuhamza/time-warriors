@@ -1,10 +1,10 @@
 package com.timewgui.ui.screens
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -48,8 +48,14 @@ import kotlin.time.Duration
 sealed class ReportRange {
     data object Today : ReportRange()
     data object Week : ReportRange()
+
+    data object LastWeek : ReportRange()
     data object Month : ReportRange()
+
+    data object LastMonth: ReportRange()
     data object Year : ReportRange()
+
+    data object LastYear: ReportRange()
 }
 
 @Composable
@@ -72,13 +78,28 @@ fun ReportsScreen(
                 val start = today.minus(DatePeriod(days = daysSinceMonday))
                 start to start.plus(DatePeriod(days = 6))
             }
+            is ReportRange.LastWeek -> {
+                val daysSinceMonday = today.dayOfWeek.ordinal
+                val start = today.minus(DatePeriod(days = daysSinceMonday)).minus(DatePeriod(days = 7))
+                start to start.plus(DatePeriod(days = 6))
+            }
             is ReportRange.Month -> {
                 val start = LocalDate(today.year, today.month, 1)
                 val end = start.plus(DatePeriod(months = 1)).minus(DatePeriod(days = 1))
                 start to end
             }
+            is ReportRange.LastMonth -> {
+                val start = LocalDate(today.year, today.month, 1).minus(DatePeriod(months = 1))
+                val end = start.plus(DatePeriod(months = 1)).minus(DatePeriod(days = 1))
+                start to end
+            }
             is ReportRange.Year -> {
                 val start = LocalDate(today.year, 1, 1)
+                val end = start.plus(DatePeriod(years = 1)).minus(DatePeriod(days = 1))
+                start to end
+            }
+            is ReportRange.LastYear -> {
+                val start = LocalDate(today.year, 1, 1).minus(DatePeriod(years = 1))
                 val end = start.plus(DatePeriod(years = 1)).minus(DatePeriod(days = 1))
                 start to end
             }
@@ -114,17 +135,18 @@ fun ReportsScreen(
             color = colors.textPrimary
         )
 
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState()),
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             listOf(
                 ":today" to ReportRange.Today,
                 ":week" to ReportRange.Week,
+                ":lastweek" to ReportRange.LastWeek,
                 ":month" to ReportRange.Month,
+                ":lastmonth" to ReportRange.LastMonth,
                 ":year" to ReportRange.Year,
+                ":lastyear" to ReportRange.LastYear
             ).forEach { (label, r) ->
                 Button(
                     onClick = { range = r },
