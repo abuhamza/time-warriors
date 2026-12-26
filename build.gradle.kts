@@ -36,7 +36,17 @@ dependencies {
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.10.1")
 }
 
-tasks.withType<Test> { useJUnitPlatform() }
+tasks.test { useJUnitPlatform { excludeTags("integration") } }
+
+tasks.register<Test>("integrationTest") {
+    group = "verification"
+    description = "Runs the tests that need the real timew."
+    testClassesDirs = sourceSets.test.get().output.classesDirs
+    classpath = sourceSets.test.get().runtimeClasspath
+    useJUnitPlatform { includeTags("integration") }
+    // The installed timew is not a declared input, so an earlier result proves nothing.
+    outputs.upToDateWhen { false }
+}
 
 compose.desktop {
     application {

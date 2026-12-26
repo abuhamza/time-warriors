@@ -10,13 +10,16 @@ DEV_DIR    := .dev
 SCRIPT_DIR := scripts
 VERSION    := $(shell grep '^appVersion=' gradle.properties | cut -d= -f2)
 
-.PHONY: run build compile clean test package-dmg package-deb package-msi \
+.PHONY: run build compile clean test integration-test package-dmg package-deb package-msi \
         run-bg stop wait-window screenshot dev-feedback \
         version help \
         wt-new wt-list wt-remove wt-clean wt-parallel
 
-test: ## Run all tests
+test: ## Run unit tests
 	./gradlew test
+
+integration-test: ## Run tests against the real timew
+	./gradlew integrationTest
 
 run: ## Start the application (foreground)
 	./gradlew run
