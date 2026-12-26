@@ -37,7 +37,7 @@ class AppState {
 
     var launchAtLogin: Boolean by mutableStateOf(prefs.getBoolean(PREF_LAUNCH_AT_LOGIN, false))
 
-    var pdfReportDir: String by mutableStateOf(prefs.get(PREF_PDF_REPORT_DIR, "."))
+    var pdfReportDir: String by mutableStateOf(prefs.get(PREF_PDF_REPORT_DIR, ""))
 
     var dailyTargetHours: Double by mutableStateOf(prefs.getDouble(PREF_DAILY_TARGET, 8.0))
 

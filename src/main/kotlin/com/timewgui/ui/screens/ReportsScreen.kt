@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -23,6 +22,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -32,13 +32,17 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import com.timewgui.domain.model.ExportPDF
+import com.timewgui.domain.export.PdfReportExporter
+import com.timewgui.domain.model.ReportDocument
+import com.timewgui.domain.model.ReportRow
+import com.timewgui.domain.model.TagTotal
 import com.timewgui.ui.theme.LocalTimewColors
 import com.timewgui.ui.theme.TimewDimensions
 import com.timewgui.ui.theme.TimewTypography
 import com.timewgui.viewmodel.AppState
 import com.timewgui.viewmodel.TimelineViewModel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlin.time.Clock
 import kotlinx.datetime.DatePeriod
 import kotlinx.datetime.LocalDate
@@ -47,6 +51,7 @@ import kotlinx.datetime.toLocalDateTime
 import kotlinx.datetime.todayIn
 import kotlinx.datetime.minus
 import kotlinx.datetime.plus
+import java.io.File
 import kotlin.time.Duration
 
 sealed class ReportRange {
@@ -77,6 +82,9 @@ fun ReportsScreen(
     val tz = TimeZone.currentSystemDefault()
     var lastExportPath by remember { mutableStateOf<String?>(null) }
     var exportHighlight by remember { mutableStateOf(false) }
+    var isExporting by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val exporter = remember { PdfReportExporter() }
 
     LaunchedEffect(appState.overtimeEnabled) {
         if (appState.overtimeEnabled) {
@@ -147,7 +155,6 @@ fun ReportsScreen(
         reportIntervals.fold(Duration.ZERO) { acc, i -> acc + i.duration }
     }
 
-    // Tag durations (used both for UI and PDF export)
     val tagDurations = remember(reportIntervals) {
         val tagMap = mutableMapOf<String, Duration>()
         reportIntervals.forEach { interval ->
@@ -156,34 +163,6 @@ fun ReportsScreen(
             }
         }
         tagMap.entries.sortedByDescending { it.value }
-    }
-
-    val reportLines = remember(reportIntervals) {
-        reportIntervals.map { interval ->
-            val localStart = interval.start.toLocalDateTime(tz)
-            val localEnd = interval.end?.toLocalDateTime(tz)
-
-            val dateStr = localStart.date.toString()
-            val startStr = localStart.time.toString().take(5) // "HH:MM"
-            val endStr = localEnd?.time?.toString()?.take(5) ?: "…"
-
-            val tagsStr = interval.tags.joinToString(", ").ifEmpty { "—" }
-            val durationStr = interval.durationFormatted
-
-            ExportPDF.ReportRow(
-                date = dateStr,
-                start = startStr,
-                end = endStr,
-                tags = tagsStr,
-                duration = durationStr
-            )
-        }
-    }
-
-    val tagLines = remember(tagDurations) {
-        tagDurations.map { (tag, duration) ->
-            "$tag: ${formatReportDuration(duration)}"
-        }
     }
 
     val overtimeLines = remember(
@@ -214,6 +193,42 @@ fun ReportsScreen(
         }
     }
 
+    fun buildReport() = ReportDocument(
+        title = "Report $startDate — $endDate",
+        rows = reportIntervals.map { interval ->
+            val start = interval.start.toLocalDateTime(tz)
+            val end = interval.end?.toLocalDateTime(tz)
+            ReportRow(
+                date = start.date.toString(),
+                start = "%02d:%02d".format(start.hour, start.minute),
+                end = end?.let { "%02d:%02d".format(it.hour, it.minute) } ?: "—",
+                tags = interval.tags,
+                duration = interval.durationFormatted
+            )
+        },
+        total = formatReportDuration(totalDuration),
+        tagTotals = tagDurations.map { (tag, duration) -> TagTotal(tag, formatReportDuration(duration)) },
+        overtimeLines = overtimeLines
+    )
+
+    fun exportReport() {
+        val target = File(resolveReportDir(appState.pdfReportDir), reportFileName(range, startDate))
+        val report = buildReport()
+        isExporting = true
+        scope.launch {
+            exporter.export(report, target)
+                .onSuccess {
+                    lastExportPath = it.path
+                    exportHighlight = true
+                }
+                .onFailure {
+                    lastExportPath = null
+                    appState.showError("PDF export failed: ${it.message ?: it}")
+                }
+            isExporting = false
+        }
+    }
+
     LaunchedEffect(range) {
         timelineViewModel.fetchForRange(startDate, endDate)
     }
@@ -239,26 +254,8 @@ fun ReportsScreen(
             )
 
             Button(
-                onClick = {
-                    val file = ExportPDF.exportReportToPdf(
-                        appState = appState,
-                        range = range,
-                        startDate = startDate,
-                        endDate = endDate,
-                        rows = reportLines,
-                        totalLine = formatReportDuration(totalDuration),
-                        tagLines = tagLines,
-                        overtimeLines = overtimeLines
-                    )
-
-                    if (file != null) {
-                        lastExportPath = file.absolutePath
-                        exportHighlight = true
-                    } else {
-
-                        lastExportPath = null
-                    }
-                },
+                onClick = ::exportReport,
+                enabled = !isExporting && !timelineViewModel.isLoading,
                 colors = ButtonDefaults.buttonColors(
                     containerColor = if (exportHighlight) colors.success else colors.accent
                 ),
@@ -293,7 +290,6 @@ fun ReportsScreen(
                 )
             }
         }
-
 
         FlowRow(
             modifier = Modifier.fillMaxWidth(),
@@ -448,16 +444,6 @@ fun ReportsScreen(
                     color = colors.accent
                 )
             }
-        }
-
-        val tagDurations = remember(reportIntervals) {
-            val tagMap = mutableMapOf<String, Duration>()
-            reportIntervals.forEach { interval ->
-                interval.tags.forEach { tag ->
-                    tagMap[tag] = (tagMap[tag] ?: Duration.ZERO) + interval.duration
-                }
-            }
-            tagMap.entries.sortedByDescending { it.value }
         }
 
         if (tagDurations.isNotEmpty()) {

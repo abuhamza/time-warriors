@@ -6,7 +6,7 @@ A modern desktop GUI for [Timewarrior](https://timewarrior.net/), built with Com
 
 - **Timer** — Start, stop, continue, and cancel intervals with tags and annotations
 - **Timeline** — Day and week views with canvas-based hourly visualization and color-coded blocks
-- **Reports** — Filter by today/week/month/year with time-by-tag bar charts
+- **Reports** — Filter by today/week/month/year with time-by-tag bar charts, and export as PDF
 - **Tags** — Color-coded earth-tone palette, archive/unarchive, per-tag interval browsing
 - **Tasks** — Local task board (TODO/In Progress/Done/Archived) with timer integration and time aggregation
 - **Overtime Tracking** — Daily/cumulative balance vs. configurable targets, workday filtering, excluded date ranges

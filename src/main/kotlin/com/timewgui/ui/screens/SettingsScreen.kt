@@ -845,7 +845,7 @@ fun SettingsScreen(
                 modifier = Modifier.padding(bottom = 4.dp)
             )
             Text(
-                text = "Directory where generated PDF reports will be stored",
+                text = "Directory where generated PDF reports will be stored (empty: your home directory)",
                 style = MaterialTheme.typography.bodySmall,
                 color = colors.textOnCardSecondary,
                 modifier = Modifier.padding(bottom = 12.dp)
