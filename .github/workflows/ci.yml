@@ -92,10 +92,10 @@ jobs:
       - name: Package
         run: ./gradlew packageDeb
 
-      - name: Add the Timewarrior dependency and smoke test
+      - name: Finish the package and smoke test it
         run: |
           debs=(build/compose/binaries/main/deb/*.deb)
-          scripts/deb-add-timewarrior.sh "${debs[0]}"
+          scripts/finish-deb.sh "${debs[0]}"
           scripts/smoke-deb.sh "${debs[0]}"
 
   # Required on main, so keep the name `CI`. It must run and fail when a job

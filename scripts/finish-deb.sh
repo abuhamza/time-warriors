@@ -1,9 +1,12 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Add timewarrior to the Depends of a built .deb, in place.
-# Safe to run twice: a package that already depends on it is left untouched.
-# Usage: bash scripts/deb-add-timewarrior.sh <deb>
+# Finish a built .deb in place: add what jpackage leaves out.
+# - Depends: timewarrior
+# - The menu directories. Its postinst runs xdg-desktop-menu, which fails, and the whole install
+#   with it, on a system without a desktop (WSL, minimal installs) where they do not exist.
+# Safe to run twice: a package that already depends on timewarrior is left untouched.
+# Usage: bash scripts/finish-deb.sh <deb>
 
 DEB="${1:?Usage: $0 <deb>}"
 
@@ -27,6 +30,8 @@ if grep -q '^Depends:' "$CONTROL"; then
 else
   echo "Depends: timewarrior" >> "$CONTROL"
 fi
+
+mkdir -p "$WORK/root/usr/share/applications" "$WORK/root/usr/share/desktop-directories"
 
 dpkg-deb --root-owner-group --build "$WORK/root" "$NEW_DEB"
 chmod 0644 "$NEW_DEB"
