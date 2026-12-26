@@ -46,8 +46,6 @@ import com.timewgui.ui.screens.TasksScreen
 import com.timewgui.ui.screens.TimelineScreen
 import com.timewgui.ui.theme.TimewGuiTheme
 import com.timewgui.domain.repository.TaskRepository
-import com.timewgui.domain.api.AiToolsClient
-import com.timewgui.viewmodel.SummaryViewModel
 import com.timewgui.viewmodel.AppState
 import com.timewgui.viewmodel.IdleViewModel
 import com.timewgui.viewmodel.OvertimeViewModel
@@ -86,17 +84,6 @@ fun main() {
     val taskRepository = remember { TaskRepository() }
     val taskViewModel = remember {
         TaskViewModel(taskRepository, appState.timewCli) { appState.showError(it) }
-    }
-
-    // Update AI client when credentials change
-    LaunchedEffect(appState.apiToken, appState.apiBaseUrl) {
-        val client = if (appState.apiToken.isNotBlank()) {
-            AiToolsClient(appState.apiBaseUrl, appState.apiToken)
-        } else null
-        taskViewModel.updateAiClient(client)
-    }
-    val aiSummaryViewModel = remember {
-        SummaryViewModel(appState) { appState.showError(it) }
     }
     val overtimeViewModel = remember {
         OvertimeViewModel(appState.timewCli, appState) { appState.showError(it) }
@@ -272,9 +259,7 @@ fun main() {
                             timelineViewModel = timelineViewModel,
                             tagViewModel = tagViewModel,
                             overtimeViewModel = overtimeViewModel,
-                            aiSummaryViewModel = aiSummaryViewModel,
                             appState = appState,
-                            tasks = taskViewModel.tasks,
                             onStartTimer = { showStartTimerDialog = true },
                             onContinueInterval = { interval ->
                                 timerViewModel.continueTimer(interval.id)

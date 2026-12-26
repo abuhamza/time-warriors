@@ -5,6 +5,12 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Removed
+
+- **AI features** — the dashboard AI summary, "Plan Todo" task generation, and the AI Integration settings; the stored API URL and token are deleted on the next start
+
 ## [1.0.0] - 2026-03-01
 
 ### Added
