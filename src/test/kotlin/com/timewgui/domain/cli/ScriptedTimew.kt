@@ -1,6 +1,7 @@
 package com.timewgui.domain.cli
 
 import com.timewgui.domain.model.Interval
+import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import org.junit.jupiter.api.Assumptions.assumeFalse
@@ -33,14 +34,25 @@ class ScriptedTimew(dir: File, body: String = "", intervals: List<Interval>? = n
     /** Changes what `export` answers, as if another program had used timew. */
     fun setIntervals(intervals: List<Interval>) = export.writeText(Json.encodeToString(intervals))
 
-    fun cli(timeout: Duration = 30.seconds) = TimewCli(script.path, timeout = timeout)
+    private val clis = mutableListOf<TimewCli>()
 
-    fun calls(): List<String> = log.readLines()
+    fun cli(timeout: Duration = 30.seconds) = TimewCli(script.path, timeout = timeout).also { clis += it }
 
-    /** Waits for the view model's background work to have issued [count] calls. */
-    fun awaitCalls(count: Int): List<String> {
+    fun calls(): List<String> = log.readLines().filterNot { it == "start $DRAIN" }
+
+    /** Waits for the view model's background work to have issued [count] calls, and to have finished with them. */
+    fun awaitCalls(count: Int): List<String> = awaitCalls { it.size >= count }
+
+    fun awaitCalls(done: (List<String>) -> Boolean): List<String> {
         val deadline = System.nanoTime() + 10.seconds.inWholeNanoseconds
-        while (calls().size < count && System.nanoTime() < deadline) Thread.sleep(10)
+        while (!done(calls()) && System.nanoTime() < deadline) Thread.sleep(10)
+        // Commands run one at a time, so once this one is through, the view model has handled the ones before it.
+        // Without this a test could end first, and the leftover work would fail whichever test runs next.
+        runBlocking { clis.forEach { it.start(listOf(DRAIN)) } }
         return calls()
+    }
+
+    private companion object {
+        const val DRAIN = "drain-marker"
     }
 }

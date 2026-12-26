@@ -14,7 +14,6 @@ import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 
 /** The detail panel and the lists hold intervals as they were when loaded; timew renumbers intervals whenever one is added. */
@@ -47,11 +46,8 @@ class StaleIntervalTest {
     }
 
     /** Waits for the initial refresh, the ID lookup and the closing refresh. */
-    private fun ScriptedTimew.changesAfterExports(): List<String> {
-        val deadline = System.nanoTime() + 5.seconds.inWholeNanoseconds
-        while (calls().count { it.startsWith("export") } < 3 && System.nanoTime() < deadline) Thread.sleep(10)
-        return calls().filterNot { it.startsWith("export") }
-    }
+    private fun ScriptedTimew.changesAfterExports(): List<String> =
+        awaitCalls { calls -> calls.count { it.startsWith("export") } >= 3 }.filterNot { it.startsWith("export") }
 
     @Test
     fun `delete targets the shown interval after a timer shifted the ids`() {
@@ -63,8 +59,7 @@ class StaleIntervalTest {
     fun `delete from a list loaded before the ids shifted targets the selected row`() {
         val timew = ScriptedTimew(dir, intervals = listOf(shown, other))
         val vm = TimelineViewModel(timew.cli()) { errors += it }
-        val deadline = System.nanoTime() + 5.seconds.inWholeNanoseconds
-        while (vm.intervals.isEmpty() && System.nanoTime() < deadline) Thread.sleep(10)
+        timew.awaitCalls(1) // the initial refresh
         timew.setIntervals(afterTimerStart)
         vm.deleteInterval(vm.intervals.first { it.tags == listOf("a") })
         assertEquals(listOf("delete @3"), timew.changesAfterExports())
