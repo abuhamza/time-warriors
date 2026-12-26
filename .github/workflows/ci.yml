@@ -66,6 +66,8 @@ jobs:
           sudo apt-get install -y timewarrior
 
       - name: Test against the real timew
+        env:
+          LC_ALL: C.UTF-8 # the tests use non-ASCII tags
         run: ./gradlew integrationTest
 
   deb:
