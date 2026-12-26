@@ -1,6 +1,6 @@
 name: CI
 
-# Checks only; release.yml handles `v*` tags.
+# Checks only; release.yml does the releases.
 on:
   push:
     branches: [main]
@@ -13,7 +13,7 @@ permissions: {}
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  # A new push to a PR makes its older run useless. Runs on main finish.
+  # A new push to a PR makes its older run useless. A started run on main always finishes.
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -95,7 +95,7 @@ jobs:
           scripts/deb-add-timewarrior.sh "${debs[0]}"
           scripts/smoke-deb.sh "${debs[0]}"
 
-  # The one required check on main, so keep the name `CI`. It must run and fail when a job
+  # Required on main, so keep the name `CI`. It must run and fail when a job
   # fails or is cancelled: a skipped required check would count as passed.
   ci:
     name: CI
