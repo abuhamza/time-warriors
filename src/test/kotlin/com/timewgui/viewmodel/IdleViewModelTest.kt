@@ -12,6 +12,8 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -84,24 +86,22 @@ class IdleViewModelTest {
             every { isRunning } returns true
             every { activeInterval } returns null
         }
-        // The detector answers from another thread, so wait for real until it has
-        var lastInput = System.currentTimeMillis() - 300_000
-        var skipped = 0L
-        val vm = IdleViewModel(StubTimewCli(), timer, appState, IdleDetector { System.currentTimeMillis() - lastInput + skipped })
-        fun waitFor(minutes: Long) {
-            repeat(100) { if (vm.idleDurationMinutes != minutes) { Thread.sleep(20); testScheduler.advanceTimeBy(1) } }
-            assertEquals(minutes, vm.idleDurationMinutes)
+        val away = AtomicLong(300_000)
+        val answers = AtomicInteger()
+        val vm = IdleViewModel(StubTimewCli(), timer, appState, IdleDetector { away.get().also { answers.incrementAndGet() } })
+        // The detector answers from another thread, so the test clock has to go on until the view model has handled it
+        fun waitUntil(condition: () -> Boolean) {
+            repeat(500) { if (!condition()) { Thread.sleep(10); testScheduler.advanceTimeBy(1_000) } }
+            assertTrue(condition())
         }
-        waitFor(5)
-        skipped = 600_000
-        testScheduler.advanceTimeBy(31_000)
-        waitFor(15)
+        waitUntil { vm.idleDurationMinutes == 5L }
+        away.set(900_000)
+        waitUntil { vm.idleDurationMinutes == 15L }
 
-        lastInput = System.currentTimeMillis()
-        skipped = 0
-        testScheduler.advanceTimeBy(31_000)
-        Thread.sleep(200)
-        testScheduler.advanceTimeBy(1)
+        away.set(0)
+        val before = answers.get()
+        // The third answer is only asked for once the one before it was handled
+        waitUntil { answers.get() >= before + 3 }
         assertEquals(15, vm.idleDurationMinutes)
         vm.cancel()
     }
