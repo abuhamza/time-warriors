@@ -196,7 +196,10 @@ private fun DrawScope.drawExtremes(points: List<BalancePoint>, measurer: TextMea
         val x = (index * step - text.size.width / 2).coerceIn(0f, size.width - text.size.width)
         val gap = 2.dp.toPx()
         val y = scale.y(balance)
-        drawText(text, topLeft = Offset(x, if (above) y - text.size.height - gap else y + gap))
+        val corner = Offset(x, if (above) y - text.size.height - gap else y + gap)
+        // Keeps the figure readable where a doubtful day next to it is hatched
+        drawRect(colors.bgPrimary, corner, Size(text.size.width.toFloat(), text.size.height.toFloat()))
+        drawText(text, topLeft = corner)
     }
     val highest = points.indices.maxBy { points[it].balance }
     val lowest = points.indices.minBy { points[it].balance }

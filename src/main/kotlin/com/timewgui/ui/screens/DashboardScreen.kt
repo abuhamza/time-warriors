@@ -255,43 +255,47 @@ private fun BalanceSection(
 ) {
     val colors = LocalTimewColors.current
     val entry = overtimeViewModel.entries.lastOrNull()
-    FlowRow(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(18.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
-        itemVerticalAlignment = Alignment.Bottom
-    ) {
-        Text(
-            text = if (entry == null) "–" else formatSignedDuration(overtimeViewModel.netBalance),
-            style = TimewTypography.figure,
-            color = colors.textPrimary
-        )
-        Column(Modifier.padding(bottom = 6.dp)) {
+    BoxWithConstraints {
+        // In a narrow window today moves below the balance, to the left edge
+        val wide = maxWidth >= 680.dp
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(18.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+            itemVerticalAlignment = Alignment.Bottom
+        ) {
             Text(
-                "Overtime balance",
-                style = MaterialTheme.typography.titleLarge,
-                color = colors.textPrimary,
-                modifier = Modifier.semantics { heading() }
-            )
-            Text("Since ${formatDay(since)}", style = MaterialTheme.typography.bodyMedium, color = colors.textSecondary)
-        }
-        Spacer(Modifier.weight(1f))
-        Column(Modifier.padding(bottom = 6.dp), horizontalAlignment = Alignment.End) {
-            val isWorkday = entry?.isWorkday != false
-            Text(
-                text = "Today ${formatDurationCompact(todayTotal)}" + if (isWorkday) " of ${formatDurationCompact(dailyTarget)}" else "",
-                style = MaterialTheme.typography.titleLarge,
+                text = if (entry == null) "–" else formatSignedDuration(overtimeViewModel.netBalance),
+                style = TimewTypography.figure,
                 color = colors.textPrimary
             )
-            Text(
-                text = when {
-                    !isWorkday -> "No target today, all of it counts"
-                    todayTotal < dailyTarget -> "${formatDurationCompact(dailyTarget - todayTotal)} left, not counted as missing yet"
-                    else -> "Target reached, ${formatSignedDuration(todayTotal - dailyTarget)} counted"
-                },
-                style = MaterialTheme.typography.bodyMedium,
-                color = colors.textSecondary
-            )
+            Column(Modifier.padding(bottom = 6.dp)) {
+                Text(
+                    "Overtime balance",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = colors.textPrimary,
+                    modifier = Modifier.semantics { heading() }
+                )
+                Text("Since ${formatDay(since)}", style = MaterialTheme.typography.bodyMedium, color = colors.textSecondary)
+            }
+            Spacer(Modifier.weight(1f))
+            Column(Modifier.padding(bottom = 6.dp), horizontalAlignment = if (wide) Alignment.End else Alignment.Start) {
+                val isWorkday = entry?.isWorkday != false
+                Text(
+                    text = "Today ${formatDurationCompact(todayTotal)}" + if (isWorkday) " of ${formatDurationCompact(dailyTarget)}" else "",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = colors.textPrimary
+                )
+                Text(
+                    text = when {
+                        !isWorkday -> "No target today, all of it counts"
+                        todayTotal < dailyTarget -> "${formatDurationCompact(dailyTarget - todayTotal)} left, not counted as missing yet"
+                        else -> "Target reached, ${formatSignedDuration(todayTotal - dailyTarget)} counted"
+                    },
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.textSecondary
+                )
+            }
         }
     }
     if (overtimeViewModel.unreviewedDays.isNotEmpty()) {
