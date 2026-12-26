@@ -16,6 +16,7 @@ import kotlinx.datetime.TimeZone
 import kotlinx.datetime.atStartOfDayIn
 import kotlinx.datetime.minus
 import kotlinx.datetime.plus
+import kotlinx.datetime.toLocalDateTime
 import kotlinx.datetime.todayIn
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
@@ -101,8 +102,55 @@ class TimelineViewModel(
     fun deleteInterval(id: Int) {
         scope.launch {
             timewCli.deleteInterval(id)
-                .onSuccess { refreshIntervals() }
                 .onFailure { e -> onError(e.message ?: "Failed to delete interval") }
+            refreshIntervals()
+        }
+    }
+
+    /**
+     * Saves an edited interval, sending only the fields that changed. Times are local "HH:mm" on the start's date.
+     * Steps run one at a time and stop at the first failure.
+     */
+    fun updateInterval(
+        interval: Interval,
+        startTime: String,
+        endTime: String?,
+        tags: List<String>,
+        annotation: String?
+    ) {
+        val id = interval.id
+        val tz = TimeZone.currentSystemDefault()
+        val oldStart = interval.start.toLocalDateTime(tz)
+        val oldEnd = interval.end?.toLocalDateTime(tz)
+        fun timewTime(date: LocalDate, time: String) =
+            "${date.toString().replace("-", "")}T${time.replace(":", "")}00"
+
+        val newStart = timewTime(oldStart.date, startTime)
+            .takeIf { startTime != oldStart.time.toString().take(5) }
+        val newEnd = endTime?.let { timewTime(oldStart.date, it) }
+            .takeIf { endTime != oldEnd?.time?.toString()?.take(5) }
+
+        val steps = mutableListOf<suspend () -> Result<Unit>>()
+        newStart?.let { steps += { timewCli.modifyStart(id, it) } }
+        newEnd?.let { steps += { timewCli.modifyEnd(id, it) } }
+        // timew rejects a start past the current end, so when moving later the end goes first
+        if (newStart != null && oldEnd != null &&
+            newStart >= timewTime(oldEnd.date, oldEnd.time.toString().take(5))
+        ) {
+            steps.reverse()
+        }
+        if (tags != interval.tags) {
+            // `timew retag` refuses an empty tag list
+            steps += { if (tags.isEmpty()) timewCli.removeTags(id, interval.tags) else timewCli.replaceTags(id, tags) }
+        }
+        if (annotation.orEmpty() != interval.annotation.orEmpty()) {
+            steps += { timewCli.annotate(id, annotation.orEmpty()) }
+        }
+
+        scope.launch {
+            steps.firstNotNullOfOrNull { it().exceptionOrNull() }
+                ?.let { e -> onError(e.message ?: "Failed to update interval") }
+            refreshIntervals()
         }
     }
 
@@ -149,8 +197,8 @@ class TimelineViewModel(
     fun splitInterval(id: Int) {
         scope.launch {
             timewCli.splitInterval(id)
-                .onSuccess { refreshIntervals() }
                 .onFailure { e -> onError(e.message ?: "Failed to split interval") }
+            refreshIntervals()
         }
     }
 

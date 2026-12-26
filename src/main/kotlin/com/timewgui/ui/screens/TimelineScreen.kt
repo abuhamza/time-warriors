@@ -38,10 +38,8 @@ import com.timewgui.viewmodel.ViewMode
 import com.timewgui.viewmodel.TagViewModel
 import kotlinx.datetime.DatePeriod
 import kotlinx.datetime.LocalDate
-import kotlinx.datetime.TimeZone
 import kotlinx.datetime.minus
 import kotlinx.datetime.plus
-import kotlinx.datetime.toLocalDateTime
 
 @Composable
 fun TimelineScreen(
@@ -214,19 +212,9 @@ fun TimelineScreen(
             interval = selectedInterval,
             visible = selectedInterval != null,
             availableTags = tagViewModel.availableTags,
-            onSave = { id, startTime, endTime, tags, annotation ->
-                selectedInterval?.let { interval ->
-                    val tz = kotlinx.datetime.TimeZone.currentSystemDefault()
-                    val localDate = interval.start.toLocalDateTime(tz).date
-                    val dateStr = localDate.toString().replace("-", "")
-                    val startStr = "${dateStr}T${startTime.replace(":", "")}00"
-                    timelineViewModel.modifyStart(id, startStr)
-                    endTime?.let { e ->
-                        val endStr = "${dateStr}T${e.replace(":", "")}00"
-                        timelineViewModel.modifyEnd(id, endStr)
-                    }
-                    timelineViewModel.replaceTags(id, tags)
-                    annotation?.let { timelineViewModel.annotate(id, it) }
+            onSave = { _, startTime, endTime, tags, annotation ->
+                selectedInterval?.let {
+                    timelineViewModel.updateInterval(it, startTime, endTime, tags, annotation)
                 }
                 selectedInterval = null
             },
