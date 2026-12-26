@@ -25,7 +25,7 @@ class LaunchAtLoginViewModelTest {
     private val errors = CopyOnWriteArrayList<String>()
 
     @BeforeTest
-    fun setUp() = Dispatchers.setMain(Dispatchers.Unconfined)
+    fun setUp() = Dispatchers.setMain(DirectDispatcher)
 
     @AfterTest
     fun tearDown() = Dispatchers.resetMain()

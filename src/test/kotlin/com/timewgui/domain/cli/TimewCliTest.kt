@@ -40,7 +40,7 @@ class TimewCliTest {
     fun `non-zero exit is a failure carrying timew's own output`() = runBlocking {
         val cli = ScriptedTimew(dir, "echo 'You cannot overlap intervals.'; exit 255").cli()
         val message = cli.start(listOf("foo")).exceptionOrNull()?.message
-        assertEquals("timew start foo failed: You cannot overlap intervals.", message)
+        assertEquals("timew start failed: You cannot overlap intervals.", message)
     }
 
     @Test

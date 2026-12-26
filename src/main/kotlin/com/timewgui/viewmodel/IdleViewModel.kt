@@ -57,9 +57,17 @@ class IdleViewModel(
                         isIdleDialogShowing = true
                     }
                 }
+                if (isIdleDialogShowing) updateIdleDuration()
                 delay(30.seconds)
             }
         }
+    }
+
+    /** The user may stay away long after the dialog opened. Once they are back, the duration stays as it is. */
+    private suspend fun updateIdleDuration() {
+        val idleSecs = idleDetector.getIdleSeconds() ?: return
+        val stillAway = System.currentTimeMillis() - idleSecs * 1000 <= idleStartEpochMs + 5_000
+        if (stillAway) idleDurationMinutes = idleSecs / 60
     }
 
     fun keepTracking() {

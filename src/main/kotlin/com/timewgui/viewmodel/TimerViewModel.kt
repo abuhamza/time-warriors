@@ -9,11 +9,12 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlin.time.Clock
 import kotlin.time.Duration
-import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
 class TimerViewModel(
@@ -32,102 +33,82 @@ class TimerViewModel(
     private val job = SupervisorJob()
     private val scope = CoroutineScope(job + Dispatchers.Main.immediate)
     private var tickJob: Job? = null
+    private var pollFailed = false
 
     init {
         scope.launch {
-            refreshActiveState()
-            startTickingIfActive()
+            // Also notices timers started or stopped in the terminal
+            while (isActive) {
+                loadActiveState()
+                delay(POLL_INTERVAL)
+            }
         }
     }
 
-    fun startTimer(tags: List<String> = emptyList(), startTime: String? = null) {
-        scope.launch {
-            timewCli.start(tags = tags, startTime = startTime)
-                .onSuccess {
-                    refreshActiveState()
-                    startTickingIfActive()
-                }
-                .onFailure { e -> onError(e.message ?: "Failed to start timer") }
-        }
+    fun startTimer(tags: List<String> = emptyList()) {
+        scope.launch { start(tags).onFailure { e -> onError(e.message ?: "Failed to start timer") } }
     }
+
+    /**
+     * Starts a timer now or at [startTime] ("HH:mm"). The caller tells the user about a failure.
+     * Goes on when the caller is cancelled, so that the shown state always follows.
+     */
+    suspend fun start(tags: List<String>, startTime: String? = null): Result<Unit> = scope.async {
+        timewCli.start(tags = tags, startTime = startTime).onSuccess { loadActiveState() }.map { }
+    }.await()
 
     fun stopTimer() {
         scope.launch {
             timewCli.stop()
-                .onSuccess {
-                    stopTicking()
-                    refreshActiveState()
-                }
+                .onSuccess { loadActiveState() }
                 .onFailure { e ->
                     // Not an error if the timer was already stopped outside the app
                     val stillRunning = timewCli.getActiveInterval().getOrNull() != null
-                    if (stillRunning) onError(e.message ?: "Failed to stop timer") else stopTicking()
-                    refreshActiveState()
+                    if (stillRunning) onError(e.message ?: "Failed to stop timer")
+                    loadActiveState()
                 }
-        }
-    }
-
-    fun cancelTimer() {
-        scope.launch {
-            timewCli.cancel()
-                .onSuccess {
-                    stopTicking()
-                    refreshActiveState()
-                }
-                .onFailure { e -> onError(e.message ?: "Failed to cancel timer") }
         }
     }
 
     fun continueTimer(interval: Interval) {
         scope.launch {
             timewCli.onInterval(interval) { timewCli.continueTracking(it) }
-                .onSuccess {
-                    refreshActiveState()
-                    startTickingIfActive()
-                }
+                .onSuccess { loadActiveState() }
                 .onFailure { e -> onError(e.message ?: "Failed to continue timer") }
         }
     }
 
     fun refreshActiveState() {
-        scope.launch {
-            timewCli.getActiveInterval()
-                .onSuccess { interval ->
-                    activeInterval = interval
-                    if (interval != null) {
-                        updateElapsedTime(interval)
-                    } else {
-                        elapsedTime = Duration.ZERO
-                    }
-                }
-                .onFailure { e -> onError(e.message ?: "Failed to get active state") }
-        }
+        scope.launch { loadActiveState() }
     }
 
-    fun cancel() {
-        stopTicking()
-        job.cancel()
+    private suspend fun loadActiveState() {
+        timewCli.getActiveInterval()
+            .onSuccess { interval ->
+                pollFailed = false
+                activeInterval = interval
+                tickJob?.cancel()
+                if (interval == null) elapsedTime = Duration.ZERO else tick(interval)
+            }
+            .onFailure { e ->
+                // Once is enough when every poll fails
+                if (!pollFailed) onError(e.message ?: "Failed to get active state")
+                pollFailed = true
+            }
     }
 
-    private fun startTickingIfActive() {
-        if (activeInterval != null && tickJob?.isActive != true) {
-            tickJob = scope.launch {
-                while (scope.isActive && activeInterval != null) {
-                    activeInterval?.let { updateElapsedTime(it) }
-                    delay(1.seconds)
-                }
+    fun cancel() = job.cancel()
+
+    private fun tick(interval: Interval) {
+        tickJob = scope.launch {
+            while (isActive) {
+                elapsedTime = Clock.System.now() - interval.start
+                delay(1.seconds)
             }
         }
     }
 
-    private fun stopTicking() {
-        tickJob?.cancel()
-        tickJob = null
-    }
-
-    private fun updateElapsedTime(interval: Interval) {
-        val now = kotlin.time.Clock.System.now()
-        val ms = now.toEpochMilliseconds() - interval.start.toEpochMilliseconds()
-        elapsedTime = ms.milliseconds
+    private companion object {
+        val POLL_INTERVAL = 10.seconds
     }
 }

@@ -1,310 +1,248 @@
 package com.timewgui.ui.components
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.core.EaseOut
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.hoverable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isShiftPressed
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.timewgui.domain.model.Interval
 import com.timewgui.ui.theme.LocalTimewColors
-import com.timewgui.ui.theme.TimewDimensions
 import com.timewgui.ui.theme.TimewTypography
+import kotlinx.coroutines.launch
 import kotlinx.datetime.Instant
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.format.FormatStringsInDatetimeFormats
 import kotlinx.datetime.format.byUnicodePattern
 import kotlinx.datetime.toLocalDateTime
+import kotlin.time.Clock
 
-private val PanelWidth = 300.dp
-private val AnimationDuration = 150
-private val SectionLabelStyle = 11.sp
+private val PanelWidth = 320.dp
 
 @OptIn(FormatStringsInDatetimeFormats::class)
 private val timeFormat = LocalDateTime.Format { byUnicodePattern("HH:mm") }
-
-@OptIn(FormatStringsInDatetimeFormats::class)
-private val dateFormat = LocalDateTime.Format { byUnicodePattern("MM/dd/yyyy") }
 
 fun formatInstantToTime(instant: Instant): String {
     val ldt = instant.toLocalDateTime(TimeZone.currentSystemDefault())
     return timeFormat.format(ldt)
 }
 
-fun formatInstantToDate(instant: Instant): String {
-    val ldt = instant.toLocalDateTime(TimeZone.currentSystemDefault())
-    return dateFormat.format(ldt)
-}
-
+/**
+ * Edits [interval]. What was typed is kept when [interval] is replaced by a newer version of itself, so put the panel
+ * into a `key` per interval. Stays open until the caller removes it, which it should do once [onSave] succeeded.
+ */
 @Composable
 fun IntervalDetailPanel(
-    interval: Interval?,
-    visible: Boolean,
+    interval: Interval,
+    /** The intervals around it, which it must not overlap. */
+    others: List<Interval>,
     availableTags: List<String>,
-    onSave: (id: Int, startTime: String, endTime: String?, tags: List<String>, annotation: String?) -> Unit,
-    onDelete: (id: Int) -> Unit,
-    onSplit: (id: Int) -> Unit,
+    onSave: suspend (start: Instant, end: Instant?, tags: List<String>, annotation: String?) -> Result<Unit>,
+    onDelete: () -> Unit,
+    onSplit: () -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val colors = LocalTimewColors.current
+    val tz = TimeZone.currentSystemDefault()
+    var startText by remember { mutableStateOf(formatInstantToTime(interval.start)) }
+    var endText by remember { mutableStateOf(interval.end?.let(::formatInstantToTime).orEmpty()) }
+    var tags by remember { mutableStateOf(interval.tags) }
+    var pendingTag by remember { mutableStateOf("") }
+    var annotation by remember { mutableStateOf(interval.annotation.orEmpty()) }
+    var failure by remember { mutableStateOf<String?>(null) }
+    var saving by remember { mutableStateOf(false) }
+    var confirmDelete by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val focusManager = LocalFocusManager.current
+    val startFocus = remember { FocusRequester() }
+    val times = readTimes(
+        startText = startText,
+        endText = endText.takeUnless { interval.isActive },
+        initialStart = interval.start,
+        initialEnd = interval.end,
+        date = interval.start.toLocalDateTime(tz).date,
+        others = others,
+        now = Clock.System.now(),
+        tz = tz
+    )
 
-    AnimatedVisibility(
-        visible = visible && interval != null,
-        enter = slideInHorizontally(
-            animationSpec = tween(AnimationDuration, easing = EaseOut),
-            initialOffsetX = { it }
-        ),
-        exit = slideOutHorizontally(
-            animationSpec = tween(AnimationDuration, easing = EaseOut),
-            targetOffsetX = { it }
-        ),
-        modifier = modifier
-    ) {
-        interval?.let { iv ->
-            var startTime by remember(iv) { mutableStateOf(formatInstantToTime(iv.start)) }
-            var endTime by remember(iv) { mutableStateOf(iv.end?.let { formatInstantToTime(it) } ?: "") }
-            var tags by remember(iv) { mutableStateOf(iv.tags.toList()) }
-            var annotation by remember(iv) { mutableStateOf(iv.annotation ?: "") }
+    fun save() {
+        val start = times.start
+        if (!times.isValid || start == null || saving) return
+        saving = true
+        scope.launch {
+            // A tag that was typed but not confirmed with Enter counts too
+            val newTags = (tags + pendingTag.trim()).filter { it.isNotEmpty() }.distinct()
+            failure = onSave(start, times.end, newTags, annotation.trim().ifEmpty { null }).exceptionOrNull()?.shortMessage()
+            saving = false
+        }
+    }
 
-            Column(
-                modifier = Modifier
-                    .width(PanelWidth)
-                    .fillMaxHeight()
-                    .background(colors.bgPrimary)
-                    .drawBehind {
-                        val strokeWidth = 1.dp.toPx()
-                        drawLine(
-                            color = colors.border,
-                            start = Offset(0f, 0f),
-                            end = Offset(0f, size.height),
-                            strokeWidth = strokeWidth
-                        )
-                    }
-                    .padding(TimewDimensions.sectionGap)
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(TimewDimensions.sectionGap)
+    LaunchedEffect(Unit) { startFocus.requestFocus() }
+
+    Row(modifier.width(PanelWidth).fillMaxHeight().background(colors.bgPrimary)) {
+        VerticalDivider(color = colors.border)
+        Column(Modifier.weight(1f).fillMaxHeight()) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 4.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "EDIT INTERVAL",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = colors.accent,
-                    letterSpacing = 1.sp,
-                    modifier = Modifier.padding(bottom = 4.dp)
-                )
-
-                SectionLabel("Start time")
-                EditableTimeField(
-                    value = startTime,
-                    onValueChange = { startTime = it },
-                    placeholder = "HH:mm",
-                    enabled = true,
-                    colors = colors
-                )
-
-                SectionLabel("End time")
-                EditableTimeField(
-                    value = if (iv.isActive) "—" else endTime,
-                    onValueChange = { endTime = it },
-                    placeholder = "HH:mm",
-                    enabled = !iv.isActive,
-                    colors = colors
-                )
-
-                SectionLabel("Duration")
-                Text(
-                    text = iv.durationFormatted,
-                    style = TimewTypography.monospace,
-                    color = colors.textTertiary,
-                    modifier = Modifier.padding(vertical = 4.dp)
-                )
-
-                SectionLabel("Date")
-                Text(
-                    text = formatInstantToDate(iv.start),
-                    style = TimewTypography.monospace,
+                    text = "Edit interval",
+                    style = MaterialTheme.typography.titleLarge,
                     color = colors.textPrimary,
-                    modifier = Modifier.padding(vertical = 4.dp)
+                    modifier = Modifier.weight(1f).semantics { heading() }
                 )
-
-                SectionLabel("Tags")
-                TagSelector(
-                    selectedTags = tags,
-                    availableTags = availableTags,
-                    onTagAdded = { tags = tags + it },
-                    onTagRemoved = { tags = tags - it }
+                TimewIconButton(Icons.Outlined.Close, "Close without saving", onDismiss)
+            }
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .verticalScroll(rememberScrollState())
+                    .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                TimeFields(
+                    startText = startText,
+                    endText = endText.takeUnless { interval.isActive },
+                    times = times,
+                    onStartChange = { startText = it },
+                    onEndChange = { endText = it },
+                    onSubmit = ::save,
+                    startModifier = Modifier.focusRequester(startFocus)
                 )
-
-                SectionLabel("Annotation")
-                BasicTextField(
+                DurationLine(times)
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("Tags", style = MaterialTheme.typography.labelMedium, color = colors.textSecondary)
+                    TagSelector(
+                        selectedTags = tags,
+                        availableTags = availableTags,
+                        onTagAdded = { tags = (tags + it).distinct() },
+                        onTagRemoved = { tags = tags - it },
+                        onPendingTextChange = { pendingTag = it },
+                        onSubmit = ::save
+                    )
+                }
+                OutlinedTextField(
                     value = annotation,
                     onValueChange = { annotation = it },
+                    label = { Text("Note") },
+                    minLines = 2,
+                    maxLines = 5,
+                    textStyle = MaterialTheme.typography.bodyMedium,
+                    colors = timewFieldColors(onCard = false),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(colors.bgTertiary, RoundedCornerShape(TimewDimensions.borderRadiusInput))
-                        .padding(12.dp)
-                        .height(80.dp),
-                    textStyle = MaterialTheme.typography.bodyMedium.copy(color = colors.textPrimary),
-                    cursorBrush = SolidColor(colors.accent),
-                    decorationBox = { innerTextField ->
-                        Column {
-                            if (annotation.isEmpty()) {
-                                Text(
-                                    text = "Add annotation...",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = colors.textTertiary
-                                )
+                        .onPreviewKeyEvent { event ->
+                            // A field with several lines would insert a tab character
+                            if (event.key != Key.Tab) return@onPreviewKeyEvent false
+                            if (event.type == KeyEventType.KeyDown) {
+                                focusManager.moveFocus(if (event.isShiftPressed) FocusDirection.Previous else FocusDirection.Next)
                             }
-                            innerTextField()
+                            true
                         }
-                    }
                 )
-
-                Spacer(modifier = Modifier.height(TimewDimensions.sectionGap))
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        TextButton(onClick = { onSplit(iv.id) }) {
-                            Text(
-                                text = "Split",
-                                color = colors.textSecondary,
-                                style = MaterialTheme.typography.bodyMedium
-                            )
-                        }
-                        DeleteButton(
-                            onClick = { onDelete(iv.id) },
-                            colors = colors
-                        )
-                    }
-                    Button(
-                        onClick = {
-                            onSave(
-                                iv.id,
-                                startTime,
-                                if (iv.isActive) null else endTime.takeIf { it.isNotBlank() },
-                                tags,
-                                annotation.ifBlank { null }
-                            )
-                            onDismiss()
-                        },
-                        colors = ButtonDefaults.buttonColors(containerColor = colors.accent),
-                        shape = RoundedCornerShape(8.dp),
-                        elevation = null
-                    ) {
-                        Text("Save", color = Color.White)
-                    }
-                }
+                failure?.let { FailureText(it) }
+            }
+            HorizontalDivider(color = colors.border)
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                TimewButton("Split in half", onClick = onSplit, enabled = !saving)
+                TimewButton("Delete", onClick = { confirmDelete = true }, enabled = !saving)
+                Spacer(Modifier.weight(1f))
+                TimewButton("Save", onClick = ::save, kind = ButtonKind.PRIMARY, enabled = times.isValid && !saving)
             }
         }
+    }
+
+    if (confirmDelete) {
+        DeleteIntervalDialog(
+            interval = interval,
+            onConfirm = {
+                confirmDelete = false
+                onDelete()
+            },
+            onDismiss = { confirmDelete = false }
+        )
     }
 }
 
 @Composable
-private fun SectionLabel(text: String) {
-    Text(
-        text = text.uppercase(),
-        style = MaterialTheme.typography.labelSmall,
-        fontSize = SectionLabelStyle,
-        color = LocalTimewColors.current.textSecondary,
-        letterSpacing = 0.5.sp
-    )
-}
-
-@Composable
-private fun EditableTimeField(
-    value: String,
-    onValueChange: (String) -> Unit,
-    placeholder: String,
-    enabled: Boolean,
-    colors: com.timewgui.ui.theme.TimewColors
-) {
-    BasicTextField(
-        value = value,
-        onValueChange = onValueChange,
-        enabled = enabled,
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(
-                if (enabled) colors.bgTertiary else colors.bgPrimary,
-                RoundedCornerShape(TimewDimensions.borderRadiusInput)
+private fun DeleteIntervalDialog(interval: Interval, onConfirm: () -> Unit, onDismiss: () -> Unit) {
+    val colors = LocalTimewColors.current
+    val day = formatDay(interval.start.toLocalDateTime(TimeZone.currentSystemDefault()).date)
+    val end = interval.end?.let(::formatInstantToTime) ?: "now"
+    TimewDialog(
+        title = "Delete this interval?",
+        confirmText = "Delete",
+        confirmKind = ButtonKind.DESTRUCTIVE,
+        onConfirm = onConfirm,
+        onDismiss = onDismiss
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(
+                interval.tags.joinToString(", ").ifEmpty { "No tags" },
+                style = MaterialTheme.typography.titleMedium,
+                color = colors.textPrimary,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
             )
-            .padding(horizontal = 12.dp, vertical = 10.dp),
-        textStyle = TimewTypography.monospace.copy(
-            color = if (enabled) colors.textPrimary else colors.textTertiary
-        ),
-        cursorBrush = SolidColor(colors.accent),
-        singleLine = true,
-        decorationBox = { innerTextField ->
-            if (value.isEmpty() && enabled) {
+            Text(
+                "$day, ${formatInstantToTime(interval.start)} – $end  (${interval.durationFormatted})",
+                style = TimewTypography.monospace,
+                color = colors.textPrimary
+            )
+            interval.annotation?.let {
                 Text(
-                    text = placeholder,
-                    style = TimewTypography.monospace,
-                    color = colors.textTertiary
+                    it,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.textSecondary,
+                    maxLines = 3,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
-            innerTextField()
         }
-    )
-}
-
-@Composable
-private fun DeleteButton(
-    onClick: () -> Unit,
-    colors: com.timewgui.ui.theme.TimewColors
-) {
-    val interactionSource = remember { MutableInteractionSource() }
-    val isHovered = interactionSource.collectIsHoveredAsState().value
-
-    TextButton(
-        onClick = onClick,
-        modifier = Modifier.hoverable(interactionSource = interactionSource)
-    ) {
-        Text(
-            text = "Delete",
-            color = if (isHovered) colors.destructive else colors.textSecondary,
-            style = MaterialTheme.typography.bodyMedium
-        )
+        if (interval.isActive) {
+            Text("The timer is still running and will stop.", style = MaterialTheme.typography.bodyMedium)
+        }
     }
 }

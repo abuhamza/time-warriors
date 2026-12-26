@@ -116,7 +116,7 @@ open class TimewCli(
                     process.descendants().forEach { it.destroyForcibly() }
                     process.destroyForcibly()
                     return@withContext Result.failure(
-                        TimewException("timew ${args.joinToString(" ")} timed out after $timeout")
+                        TimewException("timew ${args.first()} timed out after $timeout")
                     )
                 }
 
@@ -126,7 +126,7 @@ open class TimewCli(
                 } else {
                     Result.failure(
                         TimewException(
-                            "timew ${args.joinToString(" ")} failed: ${output.ifEmpty { "exit code $exitCode" }}",
+                            "timew ${args.first()} failed: ${output.ifEmpty { "exit code $exitCode" }}",
                             output
                         )
                     )
@@ -277,17 +277,11 @@ open class TimewCli(
         }
     }
 
-    suspend fun getActiveTags(): Result<List<String>> =
-        getActiveInterval().map { interval ->
-            interval?.tags ?: emptyList()
-        }
-
     suspend fun undo(): Result<Unit> = execute("undo").map { }
 
     suspend fun getActiveInterval(): Result<Interval?> =
-        exportIntervals().map { intervals ->
-            intervals.firstOrNull { it.isActive }
-        }
+        // Only the newest interval can be running
+        exportIntervals(range = "@1").map { intervals -> intervals.firstOrNull { it.isActive } }
 }
 
 /**

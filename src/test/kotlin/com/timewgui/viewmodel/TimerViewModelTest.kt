@@ -1,8 +1,11 @@
 package com.timewgui.viewmodel
 
 import com.timewgui.domain.cli.ScriptedTimew
+import com.timewgui.domain.model.Interval
+import com.timewgui.ui.components.startFailure
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
 import org.junit.jupiter.api.io.TempDir
@@ -12,6 +15,10 @@ import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.time.Clock
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.minutes
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class TimerViewModelTest {
@@ -22,7 +29,7 @@ class TimerViewModelTest {
     private val errors = CopyOnWriteArrayList<String>()
 
     @BeforeTest
-    fun setUp() = Dispatchers.setMain(Dispatchers.Unconfined)
+    fun setUp() = Dispatchers.setMain(DirectDispatcher)
 
     @AfterTest
     fun tearDown() = Dispatchers.resetMain()
@@ -46,5 +53,45 @@ class TimerViewModelTest {
     fun `failing to stop a running timer is reported`() {
         stopWhenTimewRefuses("""[{"id":1,"start":"20260115T080000Z"}]""")
         assertEquals(listOf("timew stop failed: refused"), errors)
+    }
+
+    @Test
+    fun `a refused start goes to the dialog, not to the message bar`() = runBlocking {
+        val timew = ScriptedTimew(dir, "[ \"$1\" = start ] && echo 'You cannot overlap intervals.' && exit 255\necho '[]'")
+        val vm = TimerViewModel(timew.cli()) { errors += it }
+        val failure = assertNotNull(vm.start(listOf("api"), "09:05").exceptionOrNull())
+        vm.cancel()
+        assertEquals("Time after this start is already tracked. Enter a later start time.", startFailure(failure))
+        assertEquals(emptyList(), errors)
+    }
+
+    @Test
+    fun `the clock runs from the first load on and follows changes made in the terminal`() {
+        fun running(tag: String, minutes: Long) =
+            Interval(1, Clock.System.now() - minutes.minutes, null, listOf(tag))
+        val stub = StubTimewCli(Result.success(listOf(running("api", 40))))
+        val vm = TimerViewModel(stub)
+        val before = vm.elapsedTime
+        await { vm.elapsedTime > before }
+        assertEquals(40, vm.elapsedTime.inWholeMinutes)
+
+        stub.exportResult = Result.success(listOf(running("docs", 2)))
+        vm.refreshActiveState()
+        await { vm.activeInterval?.tags == listOf("docs") }
+        assertEquals(2, vm.elapsedTime.inWholeMinutes)
+
+        stub.exportResult = Result.success(emptyList())
+        vm.refreshActiveState()
+        await { !vm.isRunning }
+        assertEquals(Duration.ZERO, vm.elapsedTime)
+        vm.cancel()
+    }
+
+    private fun await(condition: () -> Boolean) {
+        val deadline = System.nanoTime() + 5_000_000_000
+        while (!condition()) {
+            check(System.nanoTime() < deadline) { "timed out" }
+            Thread.sleep(20)
+        }
     }
 }

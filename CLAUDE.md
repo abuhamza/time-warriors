@@ -61,11 +61,12 @@ The GUI **never** reads/writes Timewarrior's `.data` files directly. All data fl
 AppState (owns TimewCli singleton, navigation, settings)
   ├── TimerViewModel(timewCli, onError)
   ├── TimelineViewModel(timewCli, onError)
-  ├── TagViewModel(timewCli)
+  ├── ReportViewModel(timewCli)
+  ├── TagViewModel(timewCli, onError)
   ├── IdleViewModel(timewCli, timerViewModel, appState, onError)
-  ├── TaskViewModel(taskRepository)
+  ├── TaskViewModel(taskRepository, timewCli, onError)
   ├── LaunchAtLoginViewModel(onError)
-  └── OvertimeViewModel(timewCli, onError)
+  └── OvertimeViewModel(timewCli, appState, onError)
 ```
 
 ### Critical Rules
@@ -83,30 +84,38 @@ AppState (owns TimewCli singleton, navigation, settings)
 - `domain/api/` — External integrations (absence.io client, Hawk auth)
 - `domain/repository/` — Data persistence (`TaskRepository`)
 - `domain/export/` — PDF report export (`PdfReportExporter.kt`)
-- `viewmodel/` — `AppState`, `TimerViewModel`, `TimelineViewModel`, `TagViewModel`, `IdleViewModel`
-- `ui/theme/` — "African Savanna" color palette, typography, dimensions
-- `ui/components/` — reusable composables (Sidebar, TopBar, Timeline, TagSelector, etc.)
+- `viewmodel/` — `AppState` and one ViewModel per concern
+- `ui/theme/` — themes (Tide, African Savanna), typography, dimensions
+- `ui/components/` — reusable composables; `Controls.kt`, `Table.kt` and `TimewDialog.kt` before stock Material parts
 - `ui/screens/` — Dashboard, Timeline, Reports, Tags, Tasks, Settings
 - `ui/navigation/Screen.kt` — screen enum for routing
 
 ## Theme & Styling
 
-The design language is **"African Savanna"** — warm earth tones, not neutral gray/blue.
+The app has two themes, each light and dark: **Tide** (default) and **African Savanna**. The user picks one in Settings. `PRODUCT.md` says for whom the app is, `DESIGN.md` describes the design system.
 
-- Use `LocalTimewColors.current` (or `TimewTheme.colors`) for custom tokens — do NOT use `MaterialTheme.colorScheme` for custom tokens
+- Use `LocalTimewColors.current` (or `TimewTheme.colors`) for custom tokens — do NOT use `MaterialTheme.colorScheme` for custom tokens, and no fixed colors in screens: they must work in every theme
+- `accent` is a fill with `onAccent` on it; text in the accent color is `accentText`, on cards `accentOnCard`. `ThemeContrastTest` checks the pairs
 - Times/durations **must** use `TimewTypography.monospace`
-- Tag colors: 8 earth-tone `TagColorPair` slots in `Color.kt`, persisted via `java.util.prefs.Preferences`
+- Tag colors: 8 slots. The slot of a tag is stored, the theme decides its color (`TagViewModel`)
 - Timeline blocks use 0px border radius (sharp corners) — intentional
-- Dashboard banner is a Canvas drawing (gradient sky, sun, acacia trees) — not an image
+- The Savanna banner is a Canvas drawing that follows the time of day, unless that is turned off in Settings. Tide has no banner
 
 ### Key Dimensions
 
 | Constant | Value |
 |---|---|
 | `sidebarWidth` / collapsed | 200.dp / 56.dp |
-| `borderRadiusCard` | 12.dp |
+| `borderRadiusCard` | 8.dp |
+| `borderRadiusControl` | 6.dp |
+| `controlHeight` | 36.dp |
 | `borderRadiusTimeline` | 0.dp |
-| `bannerHeight` | 180.dp |
+| `bannerHeight` | 130.dp |
+
+### Figures
+
+- Days count in whole minutes, and intervals are split at midnight (`IntervalTotals.kt`), so that shown figures add up
+- Overtime and reports share one rule: today's missing hours count only once the day is over (`Overtime.kt`, `Report.kt`)
 
 ## Known Gotchas
 
@@ -123,4 +132,4 @@ The design language is **"African Savanna"** — warm earth tones, not neutral g
 
 - Information density is valued — avoid unnecessary whitespace or decorative elements
 - Canvas-based rendering preferred for timeline visualizations
-- Warmth and earth tones over clinical precision
+- Figures lead and can be traced to the intervals behind them; color marks only tags and state

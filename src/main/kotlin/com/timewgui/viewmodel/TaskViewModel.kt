@@ -5,6 +5,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.timewgui.domain.RecurrenceEngine
 import com.timewgui.domain.cli.TimewCli
+import com.timewgui.domain.timeByTask
 import com.timewgui.domain.model.RecurrenceRule
 import com.timewgui.domain.model.Task
 import com.timewgui.domain.model.TaskStatus
@@ -14,6 +15,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import kotlin.time.Clock
 import kotlin.time.Duration
 
 class TaskViewModel(
@@ -25,10 +27,13 @@ class TaskViewModel(
 
     var tasks: List<Task> by mutableStateOf(emptyList())
         private set
+    /** Tracked time by task id. */
     var timePerTask: Map<String, Duration> by mutableStateOf(emptyMap())
         private set
     var isLoadingTime: Boolean by mutableStateOf(false)
         private set
+
+    private var lastStartedTaskId: String? by mutableStateOf(null)
 
     init {
         loadTasks()
@@ -37,23 +42,7 @@ class TaskViewModel(
 
     private fun loadTasks() {
         tasks = taskRepository.load()
-    }
-
-    fun createRecurringTask(title: String, contextTags: List<String>, rule: RecurrenceRule) {
-        val tag = taskRepository.generateTag(title)
-        val template = Task(
-            id = java.util.UUID.randomUUID().toString(),
-            title = title,
-            tag = tag,
-            contextTags = contextTags,
-            status = TaskStatus.TODO,
-            createdAt = System.currentTimeMillis(),
-            sortOrder = tasks.size,
-            recurrenceRule = rule,
-        )
-        tasks = tasks + template
-        saveTasks()
-        generateInstancesForToday()
+        taskRepository.unreadableFile?.let { onError("Your tasks could not be read. The file was kept as $it") }
     }
 
     fun generateInstancesForToday() {
@@ -63,13 +52,16 @@ class TaskViewModel(
         var current = tasks
         var changed = false
         for (template in templates) {
+            // Also when that instance was deleted since: it must not come back
+            if (template.lastGeneratedDate == todayStart) continue
             val existingToday = current.any {
                 it.recurrenceTemplateId == template.id && it.scheduledDate == todayStart
             }
             if (existingToday) continue
             val generatedCount = current.count { it.recurrenceTemplateId == template.id }
             if (RecurrenceEngine.shouldGenerateForDate(template, today, generatedCount)) {
-                current = current + RecurrenceEngine.generateInstance(template, today)
+                current = current.map { if (it.id == template.id) it.copy(lastGeneratedDate = todayStart) else it } +
+                    RecurrenceEngine.generateInstance(template, today)
                 changed = true
             }
         }
@@ -92,31 +84,27 @@ class TaskViewModel(
         saveTasks()
     }
 
-    fun updateRecurrenceRule(templateId: String, rule: RecurrenceRule?) {
-        tasks = tasks.map { if (it.id == templateId) it.copy(recurrenceRule = rule) else it }
+    /** Creates a task, or with a [rule] a repeating one, which creates its task for today right away. */
+    fun createTask(title: String, contextTags: List<String>, note: String = "", rule: RecurrenceRule? = null) {
+        tasks = tasks + Task(
+            id = java.util.UUID.randomUUID().toString(),
+            title = title,
+            tag = unusedTag(title),
+            contextTags = contextTags,
+            note = note,
+            createdAt = System.currentTimeMillis(),
+            sortOrder = tasks.size,
+            recurrenceRule = rule,
+        )
         saveTasks()
         if (rule != null) generateInstancesForToday()
     }
 
-    fun createTask(title: String, contextTags: List<String>) {
-        val tag = taskRepository.generateTag(title)
-        val task = Task(
-            id = java.util.UUID.randomUUID().toString(),
-            title = title,
-            tag = tag,
-            contextTags = contextTags,
-            status = TaskStatus.TODO,
-            createdAt = System.currentTimeMillis(),
-            completedAt = null,
-            sortOrder = tasks.size
-        )
-        tasks = tasks + task
-        saveTasks()
-    }
-
+    /** Replaces the task with the same id. A changed rule may create a task for today. */
     fun updateTask(task: Task) {
         tasks = tasks.map { if (it.id == task.id) task else it }
         saveTasks()
+        if (task.recurrenceRule != null) generateInstancesForToday()
     }
 
     fun updateStatus(taskId: String, status: TaskStatus) {
@@ -127,11 +115,11 @@ class TaskViewModel(
                         status = status,
                         completedAt = System.currentTimeMillis()
                     )
-                    TaskStatus.IN_PROGRESS -> task.copy(
+                    TaskStatus.TODO, TaskStatus.IN_PROGRESS -> task.copy(
                         status = status,
                         completedAt = null
                     )
-                    else -> task.copy(status = status)
+                    TaskStatus.ARCHIVED -> task.copy(status = status)
                 }
             } else {
                 task
@@ -146,13 +134,11 @@ class TaskViewModel(
     }
 
     fun startTimerForTask(task: Task, timerViewModel: TimerViewModel) {
-        val allTags = task.contextTags + task.tag
-        if (task.status == TaskStatus.TODO) {
-            updateStatus(task.id, TaskStatus.IN_PROGRESS)
-        }
         scope.launch {
-            timewCli.start(tags = allTags)
+            timewCli.start(tags = (task.contextTags + task.tag).distinct())
                 .onSuccess {
+                    lastStartedTaskId = task.id
+                    if (task.status == TaskStatus.TODO) updateStatus(task.id, TaskStatus.IN_PROGRESS)
                     timerViewModel.refreshActiveState()
                 }
                 .onFailure { e ->
@@ -161,29 +147,33 @@ class TaskViewModel(
         }
     }
 
+    /**
+     * The task the running timer belongs to, told by its tag. All days of a repeating task share one tag, so of those
+     * it is the one started here, or else the latest that is open.
+     */
+    fun runningTask(activeTags: List<String>): Task? {
+        val candidates = tasks.filter { it.recurrenceRule == null && it.tag in activeTags }
+        return candidates.find { it.id == lastStartedTaskId }
+            ?: candidates.maxWithOrNull(
+                compareBy({ it.status == TaskStatus.IN_PROGRESS }, { it.status == TaskStatus.TODO }, { it.scheduledDate ?: 0L })
+            )
+    }
+
     fun refreshTimeAggregation() {
         isLoadingTime = true
         scope.launch {
             timewCli.exportIntervals()
-                .onSuccess { intervals ->
-                    val taskTags = tasks.associate { it.tag to it.id }
-                    val aggregated = mutableMapOf<String, Duration>()
-                    for (interval in intervals) {
-                        for (intervalTag in interval.tags) {
-                            val matchedTag = taskTags.keys.find { it == intervalTag }
-                            if (matchedTag != null) {
-                                aggregated[matchedTag] = (aggregated[matchedTag] ?: Duration.ZERO) + interval.duration
-                            }
-                        }
-                    }
-                    timePerTask = aggregated
-                    isLoadingTime = false
-                }
-                .onFailure { e ->
-                    onError(e.message ?: "Failed to load time aggregation")
-                    isLoadingTime = false
-                }
+                .onSuccess { intervals -> timePerTask = timeByTask(tasks, intervals, Clock.System.now()) }
+                .onFailure { e -> onError(e.message ?: "Failed to load time aggregation") }
+            isLoadingTime = false
         }
+    }
+
+    /** Time is counted by tag, so two tasks with the same title need different ones. */
+    private fun unusedTag(title: String): String {
+        val tag = taskRepository.generateTag(title)
+        val used = tasks.map { it.tag }.toSet()
+        return generateSequence(2) { it + 1 }.map { "$tag-$it" }.let { sequenceOf(tag) + it }.first { it !in used }
     }
 
     private fun saveTasks() {

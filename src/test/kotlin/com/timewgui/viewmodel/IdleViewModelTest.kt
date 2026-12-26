@@ -6,7 +6,9 @@ import io.mockk.mockk
 import io.mockk.verify
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -26,7 +28,7 @@ class IdleViewModelTest {
     }
 
     @BeforeTest
-    fun setUp() = Dispatchers.setMain(Dispatchers.Unconfined)
+    fun setUp() = Dispatchers.setMain(DirectDispatcher)
 
     @AfterTest
     fun tearDown() = Dispatchers.resetMain()
@@ -73,5 +75,34 @@ class IdleViewModelTest {
         val vm = afterFirstPoll(idleMillis = 600_000, timerRunning = false)
         assertTrue(vm.isAvailable)
         assertFalse(vm.isIdleDialogShowing)
+    }
+
+    @Test
+    fun `the duration grows until the user is back`() = runTest(UnconfinedTestDispatcher()) {
+        Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+        val timer = mockk<TimerViewModel> {
+            every { isRunning } returns true
+            every { activeInterval } returns null
+        }
+        // The detector answers from another thread, so wait for real until it has
+        var lastInput = System.currentTimeMillis() - 300_000
+        var skipped = 0L
+        val vm = IdleViewModel(StubTimewCli(), timer, appState, IdleDetector { System.currentTimeMillis() - lastInput + skipped })
+        fun waitFor(minutes: Long) {
+            repeat(100) { if (vm.idleDurationMinutes != minutes) { Thread.sleep(20); testScheduler.advanceTimeBy(1) } }
+            assertEquals(minutes, vm.idleDurationMinutes)
+        }
+        waitFor(5)
+        skipped = 600_000
+        testScheduler.advanceTimeBy(31_000)
+        waitFor(15)
+
+        lastInput = System.currentTimeMillis()
+        skipped = 0
+        testScheduler.advanceTimeBy(31_000)
+        Thread.sleep(200)
+        testScheduler.advanceTimeBy(1)
+        assertEquals(15, vm.idleDurationMinutes)
+        vm.cancel()
     }
 }

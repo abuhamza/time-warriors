@@ -39,6 +39,7 @@ object RecurrenceEngine {
         completedAt = null,
         recurrenceRule = null,
         recurrenceTemplateId = template.id,
+        lastGeneratedDate = null,
         scheduledDate = startOfDay(date),
         createdAt = System.currentTimeMillis(),
     )
