@@ -43,12 +43,12 @@ class RealTimewTest {
     }
 
     @Test
-    fun `empty database exports no intervals`() = runBlocking {
+    fun `empty database exports no intervals`() = runBlocking<Unit> {
         assertEquals(emptyList(), intervals())
     }
 
     @Test
-    fun `tracked interval round-trips`() = runBlocking {
+    fun `tracked interval round-trips`() = runBlocking<Unit> {
         track("20260105T080000Z", "20260105T090000Z", "deep work", "café")
         cli.annotate(1, "Prüfung \"A\"").getOrThrow()
 
@@ -60,16 +60,19 @@ class RealTimewTest {
     }
 
     @Test
-    fun `started timer is active until stopped`() = runBlocking {
+    fun `started timer is active until stopped`() = runBlocking<Unit> {
         cli.start(listOf("foo"), startTime = "20260105T080000Z").getOrThrow()
         assertNotNull(cli.getActiveInterval().getOrThrow())
 
         cli.stop().getOrThrow()
         assertNull(cli.getActiveInterval().getOrThrow())
+        val stopped = intervals().single()
+        assertNotNull(stopped.end)
+        assertEquals(listOf("foo"), stopped.tags)
     }
 
     @Test
-    fun `command hits the right interval after ids shift`() = runBlocking {
+    fun `command hits the right interval after ids shift`() = runBlocking<Unit> {
         track("20260105T080000Z", "20260105T090000Z", "a")
         val a = intervals().single()
         track("20260105T100000Z", "20260105T110000Z", "b")
@@ -81,7 +84,7 @@ class RealTimewTest {
     }
 
     @Test
-    fun `edits change only the given interval`() = runBlocking {
+    fun `edits change only the given interval`() = runBlocking<Unit> {
         track("20260105T080000Z", "20260105T090000Z", "older")
         track("20260105T100000Z", "20260105T110000Z", "newer")
         val older = interval(2)
@@ -98,7 +101,7 @@ class RealTimewTest {
     }
 
     @Test
-    fun `split then join restores the interval`() = runBlocking {
+    fun `split then join restores the interval`() = runBlocking<Unit> {
         track("20260105T080000Z", "20260105T100000Z", "foo")
         val original = intervals().single()
 
@@ -112,7 +115,7 @@ class RealTimewTest {
     }
 
     @Test
-    fun `overlapping track fails with timew's message`() = runBlocking {
+    fun `overlapping track fails with timew's message`() = runBlocking<Unit> {
         track("20260105T080000Z", "20260105T100000Z", "foo")
         val before = intervals()
 
@@ -123,16 +126,18 @@ class RealTimewTest {
     }
 
     @Test
-    fun `undo removes the last tracked interval`() = runBlocking {
-        track("20260105T080000Z", "20260105T090000Z", "foo")
+    fun `undo removes the last tracked interval`() = runBlocking<Unit> {
+        track("20260105T080000Z", "20260105T090000Z", "kept")
+        val kept = intervals().single()
+        track("20260105T100000Z", "20260105T110000Z", "undone")
 
         cli.undo().getOrThrow()
 
-        assertEquals(emptyList(), intervals())
+        assertEquals(listOf(kept), intervals())
     }
 
     @Test
-    fun `range export returns only that range`() = runBlocking {
+    fun `range export returns only that range`() = runBlocking<Unit> {
         track("20260105T080000Z", "20260105T090000Z", "fifth")
         track("20260107T080000Z", "20260107T090000Z", "seventh")
 
