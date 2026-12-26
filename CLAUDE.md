@@ -61,13 +61,15 @@ AppState (owns TimewCli singleton, navigation, settings)
 2. **All CLI methods return `Result<T>`** — always handle both `onSuccess` and `onFailure`
 3. **After any mutation** (delete, modify, tag, etc.), call `refreshIntervals()` on `TimelineViewModel`
 4. **`AppState` owns the `TimewCli` singleton** and passes it to ViewModels via constructor injection
-5. ViewModels use `CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)`; CLI calls are `suspend` on `Dispatchers.IO`
+5. **Never send a stored interval ID to `timew`** — it renumbers intervals whenever one is added or removed. Wrap the command in `TimewCli.onInterval(interval) { id -> ... }`, which looks up the current ID under the lock
+6. ViewModels use `CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)`; CLI calls are `suspend` on `Dispatchers.IO`
 
 ### Source Layout
 
 - `domain/` — CLI wrapper (`TimewCli.kt`), data models (`Interval.kt`, `TagInfo.kt`, `Task.kt`), idle detection, launch-at-login, recurrence engine
 - `domain/api/` — External integrations (absence.io client, Hawk auth)
 - `domain/repository/` — Data persistence (`TaskRepository`)
+- `domain/export/` — PDF report export (`PdfReportExporter.kt`)
 - `viewmodel/` — `AppState`, `TimerViewModel`, `TimelineViewModel`, `TagViewModel`, `IdleViewModel`
 - `ui/theme/` — "African Savanna" color palette, typography, dimensions
 - `ui/components/` — reusable composables (Sidebar, TopBar, Timeline, TagSelector, etc.)
