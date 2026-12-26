@@ -45,7 +45,6 @@ import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import com.timewgui.domain.model.Interval
 import kotlin.time.Clock
-import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.DatePeriod
 import kotlinx.datetime.Instant
 import kotlinx.datetime.LocalDate
@@ -86,8 +85,7 @@ fun DayTimeline(
 
     val dayStart = date.atStartOfDayIn(tz)
     val dayEnd = date.plus(DatePeriod(days = 1)).atStartOfDayIn(tz)
-    val axisStart = dayStart.plus(startHour * 3600 * 1000L, DateTimeUnit.MILLISECOND)
-    val axisEnd = dayStart.plus(endHour * 3600 * 1000L, DateTimeUnit.MILLISECOND)
+    val axis = remember(date, tz, startHour, endHour) { TimelineAxis(date, tz, startHour, endHour) }
 
     val filteredIntervals = remember(intervals, date, tz) {
         intervals.filter { interval ->
@@ -96,8 +94,8 @@ fun DayTimeline(
         }.sortedBy { it.start }
     }
 
-    val (displayIntervals, gaps) = remember(filteredIntervals, dayStart, dayEnd, axisStart, axisEnd) {
-        computeIntervalsAndGaps(filteredIntervals, dayStart, dayEnd, axisStart, axisEnd)
+    val (displayIntervals, gaps) = remember(filteredIntervals, axis) {
+        computeIntervalsAndGaps(filteredIntervals, dayStart, dayEnd, axis.start, axis.end)
     }
 
     val infiniteTransition = rememberInfiniteTransition(label = "pulse")
@@ -113,7 +111,6 @@ fun DayTimeline(
 
     BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
         val totalWidthPx = constraints.maxWidth.toFloat().coerceAtLeast(1f)
-        val totalHours = (endHour - startHour).coerceAtLeast(1)
 
         Column(modifier = Modifier.fillMaxWidth()) {
             Box(
@@ -121,9 +118,8 @@ fun DayTimeline(
                     .fillMaxWidth()
                     .height(LabelHeight)
             ) {
-                (startHour..endHour).forEach { hour ->
-                    val fraction = (hour - startHour).toFloat() / totalHours
-                    val xPx = fraction * totalWidthPx
+                axis.hours.forEach { (hour, instant) ->
+                    val xPx = axis.toX(instant, totalWidthPx)
                     Text(
                         text = "%02d:00".format(hour),
                         style = MaterialTheme.typography.labelSmall,
@@ -136,15 +132,13 @@ fun DayTimeline(
             }
 
             DayTimelineContent(
-                date = date,
+                axis = axis,
                 displayIntervals = displayIntervals,
                 gaps = gaps,
                 tagColors = tagColors,
                 onIntervalSelected = onIntervalSelected,
                 onGapClicked = onGapClicked,
                 pulseAlpha = pulseAlpha,
-                startHour = startHour,
-                endHour = endHour,
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(BlocksHeight)
@@ -229,38 +223,25 @@ private fun computeIntervalsAndGaps(
 
 @Composable
 private fun DayTimelineContent(
-    date: kotlinx.datetime.LocalDate,
+    axis: TimelineAxis,
     displayIntervals: List<DisplayInterval>,
     gaps: List<Gap>,
     tagColors: Map<String, Color>,
     onIntervalSelected: (Interval) -> Unit,
     onGapClicked: (gapStart: Instant, gapEnd: Instant) -> Unit,
     pulseAlpha: Float,
-    startHour: Int,
-    endHour: Int,
     modifier: Modifier
 ) {
-    val tz = TimeZone.currentSystemDefault()
     val colors = LocalTimewColors.current
-    val dayStart = date.atStartOfDayIn(tz)
-    val axisStartInstant = dayStart.plus(startHour * 3600 * 1000L, DateTimeUnit.MILLISECOND)
-    val axisEndInstant = dayStart.plus(endHour * 3600 * 1000L, DateTimeUnit.MILLISECOND)
-    val totalMinutes = (endHour - startHour).coerceAtLeast(1) * 60.0
 
     Box(modifier = modifier) {
         Canvas(
             modifier = Modifier
                 .fillMaxSize()
-                .pointerInput(displayIntervals, gaps, onIntervalSelected, onGapClicked) {
+                .pointerInput(axis, displayIntervals, gaps, onIntervalSelected, onGapClicked) {
                     detectTapGestures { offset ->
-                        val width = size.width
-                        if (width <= 0f) return@detectTapGestures
-                        val xFraction = (offset.x / width).coerceIn(0f, 1f)
-                        val minutesFromStart = xFraction * totalMinutes.toFloat()
-                        val clickedInstant = axisStartInstant.plus(
-                            (minutesFromStart * 60 * 1000).toLong(),
-                            DateTimeUnit.MILLISECOND
-                        )
+                        if (size.width <= 0) return@detectTapGestures
+                        val clickedInstant = axis.toInstant(offset.x, size.width.toFloat())
 
                         val hitInterval = displayIntervals.find { di ->
                             clickedInstant >= di.clipStart && clickedInstant <= di.clipEnd
@@ -277,16 +258,10 @@ private fun DayTimelineContent(
         ) {
             val w = size.width
             val h = size.height
-            val axisStartMs = axisStartInstant.toEpochMilliseconds()
-            val axisEndMs = axisEndInstant.toEpochMilliseconds()
-            fun Instant.toX(): Float {
-                val ms = toEpochMilliseconds()
-                return ((ms - axisStartMs).toFloat() / (axisEndMs - axisStartMs)) * w
-            }
+            fun Instant.toX(): Float = axis.toX(this, w)
 
             // Hour grid lines
-            for (hour in startHour..endHour) {
-                val instant = axisStartInstant.plus((hour - startHour) * 3600 * 1000L, DateTimeUnit.MILLISECOND)
+            axis.hours.forEach { (_, instant) ->
                 val x = instant.toX()
                 if (x in 0f..w) {
                     drawLine(
@@ -349,7 +324,7 @@ private fun DayTimelineContent(
 
             // Current time line
             val now = Clock.System.now()
-            if (now >= axisStartInstant && now <= axisEndInstant) {
+            if (now >= axis.start && now <= axis.end) {
                 val nowX = now.toX()
                 drawLine(
                     color = colors.destructive,
@@ -363,13 +338,10 @@ private fun DayTimelineContent(
         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
             val widthPx = constraints.maxWidth.toFloat().coerceAtLeast(1f)
             val density = LocalDensity.current
-            val axisStartMs = axisStartInstant.toEpochMilliseconds()
-            val axisEndMs = axisEndInstant.toEpochMilliseconds()
-            val axisRangeMs = (axisEndMs - axisStartMs).toFloat().coerceAtLeast(1f)
 
             displayIntervals.forEach { di ->
-                val leftPx = ((di.clipStart.toEpochMilliseconds() - axisStartMs).toFloat() / axisRangeMs) * widthPx
-                val blockWidthPx = ((di.clipEnd.toEpochMilliseconds() - di.clipStart.toEpochMilliseconds()).toFloat() / axisRangeMs) * widthPx
+                val leftPx = axis.toX(di.clipStart, widthPx)
+                val blockWidthPx = axis.toX(di.clipEnd, widthPx) - leftPx
                 val blockWidthDp = with(density) { blockWidthPx.toDp() }
                 val tag = di.interval.tags.firstOrNull() ?: ""
 
@@ -382,8 +354,8 @@ private fun DayTimelineContent(
                                 shape = RoundedCornerShape(6.dp),
                                 color = colors.bgSecondary.copy(alpha = 0.95f)
                             ) {
-                                val startLdt = di.startTime.toLocalDateTime(tz)
-                                val endLdt = di.clipEnd.toLocalDateTime(tz)
+                                val startLdt = di.startTime.toLocalDateTime(axis.tz)
+                                val endLdt = di.clipEnd.toLocalDateTime(axis.tz)
                                 Text(
                                     text = buildString {
                                         append(tag)
@@ -456,14 +428,11 @@ fun WeekTimeline(
             val total = dailyTotals[day] ?: Duration.ZERO
             val totalStr = formatDurationForDisplay(total)
             val tz = TimeZone.currentSystemDefault()
-            val (displayIntervals, gaps) = remember(dayIntervals, day) {
-                val dayStart = day.atStartOfDayIn(tz)
-                val dayEnd = day.plus(DatePeriod(days = 1)).atStartOfDayIn(tz)
-                val axisStart = dayStart.plus(0L, DateTimeUnit.MILLISECOND)
-                val axisEnd = dayStart.plus(24 * 3600 * 1000L, DateTimeUnit.MILLISECOND)
+            val axis = remember(day, tz) { TimelineAxis(day, tz) }
+            val (displayIntervals, gaps) = remember(dayIntervals, axis) {
                 computeIntervalsAndGaps(
                     dayIntervals.sortedBy { it.start },
-                    dayStart, dayEnd, axisStart, axisEnd
+                    axis.start, axis.end, axis.start, axis.end
                 )
             }
 
@@ -487,15 +456,13 @@ fun WeekTimeline(
                         .height(BlocksHeight)
                 ) {
                     DayTimelineContent(
-                        date = day,
+                        axis = axis,
                         displayIntervals = displayIntervals,
                         gaps = gaps,
                         tagColors = tagColors,
                         onIntervalSelected = onIntervalSelected,
                         onGapClicked = { _, _ -> },
                         pulseAlpha = 1f,
-                        startHour = 0,
-                        endHour = 24,
                         modifier = Modifier.fillMaxWidth().height(BlocksHeight)
                     )
                 }
