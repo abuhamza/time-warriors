@@ -16,11 +16,13 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -37,6 +39,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
@@ -244,179 +247,184 @@ private fun DayTimelineContent(
     val axisEndInstant = dayStart.plus(endHour * 3600 * 1000L, DateTimeUnit.MILLISECOND)
     val totalMinutes = (endHour - startHour).coerceAtLeast(1) * 60.0
 
-    Canvas(
-        modifier = modifier
-            .pointerInput(displayIntervals, gaps, onIntervalSelected, onGapClicked) {
-                detectTapGestures { offset ->
-                    val width = size.width
-                    if (width <= 0f) return@detectTapGestures
-                    val xFraction = (offset.x / width).coerceIn(0f, 1f)
-                    val minutesFromStart = xFraction * totalMinutes.toFloat()
-                    val clickedInstant = axisStartInstant.plus(
-                        (minutesFromStart * 60 * 1000).toLong(),
-                        DateTimeUnit.MILLISECOND
-                    )
+    Box(modifier = modifier) {
+        Canvas(
+            modifier = Modifier
+                .fillMaxSize()
+                .pointerInput(displayIntervals, gaps, onIntervalSelected, onGapClicked) {
+                    detectTapGestures { offset ->
+                        val width = size.width
+                        if (width <= 0f) return@detectTapGestures
+                        val xFraction = (offset.x / width).coerceIn(0f, 1f)
+                        val minutesFromStart = xFraction * totalMinutes.toFloat()
+                        val clickedInstant = axisStartInstant.plus(
+                            (minutesFromStart * 60 * 1000).toLong(),
+                            DateTimeUnit.MILLISECOND
+                        )
 
-                    val hitInterval = displayIntervals.find { di ->
-                        clickedInstant >= di.clipStart && clickedInstant <= di.clipEnd
-                    }
-                    val hitGap = gaps.find { gap ->
-                        clickedInstant >= gap.start && clickedInstant <= gap.end
-                    }
-                    when {
-                        hitInterval != null -> onIntervalSelected(hitInterval.interval)
-                        hitGap != null -> onGapClicked(hitGap.start, hitGap.end)
+                        val hitInterval = displayIntervals.find { di ->
+                            clickedInstant >= di.clipStart && clickedInstant <= di.clipEnd
+                        }
+                        val hitGap = gaps.find { gap ->
+                            clickedInstant >= gap.start && clickedInstant <= gap.end
+                        }
+                        when {
+                            hitInterval != null -> onIntervalSelected(hitInterval.interval)
+                            hitGap != null -> onGapClicked(hitGap.start, hitGap.end)
+                        }
                     }
                 }
+        ) {
+            val w = size.width
+            val h = size.height
+            val axisStartMs = axisStartInstant.toEpochMilliseconds()
+            val axisEndMs = axisEndInstant.toEpochMilliseconds()
+            fun Instant.toX(): Float {
+                val ms = toEpochMilliseconds()
+                return ((ms - axisStartMs).toFloat() / (axisEndMs - axisStartMs)) * w
             }
-    ) {
-        val w = size.width
-        val h = size.height
-        val axisStartMs = axisStartInstant.toEpochMilliseconds()
-        val axisEndMs = axisEndInstant.toEpochMilliseconds()
-        fun Instant.toX(): Float {
-            val ms = toEpochMilliseconds()
-            return ((ms - axisStartMs).toFloat() / (axisEndMs - axisStartMs)) * w
-        }
 
-        // Hour grid lines
-        for (hour in startHour..endHour) {
-            val instant = axisStartInstant.plus((hour - startHour) * 3600 * 1000L, DateTimeUnit.MILLISECOND)
-            val x = instant.toX()
-            if (x in 0f..w) {
+            // Hour grid lines
+            for (hour in startHour..endHour) {
+                val instant = axisStartInstant.plus((hour - startHour) * 3600 * 1000L, DateTimeUnit.MILLISECOND)
+                val x = instant.toX()
+                if (x in 0f..w) {
+                    drawLine(
+                        color = colors.border,
+                        start = Offset(x, 0f),
+                        end = Offset(x, h),
+                        strokeWidth = 1f
+                    )
+                }
+            }
+
+            // Gaps
+            gaps.forEach { gap ->
+                val left = gap.start.toX()
+                val right = gap.end.toX()
+                if (right > left) {
+                    drawRect(color = colors.bgTertiary, topLeft = Offset(left, 0f), size = Size(right - left, h))
+                    drawLine(
+                        color = colors.border,
+                        start = Offset(left, 0f),
+                        end = Offset(right, 0f),
+                        strokeWidth = 1f,
+                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(4f, 4f))
+                    )
+                    drawLine(
+                        color = colors.border,
+                        start = Offset(left, h),
+                        end = Offset(right, h),
+                        strokeWidth = 1f,
+                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(4f, 4f))
+                    )
+                }
+            }
+
+            // Intervals
+            displayIntervals.forEach { di ->
+                val left = di.clipStart.toX()
+                val right = di.clipEnd.toX()
+                val blockWidth = right - left
+                val tag = di.interval.tags.firstOrNull() ?: ""
+                val color = tagColors[tag] ?: colors.accent.copy(alpha = 0.6f)
+
+                drawRect(color = color, topLeft = Offset(left, 0f), size = Size(blockWidth, h))
+
+                if (di.interval.isActive) {
+                    drawLine(
+                        color = colors.success,
+                        start = Offset(left, 0f),
+                        end = Offset(left, h),
+                        strokeWidth = ActiveBorderWidthPx
+                    )
+                    val dotY = h / 2f
+                    drawCircle(
+                        color = colors.success.copy(alpha = pulseAlpha),
+                        radius = PulsingDotRadius,
+                        center = Offset(left + PulsingDotRadius + 2, dotY)
+                    )
+                }
+            }
+
+            // Current time line
+            val now = Clock.System.now()
+            if (now >= axisStartInstant && now <= axisEndInstant) {
+                val nowX = now.toX()
                 drawLine(
-                    color = colors.border,
-                    start = Offset(x, 0f),
-                    end = Offset(x, h),
-                    strokeWidth = 1f
+                    color = colors.destructive,
+                    start = Offset(nowX, 0f),
+                    end = Offset(nowX, h),
+                    strokeWidth = CurrentTimeLineWidthPx
                 )
             }
         }
 
-        // Gaps
-        gaps.forEach { gap ->
-            val left = gap.start.toX()
-            val right = gap.end.toX()
-            if (right > left) {
-                drawRect(color = colors.bgTertiary, topLeft = Offset(left, 0f), size = Size(right - left, h))
-                drawLine(
-                    color = colors.border,
-                    start = Offset(left, 0f),
-                    end = Offset(right, 0f),
-                    strokeWidth = 1f,
-                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(4f, 4f))
-                )
-                drawLine(
-                    color = colors.border,
-                    start = Offset(left, h),
-                    end = Offset(right, h),
-                    strokeWidth = 1f,
-                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(4f, 4f))
-                )
-            }
-        }
+        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+            val widthPx = constraints.maxWidth.toFloat().coerceAtLeast(1f)
+            val density = LocalDensity.current
+            val axisStartMs = axisStartInstant.toEpochMilliseconds()
+            val axisEndMs = axisEndInstant.toEpochMilliseconds()
+            val axisRangeMs = (axisEndMs - axisStartMs).toFloat().coerceAtLeast(1f)
 
-        // Intervals
-        displayIntervals.forEach { di ->
-            val left = di.clipStart.toX()
-            val right = di.clipEnd.toX()
-            val blockWidth = right - left
-            val tag = di.interval.tags.firstOrNull() ?: ""
-            val color = tagColors[tag] ?: colors.accent.copy(alpha = 0.6f)
+            displayIntervals.forEach { di ->
+                val leftPx = ((di.clipStart.toEpochMilliseconds() - axisStartMs).toFloat() / axisRangeMs) * widthPx
+                val blockWidthPx = ((di.clipEnd.toEpochMilliseconds() - di.clipStart.toEpochMilliseconds()).toFloat() / axisRangeMs) * widthPx
+                val blockWidthDp = with(density) { blockWidthPx.toDp() }
+                val tag = di.interval.tags.firstOrNull() ?: ""
 
-            drawRect(color = color, topLeft = Offset(left, 0f), size = Size(blockWidth, h))
-
-            if (di.interval.isActive) {
-                drawLine(
-                    color = colors.success,
-                    start = Offset(left, 0f),
-                    end = Offset(left, h),
-                    strokeWidth = ActiveBorderWidthPx
-                )
-                val dotY = h / 2f
-                drawCircle(
-                    color = colors.success.copy(alpha = pulseAlpha),
-                    radius = PulsingDotRadius,
-                    center = Offset(left + PulsingDotRadius + 2, dotY)
-                )
-            }
-        }
-
-        // Current time line
-        val now = Clock.System.now()
-        if (now >= axisStartInstant && now <= axisEndInstant) {
-            val nowX = now.toX()
-            drawLine(
-                color = colors.destructive,
-                start = Offset(nowX, 0f),
-                end = Offset(nowX, h),
-                strokeWidth = CurrentTimeLineWidthPx
-            )
-        }
-    }
-
-    BoxWithConstraints(modifier = modifier) {
-        val widthPx = constraints.maxWidth.toFloat().coerceAtLeast(1f)
-        val density = LocalDensity.current
-        val axisStartMs = axisStartInstant.toEpochMilliseconds()
-        val axisEndMs = axisEndInstant.toEpochMilliseconds()
-        val axisRangeMs = (axisEndMs - axisStartMs).toFloat().coerceAtLeast(1f)
-
-        displayIntervals.forEach { di ->
-            val leftPx = ((di.clipStart.toEpochMilliseconds() - axisStartMs).toFloat() / axisRangeMs) * widthPx
-            val blockWidthPx = ((di.clipEnd.toEpochMilliseconds() - di.clipStart.toEpochMilliseconds()).toFloat() / axisRangeMs) * widthPx
-            val blockWidthDp = with(density) { blockWidthPx.toDp() }
-            val tag = di.interval.tags.firstOrNull() ?: ""
-
-            if (blockWidthDp >= MinBlockWidthForTag && tag.isNotEmpty()) {
-                val leftDp = with(density) { leftPx.toDp() }
-                @OptIn(ExperimentalFoundationApi::class)
-                TooltipArea(
-                    tooltip = {
-                        Surface(
-                            shape = RoundedCornerShape(6.dp),
-                            color = colors.bgSecondary.copy(alpha = 0.95f)
+                if (blockWidthDp >= MinBlockWidthForTag && tag.isNotEmpty()) {
+                    val leftDp = with(density) { leftPx.toDp() }
+                    @OptIn(ExperimentalFoundationApi::class)
+                    TooltipArea(
+                        tooltip = {
+                            Surface(
+                                shape = RoundedCornerShape(6.dp),
+                                color = colors.bgSecondary.copy(alpha = 0.95f)
+                            ) {
+                                val startLdt = di.startTime.toLocalDateTime(tz)
+                                val endLdt = di.clipEnd.toLocalDateTime(tz)
+                                Text(
+                                    text = buildString {
+                                        append(tag)
+                                        if (di.interval.tags.size > 1) append(", ${di.interval.tags.drop(1).joinToString()}")
+                                        append("\n")
+                                        append("%02d:%02d - %02d:%02d".format(
+                                            startLdt.hour, startLdt.minute,
+                                            endLdt.hour, endLdt.minute
+                                        ))
+                                        append("\n${di.interval.durationFormatted}")
+                                        di.interval.annotation?.let { append("\n$it") }
+                                    },
+                                    color = colors.textPrimary,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    modifier = Modifier.padding(8.dp)
+                                )
+                            }
+                        },
+                        tooltipPlacement = TooltipPlacement.CursorPoint(
+                            alignment = Alignment.BottomCenter,
+                            offset = DpOffset(0.dp, 8.dp)
+                        ),
+                        delayMillis = 400,
+                        modifier = Modifier.offset(x = leftDp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .height(BlocksHeight)
+                                .width(blockWidthDp)
+                                .padding(horizontal = 4.dp)
+                                .clickable { onIntervalSelected(di.interval) },
+                            contentAlignment = Alignment.Center
                         ) {
-                            val startLdt = di.startTime.toLocalDateTime(tz)
-                            val endLdt = di.clipEnd.toLocalDateTime(tz)
                             Text(
-                                text = buildString {
-                                    append(tag)
-                                    if (di.interval.tags.size > 1) append(", ${di.interval.tags.drop(1).joinToString()}")
-                                    append("\n")
-                                    append("%02d:%02d - %02d:%02d".format(
-                                        startLdt.hour, startLdt.minute,
-                                        endLdt.hour, endLdt.minute
-                                    ))
-                                    append("\n${di.interval.durationFormatted}")
-                                    di.interval.annotation?.let { append("\n$it") }
-                                },
-                                color = colors.textPrimary,
+                                text = tag,
                                 style = MaterialTheme.typography.labelSmall,
-                                modifier = Modifier.padding(8.dp)
+                                color = Color.White,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
-                    },
-                    tooltipPlacement = TooltipPlacement.CursorPoint(
-                        alignment = Alignment.BottomCenter,
-                        offset = DpOffset(0.dp, 8.dp)
-                    ),
-                    delayMillis = 400
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .offset(x = leftDp)
-                            .height(BlocksHeight)
-                            .widthIn(min = blockWidthDp)
-                            .padding(horizontal = 4.dp)
-                            .clickable { onIntervalSelected(di.interval) },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = tag,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = Color.White
-                        )
                     }
                 }
             }
