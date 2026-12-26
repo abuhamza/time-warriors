@@ -9,11 +9,10 @@ export PATH := $(JAVA_HOME)/bin:$(PATH)
 DEV_DIR    := .dev
 SCRIPT_DIR := scripts
 VERSION    := $(shell grep '^appVersion=' gradle.properties | cut -d= -f2)
-DMG_PATH   := build/compose/binaries/main/dmg/TimewGUI-$(VERSION).dmg
 
 .PHONY: run build compile clean test package-dmg package-deb package-msi \
         run-bg stop wait-window screenshot dev-feedback \
-        release ship version help \
+        version help \
         wt-new wt-list wt-remove wt-clean wt-parallel
 
 test: ## Run all tests
@@ -95,38 +94,6 @@ package-msi: ## Package as Windows .msi
 
 version: ## Print current version
 	@echo "$(VERSION)"
-
-ship: ## Commit, push, and release (usage: make ship v=1.2.1 m="Fix something")
-	@if [ -z "$(v)" ]; then echo "ERROR: version required, e.g. make ship v=1.2.1 m=\"Fix something\"" >&2; exit 1; fi
-	@if [ -z "$(m)" ]; then echo "ERROR: message required, e.g. make ship v=1.2.1 m=\"Fix something\"" >&2; exit 1; fi
-	@if [ -n "$$(git status --porcelain)" ]; then \
-		echo "=== Committing changes ==="; \
-		git add -A && git commit -m "$(m)"; \
-	else \
-		echo "=== Working tree clean, skipping commit ==="; \
-	fi
-	@echo "=== Pushing to origin ==="
-	git push origin main
-	@echo "=== Tagging v$(v) ==="
-	git tag "v$(v)"
-	git push origin "v$(v)"
-	@echo "=== Tag v$(v) pushed — CI will build packages and create the release ==="
-
-release: ## Build DMG and create a GitHub release (usage: make release)
-	@echo "=== Building TimewGUI v$(VERSION) ==="
-	$(MAKE) package-dmg
-	@if [ ! -f "$(DMG_PATH)" ]; then \
-		echo "ERROR: DMG not found at $(DMG_PATH)"; \
-		echo "Looking for DMG..."; \
-		find build/compose/binaries -name "*.dmg" 2>/dev/null; \
-		exit 1; \
-	fi
-	@echo "=== Creating GitHub release v$(VERSION) ==="
-	gh release create "v$(VERSION)" "$(DMG_PATH)" \
-		--title "TimewGUI v$(VERSION)" \
-		--generate-notes
-	@echo "=== Release v$(VERSION) published ==="
-	@echo "https://github.com/$$(gh repo view --json nameWithOwner -q .nameWithOwner)/releases/tag/v$(VERSION)"
 
 wt-new: ## Create worktree + Claude session (usage: make wt-new b=feature/foo [base=main])
 	@bash $(SCRIPT_DIR)/worktree-session.sh new "$(b)" $(if $(base),$(base))
