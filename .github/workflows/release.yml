@@ -332,6 +332,9 @@ jobs:
       - name: Generate APT metadata
         if: steps.pool.outputs.added == 'true'
         run: |
+          # apt-ftparchive; not every runner image has it.
+          sudo apt-get update
+          sudo apt-get install -y apt-utils
           dpkg-scanpackages --multiversion pool/ > dists/stable/main/binary-amd64/Packages
           # dpkg-scanpackages only warns about a package it cannot read.
           diff <(find pool -name '*.deb' | sort) \
