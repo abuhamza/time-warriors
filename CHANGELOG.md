@@ -5,6 +5,28 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.5.0](https://github.com/abuhamza/time-warriors/compare/v1.4.0...v1.5.0) (2026-12-26)
+
+
+### Features
+
+* accept decimal target hours, such as 38.5 ([#12](https://github.com/abuhamza/time-warriors/issues/12)) ([ff3b15e](https://github.com/abuhamza/time-warriors/commit/ff3b15e5dc17d60f4e1f85e09c3d72576b6ffa83))
+* add last week, last month and last year as report ranges ([#9](https://github.com/abuhamza/time-warriors/issues/9)) ([ff3b15e](https://github.com/abuhamza/time-warriors/commit/ff3b15e5dc17d60f4e1f85e09c3d72576b6ffa83))
+* export reports to PDF, with a configurable target directory ([#11](https://github.com/abuhamza/time-warriors/issues/11)) ([ff3b15e](https://github.com/abuhamza/time-warriors/commit/ff3b15e5dc17d60f4e1f85e09c3d72576b6ffa83))
+* fill a gap by clicking untracked time on the timeline ([#10](https://github.com/abuhamza/time-warriors/issues/10)) ([ff3b15e](https://github.com/abuhamza/time-warriors/commit/ff3b15e5dc17d60f4e1f85e09c3d72576b6ffa83))
+* remove the AI features: the dashboard summary, "Plan Todo" task generation, and the AI Integration settings; the stored API URL and token are deleted on the next start ([ff3b15e](https://github.com/abuhamza/time-warriors/commit/ff3b15e5dc17d60f4e1f85e09c3d72576b6ffa83))
+* show start and end times in the report table ([#7](https://github.com/abuhamza/time-warriors/issues/7)) ([ff3b15e](https://github.com/abuhamza/time-warriors/commit/ff3b15e5dc17d60f4e1f85e09c3d72576b6ffa83))
+
+
+### Bug Fixes
+
+* delete, split, save or continue the right interval when a timer was started meanwhile ([ff3b15e](https://github.com/abuhamza/time-warriors/commit/ff3b15e5dc17d60f4e1f85e09c3d72576b6ffa83))
+* install the .deb on systems without a desktop menu, such as WSL ([ff3b15e](https://github.com/abuhamza/time-warriors/commit/ff3b15e5dc17d60f4e1f85e09c3d72576b6ffa83))
+* keep edits to an interval's start, end and tags from overwriting each other ([#6](https://github.com/abuhamza/time-warriors/issues/6)) ([ff3b15e](https://github.com/abuhamza/time-warriors/commit/ff3b15e5dc17d60f4e1f85e09c3d72576b6ffa83))
+* make long reports scroll ([#8](https://github.com/abuhamza/time-warriors/issues/8)) ([ff3b15e](https://github.com/abuhamza/time-warriors/commit/ff3b15e5dc17d60f4e1f85e09c3d72576b6ffa83))
+* show errors reported by `timew` instead of treating them as success ([#6](https://github.com/abuhamza/time-warriors/issues/6)) ([ff3b15e](https://github.com/abuhamza/time-warriors/commit/ff3b15e5dc17d60f4e1f85e09c3d72576b6ffa83))
+* update the interval lists when a timer starts or stops ([ff3b15e](https://github.com/abuhamza/time-warriors/commit/ff3b15e5dc17d60f4e1f85e09c3d72576b6ffa83))
+
 ## [1.0.0] - 2026-03-01
 
 ### Added
