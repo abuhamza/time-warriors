@@ -1,0 +1,102 @@
+package com.timewgui.viewmodel
+
+import com.timewgui.domain.cli.ScriptedTimew
+import com.timewgui.domain.model.Interval
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.setMain
+import kotlinx.datetime.LocalDateTime
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.toInstant
+import org.junit.jupiter.api.io.TempDir
+import java.io.File
+import java.util.concurrent.CopyOnWriteArrayList
+import kotlin.test.AfterTest
+import kotlin.test.BeforeTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class UpdateIntervalTest {
+
+    @TempDir
+    lateinit var dir: File
+
+    private val errors = CopyOnWriteArrayList<String>()
+
+    @BeforeTest
+    fun setUp() = Dispatchers.setMain(Dispatchers.Unconfined)
+
+    @AfterTest
+    fun tearDown() = Dispatchers.resetMain()
+
+    private fun interval(start: String, end: String?, tags: List<String> = listOf("a")): Interval {
+        val tz = TimeZone.currentSystemDefault()
+        return Interval(1, LocalDateTime.parse(start).toInstant(tz), end?.let { LocalDateTime.parse(it).toInstant(tz) }, tags)
+    }
+
+    private val morning = interval("2026-01-15T08:00", "2026-01-15T09:00")
+
+    /** Runs [action] and returns the commands before the closing refresh. */
+    private fun commandsFor(expected: Int, body: String = "", action: TimelineViewModel.() -> Unit): List<String> {
+        val timew = ScriptedTimew(dir, body)
+        val vm = TimelineViewModel(timew.cli()) { errors += it }
+        timew.awaitCalls(1) // the initial refresh
+        vm.action()
+        val calls = timew.awaitCalls(expected + 2)
+        assertEquals("export", calls.last().substringBefore(" "), "should end with a refresh: $calls")
+        return calls.drop(1).dropLast(1)
+    }
+
+    @Test
+    fun `moving later than the old end modifies the end first`() {
+        val commands = commandsFor(4) { updateInterval(morning, "10:00", "11:00", listOf("b"), "note") }
+        assertEquals(
+            listOf("modify end @1 20260115T110000", "modify start @1 20260115T100000", "retag @1 b", "annotate @1 note"),
+            commands
+        )
+        assertEquals(emptyList(), errors)
+    }
+
+    @Test
+    fun `moving to start exactly at the old end modifies the end first`() {
+        val commands = commandsFor(2) { updateInterval(morning, "09:00", "10:00", listOf("a"), null) }
+        assertEquals(listOf("modify end @1 20260115T100000", "modify start @1 20260115T090000"), commands)
+    }
+
+    @Test
+    fun `moving earlier modifies the start first`() {
+        val commands = commandsFor(2) { updateInterval(morning, "06:00", "07:00", listOf("a"), null) }
+        assertEquals(listOf("modify start @1 20260115T060000", "modify end @1 20260115T070000"), commands)
+    }
+
+    @Test
+    fun `stops at the first failure, reports it and still refreshes`() {
+        val commands = commandsFor(1, "[ \"$1\" = modify ] && echo 'No overlap' && exit 255\nexit 0") {
+            updateInterval(morning, "06:00", "07:00", listOf("b"), "note")
+        }
+        assertEquals(listOf("modify start @1 20260115T060000"), commands)
+        assertEquals(listOf("timew modify start @1 20260115T060000 failed: No overlap"), errors)
+    }
+
+    @Test
+    fun `unchanged times are not sent, even with hidden seconds or past midnight`() {
+        val overnight = interval("2026-01-15T22:00:30", "2026-01-16T01:00:30")
+        val commands = commandsFor(1) { updateInterval(overnight, "22:00", "01:00", listOf("b"), null) }
+        assertEquals(listOf("retag @1 b"), commands)
+    }
+
+    @Test
+    fun `untagged interval is not retagged with an empty list`() {
+        val untagged = interval("2026-01-15T08:00", "2026-01-15T09:00", emptyList())
+        val commands = commandsFor(1) { updateInterval(untagged, "08:00", "09:00", emptyList(), "note") }
+        assertEquals(listOf("annotate @1 note"), commands)
+    }
+
+    @Test
+    fun `removing every tag uses untag`() {
+        val commands = commandsFor(1) { updateInterval(morning, "08:00", "09:00", emptyList(), null) }
+        assertEquals(listOf("untag @1 a"), commands)
+    }
+}
