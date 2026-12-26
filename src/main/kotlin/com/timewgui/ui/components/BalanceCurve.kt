@@ -197,8 +197,8 @@ private fun DrawScope.drawExtremes(points: List<BalancePoint>, measurer: TextMea
         val gap = 2.dp.toPx()
         val y = scale.y(balance)
         val corner = Offset(x, if (above) y - text.size.height - gap else y + gap)
-        // Keeps the figure readable where a doubtful day next to it is hatched
-        drawRect(colors.bgPrimary, corner, Size(text.size.width.toFloat(), text.size.height.toFloat()))
+        // Keeps the figure readable where a doubtful day next to it is hatched. The last day has the dot there instead.
+        if (index != points.lastIndex) drawRect(colors.bgPrimary, corner, Size(text.size.width.toFloat(), text.size.height.toFloat()))
         drawText(text, topLeft = corner)
     }
     val highest = points.indices.maxBy { points[it].balance }
