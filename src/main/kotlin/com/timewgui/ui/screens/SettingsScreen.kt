@@ -37,6 +37,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -50,12 +51,12 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.timewgui.domain.model.ExcludedDateRange
 import com.timewgui.domain.model.ExclusionSource
-import com.timewgui.domain.system.LaunchAtLogin
 import com.timewgui.ui.components.TagSelector
 import com.timewgui.ui.theme.LocalTimewColors
 import com.timewgui.ui.theme.TimewDimensions
 import com.timewgui.viewmodel.AppState
 import com.timewgui.viewmodel.IdleViewModel
+import com.timewgui.viewmodel.LaunchAtLoginViewModel
 import com.timewgui.viewmodel.OvertimeViewModel
 import com.timewgui.viewmodel.TagViewModel
 import kotlinx.datetime.DayOfWeek
@@ -73,6 +74,7 @@ fun SettingsScreen(
     tagViewModel: TagViewModel,
     overtimeViewModel: OvertimeViewModel,
     idleViewModel: IdleViewModel,
+    launchAtLoginViewModel: LaunchAtLoginViewModel,
     modifier: Modifier = Modifier
 ) {
     val colors = LocalTimewColors.current
@@ -81,7 +83,8 @@ fun SettingsScreen(
         false -> ThemePreference.LIGHT
         true -> ThemePreference.DARK
     }
-    val isMacOS = remember { System.getProperty("os.name").lowercase().contains("mac") }
+    // The user may have changed it outside the app
+    LaunchedEffect(Unit) { launchAtLoginViewModel.refresh() }
 
     Column(
         modifier = modifier
@@ -229,51 +232,52 @@ fun SettingsScreen(
             }
         }
 
-        // Launch at Login card (macOS only)
-        if (isMacOS) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(TimewDimensions.borderRadiusCard))
-                    .background(colors.cardSurface)
-                    .padding(16.dp)
+        // Launch at Login card
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(TimewDimensions.borderRadiusCard))
+                .background(colors.cardSurface)
+                .padding(16.dp)
+        ) {
+            Text(
+                text = "Launch at Login",
+                style = MaterialTheme.typography.titleMedium,
+                color = colors.textOnCardPrimary,
+                modifier = Modifier.padding(bottom = 12.dp)
+            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth()
             ) {
-                Text(
-                    text = "Launch at Login",
-                    style = MaterialTheme.typography.titleMedium,
-                    color = colors.textOnCardPrimary,
-                    modifier = Modifier.padding(bottom = 12.dp)
-                )
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "Start automatically",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = colors.textOnCardPrimary
-                        )
-                        Text(
-                            text = "Open TimewGUI when you log in to your Mac",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = colors.textOnCardSecondary
-                        )
-                    }
-                    Switch(
-                        checked = appState.launchAtLogin,
-                        onCheckedChange = { enabled ->
-                            appState.updateLaunchAtLogin(enabled)
-                            if (enabled) LaunchAtLogin.enable() else LaunchAtLogin.disable()
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Start automatically",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = colors.textOnCardPrimary
+                    )
+                    Text(
+                        text = if (launchAtLoginViewModel.canEnable) {
+                            "Open TimewGUI when you log in"
+                        } else {
+                            "Only an installed TimewGUI can start at login. This copy runs from Gradle or a JAR file."
                         },
-                        colors = SwitchDefaults.colors(
-                            checkedThumbColor = colors.cardSurface,
-                            checkedTrackColor = colors.accent,
-                            uncheckedThumbColor = colors.textOnCardTertiary,
-                            uncheckedTrackColor = colors.borderOnCard
-                        )
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.textOnCardSecondary
                     )
                 }
+                Switch(
+                    checked = launchAtLoginViewModel.isEnabled,
+                    onCheckedChange = { launchAtLoginViewModel.updateEnabled(it) },
+                    // An entry made by an installed copy can still be removed
+                    enabled = launchAtLoginViewModel.canEnable || launchAtLoginViewModel.isEnabled,
+                    colors = SwitchDefaults.colors(
+                        checkedThumbColor = colors.cardSurface,
+                        checkedTrackColor = colors.accent,
+                        uncheckedThumbColor = colors.textOnCardTertiary,
+                        uncheckedTrackColor = colors.borderOnCard
+                    )
+                )
             }
         }
 
