@@ -1,0 +1,157 @@
+package com.timewgui.domain.cli
+
+import com.timewgui.domain.model.Interval
+import com.timewgui.domain.model.TimewarriorDateFormat
+import kotlinx.coroutines.runBlocking
+import org.junit.jupiter.api.Tag
+import org.junit.jupiter.api.io.TempDir
+import java.io.File
+import kotlin.test.BeforeTest
+import kotlin.test.Test
+import kotlin.test.assertContains
+import kotlin.test.assertEquals
+import kotlin.test.assertNotEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+
+/**
+ * Runs [TimewCli] against the installed `timew`, on a new database per test. A wrapper script points `timew`
+ * at that database, so the developer's own data is never touched, and at UTC, so date ranges mean the same
+ * everywhere. Fails, rather than skips, without `timew`.
+ */
+@Tag("integration")
+class RealTimewTest {
+
+    @TempDir
+    lateinit var dir: File
+
+    private lateinit var cli: TimewCli
+
+    @BeforeTest
+    fun createDatabase() {
+        val database = File(dir, "db").apply { check(mkdir()) }
+        val wrapper = File(dir, "timew").apply {
+            writeText(
+                "#!/bin/sh\n" +
+                    "export TIMEWARRIORDB='${database.path}'\n" +
+                    "export TZ=UTC\n" +
+                    "exec '${TimewCli.resolveTimewPath()}' \"$@\"\n"
+            )
+            check(setExecutable(true))
+        }
+        cli = TimewCli(wrapper.path)
+    }
+
+    @Test
+    fun `empty database exports no intervals`() = runBlocking<Unit> {
+        assertEquals(emptyList(), intervals())
+    }
+
+    @Test
+    fun `tracked interval round-trips`() = runBlocking<Unit> {
+        track("20260105T080000Z", "20260105T090000Z", "deep work", "café")
+        cli.annotate(1, "Prüfung \"A\"").getOrThrow()
+
+        val interval = intervals().single()
+        assertEquals(time("20260105T080000Z"), interval.start)
+        assertEquals(time("20260105T090000Z"), interval.end)
+        assertEquals(listOf("café", "deep work"), interval.tags.sorted())
+        assertEquals("Prüfung \"A\"", interval.annotation)
+    }
+
+    @Test
+    fun `started timer is active until stopped`() = runBlocking<Unit> {
+        cli.start(listOf("foo"), startTime = "20260105T080000Z").getOrThrow()
+        assertNotNull(cli.getActiveInterval().getOrThrow())
+
+        cli.stop().getOrThrow()
+        assertNull(cli.getActiveInterval().getOrThrow())
+        val stopped = intervals().single()
+        assertNotNull(stopped.end)
+        assertEquals(listOf("foo"), stopped.tags)
+    }
+
+    @Test
+    fun `command hits the right interval after ids shift`() = runBlocking<Unit> {
+        track("20260105T080000Z", "20260105T090000Z", "a")
+        val a = intervals().single()
+        track("20260105T100000Z", "20260105T110000Z", "b")
+        assertNotEquals(a.id, intervals().single { it.tags == listOf("a") }.id)
+
+        cli.onInterval(a) { cli.deleteInterval(it) }.getOrThrow()
+
+        assertEquals(listOf(listOf("b")), intervals().map { it.tags })
+    }
+
+    @Test
+    fun `edits change only the given interval`() = runBlocking<Unit> {
+        track("20260105T080000Z", "20260105T090000Z", "older")
+        track("20260105T100000Z", "20260105T110000Z", "newer")
+        val older = interval(2)
+
+        cli.modifyStart(1, "20260105T093000Z").getOrThrow()
+        cli.modifyEnd(1, "20260105T113000Z").getOrThrow()
+        cli.replaceTags(1, listOf("edited")).getOrThrow()
+
+        assertEquals(
+            Interval(1, time("20260105T093000Z"), time("20260105T113000Z"), listOf("edited")),
+            interval(1)
+        )
+        assertEquals(older, interval(2))
+    }
+
+    @Test
+    fun `split then join restores the interval`() = runBlocking<Unit> {
+        track("20260105T080000Z", "20260105T100000Z", "foo")
+        val original = intervals().single()
+
+        cli.splitInterval(1).getOrThrow()
+        assertEquals(2, intervals().size)
+
+        cli.joinIntervals(2, 1).getOrThrow()
+        val joined = intervals().single()
+        assertEquals(original.start, joined.start)
+        assertEquals(original.end, joined.end)
+    }
+
+    @Test
+    fun `overlapping track fails with timew's message`() = runBlocking<Unit> {
+        track("20260105T080000Z", "20260105T100000Z", "foo")
+        val before = intervals()
+
+        val result = cli.track("20260105T090000Z", "20260105T110000Z", listOf("bar"))
+
+        assertContains(result.exceptionOrNull()?.message.orEmpty(), "overlap")
+        assertEquals(before, intervals())
+    }
+
+    @Test
+    fun `undo removes the last tracked interval`() = runBlocking<Unit> {
+        track("20260105T080000Z", "20260105T090000Z", "kept")
+        val kept = intervals().single()
+        track("20260105T100000Z", "20260105T110000Z", "undone")
+
+        cli.undo().getOrThrow()
+
+        assertEquals(listOf(kept), intervals())
+    }
+
+    @Test
+    fun `range export returns only that range`() = runBlocking<Unit> {
+        track("20260105T080000Z", "20260105T090000Z", "fifth")
+        track("20260107T080000Z", "20260107T090000Z", "seventh")
+
+        val inRange = cli.exportIntervals("2026-01-05 - 2026-01-06").getOrThrow()
+
+        assertEquals(listOf(listOf("fifth")), inRange.map { it.tags })
+    }
+
+    private suspend fun track(start: String, end: String, vararg tags: String) =
+        cli.track(start, end, tags.toList()).getOrThrow()
+
+    private suspend fun intervals(): List<Interval> = cli.exportIntervals().getOrThrow()
+
+    private suspend fun interval(id: Int): Interval = intervals().single { it.id == id }
+
+    private fun time(compact: String) = TimewarriorDateFormat.parse(compact)
+}

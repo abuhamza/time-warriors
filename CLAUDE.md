@@ -20,12 +20,23 @@ make compile          # Compile only (~12s incremental, ~1.5min full)
 make clean            # Clean build artifacts
 make package-dmg      # Package macOS .dmg
 make package-deb      # Package Linux .deb
-make ship v=X.Y.Z m="msg"  # Commit, push, and release
+make integration-test # Tests against the real timew (needs timew installed)
 ```
 
 Or directly: `./gradlew run`, `./gradlew build`, `./gradlew compileKotlin`
 
-Tests live in `src/test/kotlin/` using JUnit 5, MockK, and kotlinx-coroutines-test. Run with `make test` or `./gradlew test`.
+Tests live in `src/test/kotlin/` using JUnit 5, MockK, and kotlinx-coroutines-test. Run with `make test` or `./gradlew test`. Tests tagged `integration` run the real `timew` on a temporary database and only run with `make integration-test`.
+
+## Releasing
+
+Never push a tag or create a release by hand. release-please keeps a release PR open with the next version and the changelog; merging it builds, tests and publishes everything (`.github/workflows/release.yml`).
+
+- PRs are squash-merged and **the PR title becomes the changelog entry**, so it must follow Conventional Commits: `fix:`, `perf:` and `revert:` give a patch release, `feat:` a minor one, and `!` after any type (as in `feat!:`) a major one. Other types do not trigger a release
+- Do not edit `appVersion`, `CHANGELOG.md` or `Casks/timewgui.rb` by hand: the release does that
+- If a release fails halfway, fix the cause, then run Actions → Release → Run workflow with the tag (`vX.Y.Z`)
+- If the tagged code itself is broken, no retry helps: delete the draft release, merge a fix, and ship the next version
+- If the release PR or the cask PR keeps waiting for `CI` or `PR title`, click "Approve workflows to run" on that PR
+- If a release shows up twice as a draft, delete the one without packages
 
 ## Dev Feedback Loop (UI Verification)
 
