@@ -38,6 +38,9 @@ dependencies {
 
 tasks.test { useJUnitPlatform { excludeTags("integration") } }
 
+// Tests save tag colors and archived tags, which must not end up in the developer's own preferences
+tasks.withType<Test>().configureEach { systemProperty("java.util.prefs.userRoot", temporaryDir.path) }
+
 tasks.register<Test>("integrationTest") {
     group = "verification"
     description = "Runs the tests that need the real timew."
