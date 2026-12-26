@@ -70,9 +70,9 @@ class IdleViewModel(
                         .onFailure { e -> onError("Failed to adjust interval: ${e.message}") }
                     timewCli.start(tags = tags)
                         .onFailure { e -> onError("Failed to restart timer: ${e.message}") }
-                    timerViewModel.refreshActiveState()
                 }
                 .onFailure { e -> onError("Failed to stop timer: ${e.message}") }
+            timerViewModel.refreshActiveState()
 
             isIdleDialogShowing = false
         }
@@ -86,9 +86,9 @@ class IdleViewModel(
                 .onSuccess {
                     timewCli.modifyEnd(1, idleTime)
                         .onFailure { e -> onError("Failed to adjust interval: ${e.message}") }
-                    timerViewModel.refreshActiveState()
                 }
                 .onFailure { e -> onError("Failed to stop timer: ${e.message}") }
+            timerViewModel.refreshActiveState()
 
             isIdleDialogShowing = false
         }
