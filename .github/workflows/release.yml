@@ -268,7 +268,9 @@ jobs:
           ref: gh-pages
           persist-credentials: false
 
-      - name: Add the .deb to the pool
+      # GitHub Pages limits a site to 1 GB, so the pool keeps only the newest versions. Older ones
+      # stay on GitHub Releases.
+      - name: Add the .deb to the pool and drop old versions
         id: pool
         env:
           GH_TOKEN: ${{ github.token }}
@@ -276,6 +278,7 @@ jobs:
         run: |
           deb=TimewGUI-${TAG#v}.deb
           pool=pool/main/t/timewgui
+          keep=3
           gh release download "$TAG" --pattern "$deb" --dir "$RUNNER_TEMP" --clobber
 
           # The package and its index are pushed in one commit, so a package in the pool is done.
@@ -289,13 +292,31 @@ jobs:
           fi
 
           mkdir -p "$pool"
+          pattern='.*/TimewGUI-[0-9]+\.[0-9]+\.[0-9]+\.deb'
+          debs=$({
+            find "$pool" -maxdepth 1 -type f -regextype posix-extended -regex "$pattern" -printf '%f\n'
+            echo "$deb"
+          } | sort -V)
+          newest=$(tail -n "$keep" <<< "$debs")
+          if ! grep -qxF "$deb" <<< "$newest"; then
+            echo "::notice::$deb is older than the $keep newest versions; the APT repository stays as it is."
+            exit 0
+          fi
+
           cp "$RUNNER_TEMP/$deb" "$pool/"
+          head -n "-$keep" <<< "$debs" | while read -r old; do
+            echo "Removing $old"
+            rm "$pool/$old"
+          done
           echo "added=true" >> "$GITHUB_OUTPUT"
 
       - name: Generate APT metadata
         if: steps.pool.outputs.added == 'true'
         run: |
           dpkg-scanpackages --multiversion pool/ > dists/stable/main/binary-amd64/Packages
+          # dpkg-scanpackages only warns about a package it cannot read.
+          diff <(find pool -name '*.deb' | sort) \
+            <(sed -n 's/^Filename: //p' dists/stable/main/binary-amd64/Packages | sort)
           gzip -k -f dists/stable/main/binary-amd64/Packages
 
           cd dists/stable
