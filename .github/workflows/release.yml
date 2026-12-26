@@ -14,7 +14,8 @@ on:
 
 permissions: {}
 
-# No concurrency group: a later merge must not cancel a release that is still packaging.
+# Only release-please has a concurrency group. The other jobs have none: a later merge must not
+# cancel or replace a release that is still packaging.
 
 env:
   GH_REPO: ${{ github.repository }}
@@ -29,6 +30,11 @@ jobs:
   release-please:
     name: Release PR
     if: github.event_name == 'push'
+    # Two at once could create two drafts for one tag, or leave an outdated release PR. A waiting
+    # job that a newer one replaces loses nothing: the job works from the state of the repository.
+    concurrency:
+      group: release-please
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -166,14 +172,19 @@ jobs:
           TAG: ${{ needs.plan.outputs.tag }}
         run: |
           # Asked again here: another run may have published the release since `plan`.
-          draft=$(gh release view "$TAG" --json isDraft --jq .isDraft)
+          release=$(gh release view "$TAG" --json databaseId,isDraft --jq '"\(.databaseId) \(.isDraft)"')
+          read -r id draft <<< "$release"
           if [[ $draft != true ]]; then
             echo "::notice::$TAG is already public; its files stay as they are."
             exit 0
           fi
           version=${TAG#v}
           gh release upload "$TAG" "packages/TimewGUI-$version".{dmg,deb,msi} --clobber
-          gh release edit "$TAG" --title "TimewGUI $version" --draft=false
+          # target_commitish: GitHub refuses GITHUB_TOKEN if the target's workflow files differ from
+          # those on main, as they do once a workflow changed after the tag. The tag stays where it is.
+          # make_latest: an old draft published late must not replace a newer release as "Latest".
+          gh api --silent --method PATCH "repos/$GH_REPO/releases/$id" \
+            -f name="TimewGUI $version" -f target_commitish=main -F draft=false -f make_latest=legacy
 
   cask:
     name: Homebrew cask
@@ -240,7 +251,9 @@ jobs:
           git commit -m "$title" -- Casks/timewgui.rb
           git push --force origin "$branch"
 
-          open_prs=$(gh pr list --head "$branch" --base main --state open --json number --jq length)
+          # --head also matches a fork's branch of the same name.
+          open_prs=$(gh pr list --head "$branch" --base main --state open \
+            --json isCrossRepository --jq 'map(select(.isCrossRepository | not)) | length')
           if [[ $open_prs == 0 ]]; then
             gh pr create --head "$branch" --base main --title "$title" \
               --body "Points the Homebrew cask at the .dmg of $TAG. Merges by itself once the checks pass."
