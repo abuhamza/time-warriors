@@ -20,12 +20,16 @@ class IdleViewModel(
     private val timewCli: TimewCli,
     private val timerViewModel: TimerViewModel,
     private val appState: AppState,
+    private val idleDetector: IdleDetector = IdleDetector(),
     private val onError: (String) -> Unit = {}
 ) {
-    private val idleDetector = IdleDetector()
     private val job = SupervisorJob()
     private val scope = CoroutineScope(job + Dispatchers.Main.immediate)
     private var pollJob: Job? = null
+
+    /** False if this desktop doesn't tell how long the user has been away. */
+    var isAvailable: Boolean by mutableStateOf(false)
+        private set
 
     var isIdleDialogShowing: Boolean by mutableStateOf(false)
         private set
@@ -39,11 +43,14 @@ class IdleViewModel(
     init {
         scope.launch {
             while (isActive) {
-                if (timerViewModel.isRunning && appState.idleDetectionEnabled && !isIdleDialogShowing) {
+                val canPrompt = timerViewModel.isRunning && appState.idleDetectionEnabled && !isIdleDialogShowing
+                // Settings shows the availability even when no timer runs, so keep trying until it works
+                if (canPrompt || !isAvailable) {
                     val idleSecs = idleDetector.getIdleSeconds()
                     val thresholdSecs = appState.idleThresholdMinutes * 60L
+                    isAvailable = idleSecs != null
 
-                    if (idleSecs >= thresholdSecs) {
+                    if (canPrompt && idleSecs != null && idleSecs >= thresholdSecs) {
                         idleStartEpochMs = System.currentTimeMillis() - (idleSecs * 1000)
                         idleDurationMinutes = idleSecs / 60
                         idleTags = timerViewModel.activeInterval?.tags ?: emptyList()

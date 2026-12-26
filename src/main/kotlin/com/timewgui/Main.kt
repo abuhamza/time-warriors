@@ -160,7 +160,7 @@ fun main() {
             resizable = false,
             focusable = true,
             state = rememberWindowState(
-                width = 480.dp,
+                width = 560.dp,
                 height = 280.dp,
                 position = WindowPosition.Aligned(Alignment.Center)
             )
@@ -310,6 +310,7 @@ fun main() {
                             appState = appState,
                             tagViewModel = tagViewModel,
                             overtimeViewModel = overtimeViewModel,
+                            idleViewModel = idleViewModel,
                             modifier = Modifier.weight(1f)
                         )
                     }
