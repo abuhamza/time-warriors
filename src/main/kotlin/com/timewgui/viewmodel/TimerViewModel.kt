@@ -58,7 +58,12 @@ class TimerViewModel(
                     stopTicking()
                     refreshActiveState()
                 }
-                .onFailure { e -> onError(e.message ?: "Failed to stop timer") }
+                .onFailure { e ->
+                    // Not an error if the timer was already stopped outside the app
+                    val stillRunning = timewCli.getActiveInterval().getOrNull() != null
+                    if (stillRunning) onError(e.message ?: "Failed to stop timer") else stopTicking()
+                    refreshActiveState()
+                }
         }
     }
 
