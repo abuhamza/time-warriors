@@ -328,14 +328,16 @@ fun SettingsScreen(
                     color = colors.textOnCardPrimary,
                     modifier = Modifier.weight(1f)
                 )
-                var dailyText by remember(appState.dailyTargetHours) {
-                    mutableStateOf(appState.dailyTargetHours.toString())
+                var dailyText by remember {
+                    mutableStateOf(formatHoursInput(appState.dailyTargetHours))
                 }
                 OutlinedTextField(
                     value = dailyText,
                     onValueChange = { value ->
-                        dailyText = value.filter { it.isDigit() }
-                        dailyText.toIntOrNull()?.let { appState.updateDailyTargetHours(it) }
+                        sanitizeHoursInput(value)?.let { text ->
+                            dailyText = text
+                            text.toDoubleOrNull()?.let { appState.updateDailyTargetHours(it) }
+                        }
                     },
                     modifier = Modifier.width(72.dp),
                     singleLine = true,
@@ -367,14 +369,16 @@ fun SettingsScreen(
                     color = colors.textOnCardPrimary,
                     modifier = Modifier.weight(1f)
                 )
-                var weeklyText by remember(appState.weeklyTargetHours) {
-                    mutableStateOf(appState.weeklyTargetHours.toString())
+                var weeklyText by remember {
+                    mutableStateOf(formatHoursInput(appState.weeklyTargetHours))
                 }
                 OutlinedTextField(
                     value = weeklyText,
                     onValueChange = { value ->
-                        weeklyText = value.filter { it.isDigit() }
-                        weeklyText.toIntOrNull()?.let { appState.updateWeeklyTargetHours(it) }
+                        sanitizeHoursInput(value)?.let { text ->
+                            weeklyText = text
+                            text.toDoubleOrNull()?.let { appState.updateWeeklyTargetHours(it) }
+                        }
                     },
                     modifier = Modifier.width(72.dp),
                     singleLine = true,
@@ -937,3 +941,11 @@ fun SettingsScreen(
         }
     }
 }
+
+internal fun formatHoursInput(hours: Double): String = hours.toString().removeSuffix(".0")
+
+/** Keeps digits and one decimal separator (dot or comma); returns null if there is more than one. */
+internal fun sanitizeHoursInput(value: String): String? =
+    value.replace(',', '.')
+        .filter { it in '0'..'9' || it == '.' }
+        .takeIf { text -> text.count { it == '.' } <= 1 }
