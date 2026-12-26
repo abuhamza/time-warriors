@@ -40,8 +40,6 @@ class AppState {
 
     var idleThresholdMinutes: Int by mutableStateOf(prefs.getInt(PREF_IDLE_THRESHOLD, 5))
 
-    var launchAtLogin: Boolean by mutableStateOf(prefs.getBoolean(PREF_LAUNCH_AT_LOGIN, false))
-
     var pdfReportDir: String by mutableStateOf(prefs.get(PREF_PDF_REPORT_DIR, ""))
 
     var dailyTargetHours: Double by mutableStateOf(prefs.getDouble(PREF_DAILY_TARGET, 8.0))
@@ -98,11 +96,6 @@ class AppState {
     fun updateIdleThresholdMinutes(minutes: Int) {
         idleThresholdMinutes = minutes.coerceIn(1, 120)
         prefs.putInt(PREF_IDLE_THRESHOLD, idleThresholdMinutes)
-    }
-
-    fun updateLaunchAtLogin(enabled: Boolean) {
-        launchAtLogin = enabled
-        prefs.putBoolean(PREF_LAUNCH_AT_LOGIN, enabled)
     }
 
     fun updateDailyTargetHours(hours: Double) {
@@ -222,7 +215,6 @@ class AppState {
     companion object {
         private const val PREF_IDLE_ENABLED = "idle_detection_enabled"
         private const val PREF_IDLE_THRESHOLD = "idle_threshold_minutes"
-        private const val PREF_LAUNCH_AT_LOGIN = "launch_at_login"
         private const val PREF_DAILY_TARGET = "daily_target_hours"
         private const val PREF_WEEKLY_TARGET = "weekly_target_hours"
         private const val PREF_DEFAULT_CONTEXT_TAGS = "default_context_tags"

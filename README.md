@@ -11,7 +11,7 @@ A modern desktop GUI for [Timewarrior](https://timewarrior.net/), built with Com
 - **Tasks** — Local task board (TODO/In Progress/Done/Archived) with timer integration and time aggregation
 - **Overtime Tracking** — Daily/cumulative balance vs. configurable targets, workday filtering, excluded date ranges
 - **Idle Detection** — macOS HID idle polling with configurable threshold and pause/discard prompts
-- **Launch at Login** — macOS Launch Agent integration
+- **Launch at Login** — Starts the installed app when you log in (macOS, Linux and Windows)
 - **absence.io Integration** — Sync approved absences to auto-exclude from overtime calculations
 - **Dark/Light Theme** — "African Savanna" warm earth-tone palette with system theme detection
 - **Dashboard** — Progress indicators, overtime cards, top tags, and a canvas-drawn savanna banner
@@ -86,7 +86,7 @@ AppState (owns TimewCli singleton, navigation, settings)
 | `domain/api/` | absence.io client and Hawk authentication |
 | `domain/repository/` | File-based task persistence |
 | `domain/idle/` | macOS HID idle detection |
-| `domain/system/` | Launch at Login (macOS Launch Agent) |
+| `domain/system/` | Launch at Login (macOS Launch Agent, XDG autostart entry, Windows `Run` key) |
 | `domain/` | `RecurrenceEngine` — recurring excluded-date expansion |
 | `viewmodel/` | `AppState` + all ViewModels |
 | `ui/theme/` | African Savanna colors, typography, dimensions |
@@ -109,13 +109,12 @@ Settings are persisted via `java.util.prefs.Preferences` and include:
 
 - Theme (System / Light / Dark)
 - Idle detection toggle and threshold (1–120 minutes)
-- Launch at Login (macOS)
 - Daily and weekly hour targets
 - Overtime tracking start date and workday selection
 - Default context tags for new tasks
 - absence.io API credentials
 
-Tasks are stored in `~/.config/timewgui/tasks.json`.
+Tasks are stored in `~/.config/timewgui/tasks.json`. Launch at Login is not stored by the app: the switch shows the entry that the system has.
 
 ## Development
 

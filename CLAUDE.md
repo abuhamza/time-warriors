@@ -64,6 +64,7 @@ AppState (owns TimewCli singleton, navigation, settings)
   ├── TagViewModel(timewCli)
   ├── IdleViewModel(timewCli, timerViewModel, appState, onError)
   ├── TaskViewModel(taskRepository)
+  ├── LaunchAtLoginViewModel(onError)
   └── OvertimeViewModel(timewCli, onError)
 ```
 
@@ -114,7 +115,8 @@ The design language is **"African Savanna"** — warm earth tones, not neutral g
 - First macOS launch after full rebuild may crash with MetalRedrawer error — just run again
 - `timew` must be installed and on PATH
 - `timew` reads words such as `week`, `5min` or `@2` as dates or options, never as tags or annotations, and has no escape. Commands that store user text go through `executeStoring` in `TimewCli.kt`, which refuses them
-- Idle detection and Launch at Login are macOS-only
+- Idle detection is macOS-only
+- Launch at Login only works from a packaged app (`jpackage.app-path` is set); the system entry is the only record of the setting
 - Settings are persisted via `java.util.prefs.Preferences` (separate from `~/.timewarrior/timewarrior.cfg`)
 
 ## Design Preferences
