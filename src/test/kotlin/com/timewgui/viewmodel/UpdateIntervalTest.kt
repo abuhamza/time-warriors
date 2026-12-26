@@ -38,15 +38,21 @@ class UpdateIntervalTest {
 
     private val morning = interval("2026-01-15T08:00", "2026-01-15T09:00")
 
-    /** Runs [action] and returns the commands before the closing refresh. */
-    private fun commandsFor(expected: Int, body: String = "", action: TimelineViewModel.() -> Unit): List<String> {
-        val timew = ScriptedTimew(dir, body)
+    /** Runs [action] while timew holds [current] and returns the commands before the closing refresh. */
+    private fun commandsFor(
+        expected: Int,
+        body: String = "",
+        current: Interval = morning,
+        action: TimelineViewModel.() -> Unit
+    ): List<String> {
+        val timew = ScriptedTimew(dir, body, listOf(current))
         val vm = TimelineViewModel(timew.cli()) { errors += it }
         timew.awaitCalls(1) // the initial refresh
         vm.action()
-        val calls = timew.awaitCalls(expected + 2)
+        val calls = timew.awaitCalls(expected + 3)
+        assertEquals("export", calls[1], "should first look up the current ID: $calls")
         assertEquals("export", calls.last().substringBefore(" "), "should end with a refresh: $calls")
-        return calls.drop(1).dropLast(1)
+        return calls.drop(2).dropLast(1)
     }
 
     @Test
@@ -83,14 +89,14 @@ class UpdateIntervalTest {
     @Test
     fun `unchanged times are not sent, even with hidden seconds or past midnight`() {
         val overnight = interval("2026-01-15T22:00:30", "2026-01-16T01:00:30")
-        val commands = commandsFor(1) { updateInterval(overnight, "22:00", "01:00", listOf("b"), null) }
+        val commands = commandsFor(1, current = overnight) { updateInterval(overnight, "22:00", "01:00", listOf("b"), null) }
         assertEquals(listOf("retag @1 b"), commands)
     }
 
     @Test
     fun `untagged interval is not retagged with an empty list`() {
         val untagged = interval("2026-01-15T08:00", "2026-01-15T09:00", emptyList())
-        val commands = commandsFor(1) { updateInterval(untagged, "08:00", "09:00", emptyList(), "note") }
+        val commands = commandsFor(1, current = untagged) { updateInterval(untagged, "08:00", "09:00", emptyList(), "note") }
         assertEquals(listOf("annotate @1 note"), commands)
     }
 

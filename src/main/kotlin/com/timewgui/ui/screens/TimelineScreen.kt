@@ -230,12 +230,12 @@ fun TimelineScreen(
                 }
                 selectedInterval = null
             },
-            onDelete = { id ->
-                timelineViewModel.deleteInterval(id)
+            onDelete = {
+                selectedInterval?.let { timelineViewModel.deleteInterval(it) }
                 selectedInterval = null
             },
-            onSplit = { id ->
-                timelineViewModel.splitInterval(id)
+            onSplit = {
+                selectedInterval?.let { timelineViewModel.splitInterval(it) }
                 selectedInterval = null
             },
             onDismiss = { selectedInterval = null }
