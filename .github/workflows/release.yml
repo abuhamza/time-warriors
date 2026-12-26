@@ -167,6 +167,29 @@ jobs:
           path: packages
           merge-multiple: true
 
+      # Everyone whose commits are in the release, except the owner and bots. A squash commit belongs
+      # to the author of its PR. Added while the release is a draft, so publishing notifies them.
+      - name: Credit the contributors
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.plan.outputs.tag }}
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          release=$(gh release view "$TAG" --json databaseId,isDraft,body)
+          todo=$(jq '.isDraft and (.body | contains("### Contributors") | not)' <<< "$release")
+          if [[ $todo != true ]]; then
+            exit 0 # Already public, or already credited by an earlier attempt
+          fi
+          previous=$(gh api "repos/$GH_REPO/releases/latest" --jq .tag_name)
+          thanks=$(gh api --paginate "repos/$GH_REPO/compare/$previous...$TAG" \
+            --jq '.commits[].author | select(.type == "User") | .login' |
+            jq -rRn --arg owner "$OWNER" '[inputs | select(. != $owner)] | unique | map("@" + .) | join(", ")')
+          if [[ -n $thanks ]]; then
+            jq --arg thanks "$thanks" --arg tag "$TAG" \
+              '{tag_name: $tag, body: (.body + "\n\n### Contributors\n\nThank you for contributing to this release: " + $thanks)}' <<< "$release" |
+              gh api --silent --method PATCH "repos/$GH_REPO/releases/$(jq .databaseId <<< "$release")" --input -
+          fi
+
       - name: Upload the packages and make the release public
         env:
           GH_TOKEN: ${{ github.token }}

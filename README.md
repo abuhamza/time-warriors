@@ -182,3 +182,7 @@ Contributions are welcome! Here's how to get started:
 - Keep composables focused — extract reusable components to `ui/components/`
 - Use `Dispatchers.IO` for CLI calls, `Dispatchers.Main.immediate` for UI state
 - Prefer `Canvas`-based rendering for timeline visualizations
+
+## Contributors
+
+Thank you to [everyone who has contributed](https://github.com/abuhamza/time-warriors/graphs/contributors), and to [@root-intruder](https://github.com/root-intruder) for most of version 1.5.0. Each release credits its contributors in the [release notes](https://github.com/abuhamza/time-warriors/releases).
