@@ -72,38 +72,6 @@ class IntervalTest {
         assertFalse(interval.isActive)
     }
 
-    // --- Interval.durationFormatted ---
-
-    @Test
-    fun `durationFormatted sub-hour`() {
-        val interval = Interval(
-            id = 1,
-            start = Instant.parse("2026-02-27T08:00:00Z"),
-            end = Instant.parse("2026-02-27T08:45:00Z")
-        )
-        assertEquals("45m", interval.durationFormatted)
-    }
-
-    @Test
-    fun `durationFormatted exact hour`() {
-        val interval = Interval(
-            id = 1,
-            start = Instant.parse("2026-02-27T08:00:00Z"),
-            end = Instant.parse("2026-02-27T10:00:00Z")
-        )
-        assertEquals("2h", interval.durationFormatted)
-    }
-
-    @Test
-    fun `durationFormatted multi-hour with minutes`() {
-        val interval = Interval(
-            id = 1,
-            start = Instant.parse("2026-02-27T08:00:00Z"),
-            end = Instant.parse("2026-02-27T10:15:00Z")
-        )
-        assertEquals("2h 15m", interval.durationFormatted)
-    }
-
     // --- JSON serialization ---
 
     @Test

@@ -1,0 +1,224 @@
+package com.timewgui.domain.model
+
+import kotlinx.datetime.DatePeriod
+import kotlinx.datetime.DayOfWeek
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.atStartOfDayIn
+import kotlinx.datetime.plus
+import kotlinx.datetime.toLocalDateTime
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Instant
+
+/** What tracked time is measured against. */
+data class TargetRules(
+    val daily: Duration,
+    val weekly: Duration,
+    val workdays: Set<DayOfWeek>,
+    val daysOff: List<ExcludedDateRange>,
+    /**
+     * First day of the overtime balance. Null without one: nothing says since when an empty workday is a missing one,
+     * so only days with tracked time are compared.
+     */
+    val balanceStart: LocalDate?
+)
+
+/** The part of an interval that lies on one day. [end] is null while it is running. */
+data class ReportEntry(
+    val date: LocalDate,
+    val start: Instant,
+    val end: Instant?,
+    val tags: List<String>,
+    val annotation: String?,
+    val worked: Duration
+)
+
+enum class DayStatus {
+    /** Compared with its target. */
+    COUNTED,
+
+    /** Today, with its target not reached yet. Its missing time counts once the day is over. */
+    OPEN,
+
+    NOT_COUNTED
+}
+
+data class ReportDay(
+    val date: LocalDate,
+    val worked: Duration,
+    val target: Duration,
+    val status: DayStatus,
+    val isWorkday: Boolean,
+    /** Why it is a day off, null if it isn't. */
+    val dayOff: String? = null
+) {
+    val isMissing get() = status == DayStatus.COUNTED && target > Duration.ZERO && worked == Duration.ZERO
+}
+
+/** Several days taken together. */
+data class DaySpan(val period: ReportPeriod, val days: List<ReportDay>) {
+    private val counted = days.filter { it.status == DayStatus.COUNTED }
+
+    val worked = days.sumDurations { it.worked }
+    val countedWorked = counted.sumDurations { it.worked }
+    val target = counted.sumDurations { it.target }
+    val targetDays = counted.count { it.target > Duration.ZERO }
+    val missingDays = days.count { it.isMissing }
+
+    /** Null if no day is compared with a target. */
+    val difference: Duration? = if (counted.isEmpty()) null else countedWorked - target
+    val countedFrom: LocalDate? = counted.firstOrNull()?.date
+    val countedTo: LocalDate? = counted.lastOrNull()?.date
+    val open: ReportDay? = days.find { it.status == DayStatus.OPEN }
+}
+
+/** Time of one tag, or of the entries without any if [tag] is null. */
+data class TagShare(val tag: String?, val worked: Duration, val percent: Int)
+
+/** Weekly target of a week, with the workdays that are off taken out. */
+data class WeekTarget(val target: Duration, val full: Duration, val daysOff: Int)
+
+/**
+ * All figures of a report. They are whole minutes: a day is rounded down like everywhere else in the app, and
+ * everything else is made of the days, so that the figures add up.
+ */
+data class Report(
+    val period: ReportPeriod,
+    val today: LocalDate,
+    /** First day of the overtime balance, null without one. */
+    val balanceStart: LocalDate?,
+    /** The days up to today, and later ones with tracked time. */
+    val total: DaySpan,
+    /** Rows of the overview: the days, or the months of a year. */
+    val spans: List<DaySpan>,
+    val entries: List<ReportEntry>,
+    /** Longest first. */
+    val tags: List<TagShare>,
+    val weekTarget: WeekTarget?
+) {
+    val worked get() = total.worked
+
+    /** Sum of [tags]. More than [worked] if entries with several tags count for each of them. */
+    val tagSum = tags.sumDurations { it.worked }
+}
+
+fun buildReport(
+    intervals: List<Interval>,
+    period: ReportPeriod,
+    rules: TargetRules,
+    today: LocalDate,
+    now: Instant,
+    tz: TimeZone
+): Report {
+    val entries = intervals.entriesPerDay(period.start, period.end, now, tz)
+    val workedOn = entries.groupBy { it.date }.mapValues { (_, ofDay) -> ofDay.sumDurations { it.worked } }
+
+    val days = generateSequence(period.start) { it.nextDay() }
+        .takeWhile { it <= period.end }
+        .filter { it <= today || it in workedOn }
+        .map { rules.day(it, workedOn[it] ?: Duration.ZERO, today) }
+        .toList()
+    val spans = days
+        .groupBy { ReportPeriod.containing(if (period.kind == PeriodKind.YEAR) PeriodKind.MONTH else PeriodKind.DAY, it.date) }
+        .map { (part, ofPart) -> DaySpan(part, ofPart) }
+    val total = DaySpan(period, days)
+
+    return Report(period, today, rules.balanceStart, total, spans, entries, tagShares(entries, total.worked), rules.weekTarget(period))
+}
+
+/** What was tracked from [first] to [lastDay], cut at midnight, in whole minutes that add up to each day's total. */
+internal fun List<Interval>.entriesPerDay(first: LocalDate, lastDay: LocalDate, now: Instant, tz: TimeZone): List<ReportEntry> =
+    sortedBy { it.start }
+        .flatMap { it.pieces(first, lastDay, now, tz) }
+        .groupBy({ it.first }, { it.second })
+        .toSortedMap()
+        .flatMap { (_, ofDay) -> ofDay.withWholeMinutes() }
+
+/** The same for all days that have something. */
+internal fun List<Interval>.entriesPerDay(now: Instant, tz: TimeZone): List<ReportEntry> {
+    if (isEmpty()) return emptyList()
+    val first = minOf { it.start }.toLocalDateTime(tz).date
+    val last = maxOf { maxOf(it.start, it.end ?: now) }.toLocalDateTime(tz).date
+    return entriesPerDay(first, last, now, tz)
+}
+
+/** The parts of this interval on each day from [first] to [lastDay], with their exact duration. */
+private fun Interval.pieces(first: LocalDate, lastDay: LocalDate, now: Instant, tz: TimeZone): List<Pair<LocalDate, ReportEntry>> {
+    val last = end ?: maxOf(now, start)
+    val pieces = mutableListOf<Pair<LocalDate, ReportEntry>>()
+    var date = maxOf(start.toLocalDateTime(tz).date, first)
+    while (date <= lastDay) {
+        val dayStart = date.atStartOfDayIn(tz)
+        val dayEnd = date.nextDay().atStartOfDayIn(tz)
+        val startsHere = start >= dayStart
+        // An interval that ends at midnight has no part on the next day, but an empty one still shows up
+        if (last <= dayStart && !startsHere) break
+        pieces += date to ReportEntry(
+            date = date,
+            start = maxOf(start, dayStart),
+            end = if (end == null && last < dayEnd) null else minOf(last, dayEnd),
+            tags = tags.distinct(),
+            annotation = annotation?.takeIf { it.isNotBlank() },
+            worked = durationWithin(dayStart, dayEnd, now)
+        )
+        date = date.nextDay()
+    }
+    return pieces
+}
+
+private fun List<ReportEntry>.withWholeMinutes(): List<ReportEntry> =
+    zip(map { it.worked }.toWholeMinutes()) { entry, worked -> entry.copy(worked = worked) }
+
+private fun tagShares(entries: List<ReportEntry>, total: Duration): List<TagShare> {
+    val times = mutableMapOf<String?, Duration>()
+    for (entry in entries) {
+        for (tag in entry.tags.ifEmpty { listOf(null) }) times[tag] = (times[tag] ?: Duration.ZERO) + entry.worked
+    }
+    val sorted = times.entries.sortedWith(compareByDescending<Map.Entry<String?, Duration>> { it.value }.thenBy { it.key ?: "" })
+    val percents = apportion(sorted.map { it.value.inWholeMinutes * 100 }, total.inWholeMinutes.coerceAtLeast(1))
+    return sorted.zip(percents) { (tag, worked), percent -> TagShare(tag, worked, percent.toInt()) }
+}
+
+private fun TargetRules.dayOff(date: LocalDate): String? =
+    daysOff.find { date in it.start..it.end }?.let { it.label.ifBlank { "Day off" } }
+
+/** Why nothing is tracked on a day. [isMissing] if its hours are missing in the balance. */
+data class EmptyDay(val text: String, val isMissing: Boolean)
+
+/** What to say about [date], on which nothing is tracked. Null if it is still to come. */
+fun TargetRules.emptyDay(date: LocalDate, today: LocalDate): EmptyDay? {
+    val dayOff = dayOff(date)
+    return when {
+        dayOff != null -> EmptyDay(dayOff, false)
+        date > today -> null
+        date.dayOfWeek !in workdays -> EmptyDay("Not a workday", false)
+        date == today -> EmptyDay("Nothing tracked yet", false)
+        else -> EmptyDay("Nothing tracked", daily > Duration.ZERO && balanceStart != null && date >= balanceStart)
+    }
+}
+
+private fun TargetRules.day(date: LocalDate, worked: Duration, today: LocalDate): ReportDay {
+    val dayOff = dayOff(date)
+    val isWorkday = date.dayOfWeek in workdays && dayOff == null
+    val target = if (isWorkday) daily.inWholeMinutes.minutes else Duration.ZERO
+    val status = when {
+        date > today || balanceStart != null && date < balanceStart -> DayStatus.NOT_COUNTED
+        date == today && worked < target -> DayStatus.OPEN
+        balanceStart == null && (worked == Duration.ZERO || daily <= Duration.ZERO) -> DayStatus.NOT_COUNTED
+        else -> DayStatus.COUNTED
+    }
+    return ReportDay(date, worked, if (status == DayStatus.NOT_COUNTED) Duration.ZERO else target, status, isWorkday, dayOff)
+}
+
+private fun TargetRules.weekTarget(period: ReportPeriod): WeekTarget? {
+    if (period.kind != PeriodKind.WEEK || weekly <= Duration.ZERO || workdays.isEmpty()) return null
+    val off = generateSequence(period.start) { it.nextDay() }.take(7).count { it.dayOfWeek in workdays && dayOff(it) != null }
+    val target = weekly * (workdays.size - off) / workdays.size
+    return WeekTarget(target.inWholeMinutes.minutes, weekly.inWholeMinutes.minutes, off)
+}
+
+private fun LocalDate.nextDay() = plus(DatePeriod(days = 1))
+
+private inline fun <T> Iterable<T>.sumDurations(duration: (T) -> Duration): Duration =
+    fold(Duration.ZERO) { sum, element -> sum + duration(element) }

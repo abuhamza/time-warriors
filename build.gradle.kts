@@ -29,13 +29,30 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-swing:1.10.1")
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.8.0")
     implementation("org.jetbrains.kotlinx:kotlinx-datetime-jvm:0.7.1")
+    implementation("org.apache.pdfbox:pdfbox:2.0.37")
+    implementation("net.java.dev.jna:jna:5.19.1")
 
     testImplementation(kotlin("test"))
     testImplementation("io.mockk:mockk:1.13.16")
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.10.1")
 }
 
-tasks.withType<Test> { useJUnitPlatform() }
+tasks.test { useJUnitPlatform { excludeTags("integration") } }
+
+// Tests save tag colors and archived tags, which must not end up in the developer's own preferences
+tasks.withType<Test>().configureEach { systemProperty("java.util.prefs.userRoot", temporaryDir.path) }
+
+tasks.register<Test>("integrationTest") {
+    group = "verification"
+    description = "Runs the tests that need the real timew."
+    testClassesDirs = sourceSets.test.get().output.classesDirs
+    classpath = sourceSets.test.get().runtimeClasspath
+    useJUnitPlatform { includeTags("integration") }
+    // The locale in which Java can't pass accents to another program by itself.
+    environment("LC_ALL", "C")
+    // The installed timew is not a declared input, so an earlier result proves nothing.
+    outputs.upToDateWhen { false }
+}
 
 compose.desktop {
     application {
@@ -54,7 +71,8 @@ compose.desktop {
         }
 
         nativeDistributions {
-            modules("java.net.http")
+            // jdk.accessibility lets Windows screen readers read the app
+            modules("java.net.http", "jdk.accessibility")
             targetFormats(TargetFormat.Dmg, TargetFormat.Msi, TargetFormat.Deb)
             packageName = "TimewGUI"
             packageVersion = project.findProperty("appVersion") as String

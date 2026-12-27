@@ -40,36 +40,72 @@ class TagViewModelTest {
     }
 
     @Test
-    fun `filterSuggestions with empty query returns all non-archived tags`() = runTest(testDispatcher) {
-        val vm = TagViewModel(stubCli)
+    fun `only intervals with an unknown tag load the tags again`() = runTest(testDispatcher) {
+        var loads = 0
+        stubCli.onExport = { loads++ }
+        val vm = TagViewModel(stubCli, testDispatcher)
         advanceUntilIdle()
-
-        val suggestions = vm.filterSuggestions("")
-        assertEquals(listOf("coding", "meeting", "review"), suggestions)
-    }
-
-    @Test
-    fun `filterSuggestions with query filters by substring`() = runTest(testDispatcher) {
-        val vm = TagViewModel(stubCli)
+        vm.noticeTags(sampleIntervals)
         advanceUntilIdle()
+        assertEquals(1, loads)
 
-        val suggestions = vm.filterSuggestions("cod")
-        assertEquals(listOf("coding"), suggestions)
+        val added = sampleIntervals + sampleIntervals[0].copy(id = 4, tags = listOf("new"))
+        stubCli.exportResult = Result.success(added)
+        vm.noticeTags(added)
+        advanceUntilIdle()
+        assertEquals(2, loads)
+        assertTrue("new" in vm.activeTags)
     }
 
     @Test
     fun `archiveTag and unarchiveTag toggle`() = runTest(testDispatcher) {
-        val vm = TagViewModel(stubCli)
+        val vm = TagViewModel(stubCli, testDispatcher)
         advanceUntilIdle()
 
         vm.archiveTag("meeting")
         assertTrue(vm.isTagArchived("meeting"))
-        val afterArchive = vm.filterSuggestions("")
+        val afterArchive = vm.activeTags
         assertFalse(afterArchive.contains("meeting"))
 
         vm.unarchiveTag("meeting")
         assertFalse(vm.isTagArchived("meeting"))
-        val afterUnarchive = vm.filterSuggestions("")
+        val afterUnarchive = vm.activeTags
         assertTrue(afterUnarchive.contains("meeting"))
+    }
+
+    @Test
+    fun `an archived tag with a comma is still archived after a restart`() = runTest(testDispatcher) {
+        val tag = "Meier, Schmidt & Co"
+        TagViewModel(stubCli, testDispatcher).archiveTag(tag)
+
+        val restarted = TagViewModel(stubCli, testDispatcher)
+        assertTrue(restarted.isTagArchived(tag))
+        assertFalse(restarted.isTagArchived("Meier"))
+        restarted.unarchiveTag(tag)
+        assertFalse(TagViewModel(stubCli, testDispatcher).isTagArchived(tag))
+    }
+
+    @Test
+    fun `archived tags stored by earlier versions are read`() {
+        assertEquals(listOf("docs", "design system"), decodeTags("docs,design system"))
+        assertEquals(emptyList(), decodeTags(""))
+    }
+
+    @Test
+    fun `a failed load is told apart from having no tags`() = runTest(testDispatcher) {
+        stubCli.exportResult = Result.failure(Exception("broken"))
+        val errors = mutableListOf<String>()
+        val vm = TagViewModel(stubCli, testDispatcher) { errors += it }
+        advanceUntilIdle()
+
+        assertTrue(vm.loadFailed)
+        assertEquals(null, vm.usage)
+        assertEquals(listOf("broken"), errors)
+
+        stubCli.exportResult = Result.success(emptyList())
+        vm.refreshTags()
+        advanceUntilIdle()
+        assertFalse(vm.loadFailed)
+        assertEquals(emptyList(), vm.usage)
     }
 }

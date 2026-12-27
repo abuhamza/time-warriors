@@ -3,13 +3,15 @@ package com.timewgui.ui.components
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.EaseOut
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.TooltipArea
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -19,20 +21,26 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.Label
 import androidx.compose.material.icons.outlined.Assessment
-import androidx.compose.material.icons.outlined.Home
-import androidx.compose.material.icons.outlined.Label
 import androidx.compose.material.icons.outlined.CheckBox
 import androidx.compose.material.icons.outlined.ChevronLeft
 import androidx.compose.material.icons.outlined.ChevronRight
+import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Timeline
 import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -40,165 +48,129 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.timewgui.ui.navigation.Screen
 import com.timewgui.ui.theme.LocalTimewColors
 import com.timewgui.ui.theme.TimewDimensions
 
-private val SidebarExpandedWidth = TimewDimensions.sidebarWidth
-private val SidebarCollapsedWidth = TimewDimensions.sidebarWidthCollapsed
-private val SidebarItemHeight = 44.dp
-private val SidebarItemPadding = 14.dp
-private val AnimationDuration = 150
+private val ItemShape = RoundedCornerShape(TimewDimensions.borderRadiusControl)
 
-private data class NavItem(
-    val screen: Screen,
-    val label: String,
-    val icon: ImageVector,
+private data class NavItem(val screen: Screen, val icon: ImageVector)
+
+private val NavItems = listOf(
+    NavItem(Screen.DASHBOARD, Icons.Outlined.Home),
+    NavItem(Screen.TIMELINE, Icons.Outlined.Timeline),
+    NavItem(Screen.REPORTS, Icons.Outlined.Assessment),
+    NavItem(Screen.TAGS, Icons.AutoMirrored.Outlined.Label),
+    NavItem(Screen.TASKS, Icons.Outlined.CheckBox),
+    NavItem(Screen.SETTINGS, Icons.Outlined.Settings),
 )
 
+/** [onToggleExpanded] is null when the window is too narrow to expand the sidebar. */
 @Composable
 fun Sidebar(
     currentScreen: Screen,
     expanded: Boolean,
     onScreenSelected: (Screen) -> Unit,
-    onToggleExpanded: () -> Unit,
+    onToggleExpanded: (() -> Unit)?,
     modifier: Modifier = Modifier
 ) {
     val colors = LocalTimewColors.current
-    val mainItems = listOf(
-        NavItem(Screen.DASHBOARD, "Home", Icons.Outlined.Home),
-        NavItem(Screen.TIMELINE, "Timeline", Icons.Outlined.Timeline),
-        NavItem(Screen.REPORTS, "Reports", Icons.Outlined.Assessment),
-        NavItem(Screen.TAGS, "Tags", Icons.Outlined.Label),
-        NavItem(Screen.TASKS, "Tasks", Icons.Outlined.CheckBox),
-    )
-    val settingsItem = NavItem(Screen.SETTINGS, "Settings", Icons.Outlined.Settings)
 
-    Box(
+    Column(
         modifier = modifier
-            .width(if (expanded) SidebarExpandedWidth else SidebarCollapsedWidth)
-            .animateContentSize(animationSpec = tween(AnimationDuration, easing = EaseOut))
+            .animateContentSize(animationSpec = tween(150, easing = EaseOut))
+            .width(if (expanded) TimewDimensions.sidebarWidth else TimewDimensions.sidebarWidthCollapsed)
             .fillMaxHeight()
-            .background(colors.bgSecondary)
+            .background(colors.rail)
+            .clipToBounds()
+            .padding(horizontal = 8.dp, vertical = 14.dp)
     ) {
+        Row(
+            modifier = Modifier.padding(start = 9.dp, bottom = 18.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(Icons.Outlined.Timer, contentDescription = null, tint = colors.railTitle, modifier = Modifier.size(22.dp))
+            if (expanded) {
+                Spacer(modifier = Modifier.width(10.dp))
+                Text("TimeTrackAI", style = MaterialTheme.typography.titleLarge, color = colors.railTitle, maxLines = 1)
+            }
+        }
+
         Column(
-            modifier = Modifier
-                .fillMaxHeight()
-                .clipToBounds()
-                .padding(vertical = 12.dp),
+            modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()).selectableGroup(),
             verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
-            // App branding
-            Row(
-                modifier = Modifier
-                    .padding(horizontal = SidebarItemPadding)
-                    .padding(bottom = 20.dp, top = 4.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Icon(
-                    imageVector = Icons.Outlined.Timer,
-                    contentDescription = "App icon",
-                    tint = colors.accent,
-                    modifier = Modifier.size(28.dp)
-                )
-                if (expanded) {
-                    Spacer(modifier = Modifier.width(10.dp))
-                    Text(
-                        text = "TimeTrackAI",
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = colors.textPrimary
-                    )
-                }
-            }
-
-            mainItems.forEach { item ->
-                NavItemRow(
-                    item = item,
-                    isActive = currentScreen == item.screen,
+            NavItems.forEach { item ->
+                RailRow(
+                    label = item.screen.title,
+                    icon = item.icon,
+                    selected = currentScreen == item.screen,
                     expanded = expanded,
-                    colors = colors,
                     onClick = { onScreenSelected(item.screen) }
                 )
             }
+        }
 
-            Spacer(modifier = Modifier.height(4.dp))
-
-            NavItemRow(
-                item = settingsItem,
-                isActive = currentScreen == settingsItem.screen,
+        if (onToggleExpanded != null) {
+            RailRow(
+                label = if (expanded) "Collapse" else "Expand",
+                icon = if (expanded) Icons.Outlined.ChevronLeft else Icons.Outlined.ChevronRight,
+                selected = null,
                 expanded = expanded,
-                colors = colors,
-                onClick = { onScreenSelected(settingsItem.screen) }
+                onClick = onToggleExpanded
             )
-
-            Spacer(modifier = Modifier.weight(1f))
-
-            Box(
-                modifier = Modifier
-                    .align(Alignment.CenterHorizontally)
-                    .clickable { onToggleExpanded() }
-                    .padding(8.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = if (expanded) Icons.Outlined.ChevronLeft else Icons.Outlined.ChevronRight,
-                    contentDescription = if (expanded) "Collapse sidebar" else "Expand sidebar",
-                    tint = colors.textTertiary,
-                    modifier = Modifier.size(20.dp)
-                )
-            }
         }
     }
 }
 
+/** One row of the sidebar. [selected] is null for rows that aren't a destination. */
 @Composable
-private fun NavItemRow(
-    item: NavItem,
-    isActive: Boolean,
-    expanded: Boolean,
-    colors: com.timewgui.ui.theme.TimewColors,
-    onClick: () -> Unit
-) {
+private fun RailRow(label: String, icon: ImageVector, selected: Boolean?, expanded: Boolean, onClick: () -> Unit) {
+    val colors = LocalTimewColors.current
     val interactionSource = remember { MutableInteractionSource() }
-    val isHovered = interactionSource.collectIsHoveredAsState().value
-    val showHighlight = isActive || isHovered
+    val hovered by interactionSource.collectIsHoveredAsState()
+    val focused by interactionSource.collectIsFocusedAsState()
+    val content = if (selected == true) colors.onRailSelected else colors.railText
 
-    val bgColor = when {
-        isActive -> colors.accent.copy(alpha = 0.15f)
-        isHovered -> colors.bgTertiary.copy(alpha = 0.5f)
-        else -> Color.Transparent
-    }
-
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 8.dp)
-            .clip(RoundedCornerShape(8.dp))
-            .clickable(onClick = onClick)
-            .hoverable(interactionSource = interactionSource)
-            .background(bgColor)
-            .height(SidebarItemHeight)
-            .padding(horizontal = 10.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Icon(
-            imageVector = item.icon,
-            contentDescription = item.label,
-            tint = if (isActive) colors.accent else colors.textSecondary,
-            modifier = Modifier.size(22.dp)
-        )
-        if (expanded) {
-            Spacer(modifier = Modifier.width(12.dp))
-            Text(
-                text = item.label,
-                fontSize = 13.sp,
-                fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Normal,
-                color = if (isActive) colors.accent else colors.textSecondary
-            )
+    val row = @Composable {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(ItemShape)
+                .background(
+                    when {
+                        selected == true -> colors.railSelected
+                        hovered -> colors.railText.copy(alpha = 0.14f)
+                        else -> Color.Transparent
+                    }
+                )
+                .then(
+                    when {
+                        !focused -> Modifier
+                        selected == true -> Modifier.innerFocusRing(content)
+                        else -> Modifier.border(2.dp, content, ItemShape)
+                    }
+                )
+                .selectable(
+                    selected = selected == true,
+                    role = if (selected == null) Role.Button else Role.Tab,
+                    interactionSource = interactionSource,
+                    indication = LocalIndication.current,
+                    onClick = onClick
+                )
+                .height(40.dp)
+                .padding(horizontal = 10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(icon, contentDescription = if (expanded) null else label, tint = content, modifier = Modifier.size(20.dp))
+            if (expanded) {
+                Spacer(modifier = Modifier.width(12.dp))
+                Text(label, style = MaterialTheme.typography.labelLarge, color = content, maxLines = 1)
+            }
         }
     }
+    // Around the row in both states, or the row would be a new one without the focus
+    IconTooltip(label, focused && !expanded, position = BesideAnchor, enabled = !expanded) { row() }
 }
