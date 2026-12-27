@@ -8,11 +8,15 @@ import com.timewgui.domain.model.Interval
  * Used instead of MockK because MockK cannot mock functions returning kotlin.Result.
  */
 class StubTimewCli(
-    var exportResult: Result<List<Interval>> = Result.success(emptyList())
+    var exportResult: Result<List<Interval>> = Result.success(emptyList()),
+    var onExport: () -> Unit = {}
 ) : TimewCli(timewCommand = "stub") {
 
     override suspend fun exportIntervals(
         range: String?,
         tags: List<String>
-    ): Result<List<Interval>> = exportResult
+    ): Result<List<Interval>> {
+        onExport()
+        return exportResult
+    }
 }

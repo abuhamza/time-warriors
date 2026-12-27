@@ -89,6 +89,14 @@ class StaleIntervalTest {
     }
 
     @Test
+    fun `a drag moves the shown interval after a timer shifted the ids`() {
+        val commands = changes(afterTimerStart) {
+            changeTimes(shown, Instant.parse("2026-01-15T07:30:00Z"), Instant.parse("2026-01-15T09:30:00Z"))
+        }
+        assertEquals(listOf("move @3 20260115T073000Z"), commands)
+    }
+
+    @Test
     fun `nothing is changed when the shown interval is gone`() {
         assertEquals(emptyList(), changes(listOf(other)) { deleteInterval(shown) })
         assertEquals(1, errors.size, "$errors")

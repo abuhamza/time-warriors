@@ -185,6 +185,11 @@ fun TimelineScreen(
                                     selectedInterval = null
                                     pendingGap = it
                                 }
+                            },
+                            onIntervalDragged = { interval, newStart, newEnd ->
+                                // An open edit panel for it would show the old times
+                                if (selectedInterval?.start == interval.start) selectedInterval = null
+                                timelineViewModel.changeTimes(interval, newStart, newEnd).join()
                             }
                         )
                         Column(

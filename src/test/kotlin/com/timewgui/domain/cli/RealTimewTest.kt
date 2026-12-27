@@ -101,6 +101,29 @@ class RealTimewTest {
     }
 
     @Test
+    fun `move keeps the duration and may touch a neighbour, but not overlap it`() = runBlocking<Unit> {
+        track("20260105T080000Z", "20260105T090000Z", "moved")
+        track("20260105T100000Z", "20260105T110000Z", "neighbour")
+        cli.annotate(2, "note").getOrThrow()
+
+        cli.moveInterval(2, "20260105T090000Z").getOrThrow()
+
+        val moved = Interval(2, time("20260105T090000Z"), time("20260105T100000Z"), listOf("moved"), "note")
+        assertEquals(moved, interval(2))
+        assertContains(cli.moveInterval(2, "20260105T090500Z").exceptionOrNull()?.message.orEmpty(), "overlap")
+        assertEquals(moved, interval(2))
+    }
+
+    @Test
+    fun `running interval's start can be modified`() = runBlocking<Unit> {
+        cli.start(listOf("foo"), startTime = "20260105T080000Z").getOrThrow()
+
+        cli.modifyStart(1, "20260105T073000Z").getOrThrow()
+
+        assertEquals(Interval(1, time("20260105T073000Z"), null, listOf("foo")), intervals().single())
+    }
+
+    @Test
     fun `split then join restores the interval`() = runBlocking<Unit> {
         track("20260105T080000Z", "20260105T100000Z", "foo")
         val original = intervals().single()

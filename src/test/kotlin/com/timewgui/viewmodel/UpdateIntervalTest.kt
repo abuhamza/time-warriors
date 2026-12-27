@@ -2,6 +2,7 @@ package com.timewgui.viewmodel
 
 import com.timewgui.domain.cli.ScriptedTimew
 import com.timewgui.domain.model.Interval
+import com.timewgui.domain.model.TimewarriorDateFormat
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.resetMain
@@ -75,6 +76,54 @@ class UpdateIntervalTest {
     fun `moving earlier modifies the start first`() {
         val commands = commandsFor(2) { updateInterval(morning, "06:00", "07:00", listOf("a"), null) }
         assertEquals(listOf("modify start @1 20260115T060000", "modify end @1 20260115T070000"), commands)
+    }
+
+    private fun dragTo(interval: Interval, start: String, end: String?) =
+        commandsFor(1, current = interval) {
+            val target = interval(start, end)
+            changeTimes(interval, target.start, target.end)
+        }
+
+    private fun utc(time: String) = TimewarriorDateFormat.format(interval(time, null).start)
+
+    @Test
+    fun `dragging an edge modifies only that end`() {
+        assertEquals(
+            listOf("modify start @1 ${utc("2026-01-15T07:30")}"),
+            dragTo(morning, "2026-01-15T07:30", "2026-01-15T09:00")
+        )
+    }
+
+    @Test
+    fun `dragging the right edge modifies the end`() {
+        assertEquals(
+            listOf("modify end @1 ${utc("2026-01-15T09:30")}"),
+            dragTo(morning, "2026-01-15T08:00", "2026-01-15T09:30")
+        )
+    }
+
+    @Test
+    fun `dragging the body moves the interval with one command`() {
+        assertEquals(
+            listOf("move @1 ${utc("2026-01-15T10:00")}"),
+            dragTo(morning, "2026-01-15T10:00", "2026-01-15T11:00")
+        )
+    }
+
+    @Test
+    fun `dragging the running interval modifies its start`() {
+        val running = interval("2026-01-15T08:00", null)
+        assertEquals(listOf("modify start @1 ${utc("2026-01-15T07:30")}"), dragTo(running, "2026-01-15T07:30", null))
+    }
+
+    @Test
+    fun `a refused drag is reported and followed by a refresh`() {
+        val commands = commandsFor(1, "[ \"$1\" = move ] && echo 'No overlap' && exit 255\nexit 0") {
+            val target = interval("2026-01-15T10:00", "2026-01-15T11:00")
+            changeTimes(morning, target.start, target.end)
+        }
+        assertEquals(1, commands.size)
+        assertEquals(listOf("timew ${commands.single()} failed: No overlap"), errors)
     }
 
     @Test
