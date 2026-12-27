@@ -115,7 +115,7 @@ The design language is **"African Savanna"** — warm earth tones, not neutral g
 - First macOS launch after full rebuild may crash with MetalRedrawer error — just run again
 - `timew` must be installed and on PATH
 - `timew` reads words such as `week`, `5min` or `@2` as dates or options, never as tags or annotations, and has no escape. Commands that store user text go through `executeStoring` in `TimewCli.kt`, which refuses them
-- Idle detection is macOS-only
+- Idle detection on Linux needs X11 with `libXss`, or GNOME. Elsewhere `getIdleSeconds()` returns null, which is not the same as 0
 - Launch at Login only works from a packaged app (`jpackage.app-path` is set); the system entry is the only record of the setting
 - Settings are persisted via `java.util.prefs.Preferences` (separate from `~/.timewarrior/timewarrior.cfg`)
 

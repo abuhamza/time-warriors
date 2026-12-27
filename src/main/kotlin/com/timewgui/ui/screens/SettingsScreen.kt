@@ -55,6 +55,7 @@ import com.timewgui.ui.components.TagSelector
 import com.timewgui.ui.theme.LocalTimewColors
 import com.timewgui.ui.theme.TimewDimensions
 import com.timewgui.viewmodel.AppState
+import com.timewgui.viewmodel.IdleViewModel
 import com.timewgui.viewmodel.LaunchAtLoginViewModel
 import com.timewgui.viewmodel.OvertimeViewModel
 import com.timewgui.viewmodel.TagViewModel
@@ -72,6 +73,7 @@ fun SettingsScreen(
     appState: AppState,
     tagViewModel: TagViewModel,
     overtimeViewModel: OvertimeViewModel,
+    idleViewModel: IdleViewModel,
     launchAtLoginViewModel: LaunchAtLoginViewModel,
     modifier: Modifier = Modifier
 ) {
@@ -169,14 +171,19 @@ fun SettingsScreen(
                         color = colors.textOnCardPrimary
                     )
                     Text(
-                        text = "Shows a dialog when no input is detected while the timer is running",
+                        text = if (idleViewModel.isAvailable) {
+                            "Shows a dialog when no input is detected while the timer is running"
+                        } else {
+                            "Idle detection isn\u2019t available on this desktop. On Linux it needs X11 with the libXss library, or GNOME."
+                        },
                         style = MaterialTheme.typography.bodySmall,
                         color = colors.textOnCardSecondary
                     )
                 }
                 Switch(
-                    checked = appState.idleDetectionEnabled,
+                    checked = appState.idleDetectionEnabled && idleViewModel.isAvailable,
                     onCheckedChange = { appState.updateIdleDetectionEnabled(it) },
+                    enabled = idleViewModel.isAvailable,
                     colors = SwitchDefaults.colors(
                         checkedThumbColor = colors.cardSurface,
                         checkedTrackColor = colors.accent,
@@ -186,7 +193,7 @@ fun SettingsScreen(
                 )
             }
 
-            if (appState.idleDetectionEnabled) {
+            if (appState.idleDetectionEnabled && idleViewModel.isAvailable) {
                 Spacer(modifier = Modifier.height(12.dp))
                 Row(
                     verticalAlignment = Alignment.CenterVertically,

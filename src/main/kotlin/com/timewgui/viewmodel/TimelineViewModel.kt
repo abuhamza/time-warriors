@@ -5,8 +5,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.timewgui.domain.cli.TimewCli
 import com.timewgui.domain.model.Interval
+import com.timewgui.domain.model.TimewarriorDateFormat
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlin.time.Clock
@@ -20,6 +22,7 @@ import kotlinx.datetime.toLocalDateTime
 import kotlinx.datetime.todayIn
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Instant
 
 enum class ViewMode { DAY, WEEK }
 
@@ -36,8 +39,12 @@ class TimelineViewModel(
     var intervals: List<Interval> by mutableStateOf(emptyList())
         private set
 
+    /** True while another range is being loaded. A refresh of the shown range keeps it on screen. */
     var isLoading: Boolean by mutableStateOf(false)
         private set
+
+    /** Range that [intervals] was loaded for. */
+    private var loadedRange: String? = null
 
     /** Range last requested by a report. Refreshes keep using it until the timeline's own range is shown again. */
     private var reportRange: String? = null
@@ -89,17 +96,18 @@ class TimelineViewModel(
         refreshIntervals()
     }
 
-    fun refreshIntervals() {
+    fun refreshIntervals(): Job =
         scope.launch {
-            isLoading = true
-            timewCli.exportIntervals(range = reportRange ?: computeExportRange(), tags = emptyList())
+            val range = reportRange ?: computeExportRange()
+            if (range != loadedRange) isLoading = true
+            timewCli.exportIntervals(range = range, tags = emptyList())
                 .onSuccess { intervalList ->
                     intervals = intervalList
+                    loadedRange = range
                 }
                 .onFailure { e -> onError(e.message ?: "Failed to load intervals") }
             isLoading = false
         }
-    }
 
     fun deleteInterval(interval: Interval) {
         scope.launch {
@@ -153,6 +161,24 @@ class TimelineViewModel(
                 steps.firstNotNullOfOrNull { step -> step(id).takeIf { it.isFailure } } ?: Result.success(Unit)
             }.onFailure { e -> onError(e.message ?: "Failed to update interval") }
             refreshIntervals()
+        }
+    }
+
+    /**
+     * Saves a drag on the timeline: a new start, a new end or, if both changed, the whole interval moved to [newStart].
+     * It is always a single command, so if timew refuses it nothing has changed. The job ends once the result is loaded.
+     */
+    fun changeTimes(interval: Interval, newStart: Instant, newEnd: Instant?): Job {
+        val start = TimewarriorDateFormat.format(newStart)
+        return scope.launch {
+            timewCli.onInterval(interval) { id ->
+                when {
+                    newEnd == null || newEnd == interval.end -> timewCli.modifyStart(id, start)
+                    newStart == interval.start -> timewCli.modifyEnd(id, TimewarriorDateFormat.format(newEnd))
+                    else -> timewCli.moveInterval(id, start)
+                }
+            }.onFailure { e -> onError(e.message ?: "Failed to change the interval's times") }
+            refreshIntervals().join()
         }
     }
 

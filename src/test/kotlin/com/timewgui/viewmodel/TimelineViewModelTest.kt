@@ -88,6 +88,20 @@ class TimelineViewModelTest {
     }
 
     @Test
+    fun `only another range counts as loading, a refresh does not`() = runTest(testDispatcher) {
+        val vm = TimelineViewModel(stubCli)
+        val loading = mutableListOf<Boolean>()
+        stubCli.onExport = { loading += vm.isLoading }
+        advanceUntilIdle()
+        vm.refreshIntervals()
+        advanceUntilIdle()
+        vm.navigateNext()
+        advanceUntilIdle()
+        assertEquals(listOf(true, false, true), loading)
+        assertEquals(false, vm.isLoading)
+    }
+
+    @Test
     fun `getIntervalsForDate filters correctly`() = runTest(testDispatcher) {
         val matchingInterval = Interval(
             id = 1,

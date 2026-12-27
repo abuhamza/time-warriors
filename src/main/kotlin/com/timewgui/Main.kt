@@ -119,6 +119,14 @@ fun main() {
         timelineViewModel.refreshIntervals()
     }
 
+    // Show the right elapsed time after the running interval's start was changed on the timeline
+    val shownTimerStart = timelineViewModel.intervals.find { it.isActive }?.start
+    LaunchedEffect(shownTimerStart) {
+        if (shownTimerStart != null && timerViewModel.isRunning && shownTimerStart != timerViewModel.activeInterval?.start) {
+            timerViewModel.refreshActiveState()
+        }
+    }
+
     // Auto-sync absence.io on launch when enabled
     LaunchedEffect(Unit) {
         if (appState.absenceIoEnabled) {
@@ -156,7 +164,7 @@ fun main() {
             resizable = false,
             focusable = true,
             state = rememberWindowState(
-                width = 480.dp,
+                width = 560.dp,
                 height = 280.dp,
                 position = WindowPosition.Aligned(Alignment.Center)
             )
@@ -306,6 +314,7 @@ fun main() {
                             appState = appState,
                             tagViewModel = tagViewModel,
                             overtimeViewModel = overtimeViewModel,
+                            idleViewModel = idleViewModel,
                             launchAtLoginViewModel = launchAtLoginViewModel,
                             modifier = Modifier.weight(1f)
                         )

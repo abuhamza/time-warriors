@@ -30,6 +30,7 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.8.0")
     implementation("org.jetbrains.kotlinx:kotlinx-datetime-jvm:0.7.1")
     implementation("org.apache.pdfbox:pdfbox:2.0.37")
+    implementation("net.java.dev.jna:jna:5.19.1")
 
     testImplementation(kotlin("test"))
     testImplementation("io.mockk:mockk:1.13.16")
@@ -37,6 +38,9 @@ dependencies {
 }
 
 tasks.test { useJUnitPlatform { excludeTags("integration") } }
+
+// Tests save tag colors and archived tags, which must not end up in the developer's own preferences
+tasks.withType<Test>().configureEach { systemProperty("java.util.prefs.userRoot", temporaryDir.path) }
 
 tasks.register<Test>("integrationTest") {
     group = "verification"
