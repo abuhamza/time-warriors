@@ -19,10 +19,16 @@ private const val RELEASES = "https://github.com/abuhamza/time-warriors/releases
 /** Lines the text up with the rest, as [Selectable] leaves room for its focus frame. */
 private val FlushLeft = Modifier.offset(x = (-4).dp)
 
+/** One line per program. [timewVersion] is null until timew has answered. */
+internal fun versionsText(timewVersion: Result<String>?): String {
+    val timew = if (timewVersion == null) "\u2026" else timewVersion.getOrDefault("(version unknown)")
+    return "TimewGUI $appVersion\nTimewarrior $timew"
+}
+
 /** Says which versions are in use, in a form that can be copied into a bug report, and where to find a newer one. */
 @Composable
 fun AboutDialog(readTimewVersion: suspend () -> Result<String>, onDismiss: () -> Unit) {
-    val timewVersion by produceState("\u2026") { value = readTimewVersion().getOrDefault("(version unknown)") }
+    val timewVersion by produceState<Result<String>?>(null) { value = readTimewVersion() }
     TimewDialog(
         title = "About TimewGUI",
         confirmText = "Open releases page",
@@ -31,7 +37,7 @@ fun AboutDialog(readTimewVersion: suspend () -> Result<String>, onDismiss: () ->
         onDismiss = onDismiss,
         dismissText = "Close",
     ) {
-        val versions = "TimewGUI $appVersion\nTimewarrior $timewVersion"
+        val versions = versionsText(timewVersion)
         Selectable(versions, FlushLeft) { Text(versions, style = MaterialTheme.typography.bodyLarge) }
         Text(
             "TimewGUI doesn\u2019t look for updates by itself. The latest version and what changed in it are here:",
