@@ -97,6 +97,7 @@ The app has two themes, each light and dark: **Tide** (default) and **African Sa
 - Use `LocalTimewColors.current` for custom tokens — do NOT use `MaterialTheme.colorScheme` for custom tokens, and no fixed colors in screens: they must work in every theme
 - `accent` is a fill with `onAccent` on it; text in the accent color is `accentText`, on cards `accentOnCard`. `ThemeContrastTest` checks the pairs
 - Times/durations **must** use `TimewTypography.monospace`
+- Icons are in `TimewIcons.kt`. Don't add `material-icons-extended`: it takes up 36 MiB, and CI fails if the `.deb` is over 90 MiB
 - Tag colors: 8 slots. The slot of a tag is stored, the theme decides its color (`TagViewModel`)
 - Timeline blocks use 0px border radius (sharp corners) — intentional
 - The Savanna banner is a Canvas drawing that follows the time of day, unless that is turned off in Settings. Tide has no banner

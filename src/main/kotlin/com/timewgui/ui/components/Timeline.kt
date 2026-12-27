@@ -29,9 +29,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
-import androidx.compose.material.icons.outlined.Warning
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -764,7 +761,7 @@ private fun WeekRow(
             if (empty != null) {
                 Row(Modifier.padding(horizontal = 8.dp).background(colors.bgTertiary).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     if (empty.isMissing) {
-                        Icon(Icons.Outlined.Warning, "Counts as missing", tint = colors.warning, modifier = Modifier.padding(end = 6.dp).size(16.dp))
+                        Icon(TimewIcons.Warning, "Counts as missing", tint = colors.warning, modifier = Modifier.padding(end = 6.dp).size(16.dp))
                     }
                     Text(
                         empty.text,
@@ -785,7 +782,7 @@ private fun WeekRow(
             modifier = Modifier.width(WeekTotalWidth - 28.dp)
         )
         Icon(
-            Icons.AutoMirrored.Outlined.KeyboardArrowRight,
+            TimewIcons.KeyboardArrowRight,
             contentDescription = null,
             tint = colors.textSecondary,
             modifier = Modifier.width(28.dp).padding(start = 6.dp).size(18.dp)

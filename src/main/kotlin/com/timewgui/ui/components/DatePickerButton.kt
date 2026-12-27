@@ -13,10 +13,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowLeft
-import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
-import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -71,7 +67,7 @@ fun DatePickerButton(label: String, selected: LocalDate?, onPick: (LocalDate) ->
     val colors = LocalTimewColors.current
     var open by remember { mutableStateOf(false) }
     Box(modifier) {
-        TimewIconButton(Icons.Outlined.CalendarMonth, label, onClick = { open = true }, tint = colors.textOnCardSecondary)
+        TimewIconButton(TimewIcons.CalendarMonth, label, onClick = { open = true }, tint = colors.textOnCardSecondary)
         if (open) DatePickerPopup(selected, onPick = { open = false; onPick(it) }, onDismiss = { open = false }, latest = latest)
     }
 }
@@ -113,7 +109,7 @@ private fun Calendar(selected: LocalDate?, latest: LocalDate?, onPick: (LocalDat
             .padding(8.dp)
     ) {
         Row(Modifier.width(DayWidth * 7), verticalAlignment = Alignment.CenterVertically) {
-            TimewIconButton(Icons.AutoMirrored.Outlined.KeyboardArrowLeft, "Previous month", { moveTo(cursor.minus(DatePeriod(months = 1))) })
+            TimewIconButton(TimewIcons.KeyboardArrowLeft, "Previous month", { moveTo(cursor.minus(DatePeriod(months = 1))) })
             Text(
                 text = "${cursor.toJavaLocalDate().month.getDisplayName(TextStyle.FULL, Locale.ENGLISH)} ${cursor.year}",
                 style = MaterialTheme.typography.labelLarge,
@@ -122,7 +118,7 @@ private fun Calendar(selected: LocalDate?, latest: LocalDate?, onPick: (LocalDat
                 modifier = Modifier.weight(1f).semantics { heading() }
             )
             TimewIconButton(
-                icon = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
+                icon = TimewIcons.KeyboardArrowRight,
                 label = "Next month",
                 onClick = { moveTo(cursor.plus(DatePeriod(months = 1))) },
                 enabled = latest == null || firstOfMonth(cursor).plus(DatePeriod(months = 1)) <= latest

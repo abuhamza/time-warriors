@@ -22,8 +22,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -290,7 +288,7 @@ private fun TagChip(
             modifier = Modifier.focusRing(focused).size(28.dp)
         ) {
             Icon(
-                imageVector = Icons.Outlined.Close,
+                imageVector = TimewIcons.Close,
                 contentDescription = "Remove tag $tag",
                 tint = colors.textSecondary,
                 modifier = Modifier.size(14.dp)

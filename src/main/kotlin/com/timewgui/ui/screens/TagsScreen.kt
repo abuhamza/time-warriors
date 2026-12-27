@@ -30,11 +30,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.ChevronRight
-import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.ExpandMore
-import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -79,6 +74,7 @@ import com.timewgui.ui.components.TableSheet
 import com.timewgui.ui.components.TagSwatch
 import com.timewgui.ui.components.TimewButton
 import com.timewgui.ui.components.TimewIconButton
+import com.timewgui.ui.components.TimewIcons
 import com.timewgui.ui.components.formatDay
 import com.timewgui.ui.components.formatDurationCompact
 import com.timewgui.ui.components.formatInstantToTime
@@ -313,7 +309,7 @@ private fun TagRow(
             .expandable(open, onClick),
         leading = {
             Icon(
-                if (open) Icons.Outlined.ExpandMore else Icons.Outlined.ChevronRight,
+                if (open) TimewIcons.ExpandMore else TimewIcons.ChevronRight,
                 contentDescription = null,
                 tint = colors.textOnCardSecondary,
                 modifier = Modifier.size(18.dp)
@@ -408,7 +404,7 @@ private fun ArchivedHeader(count: Int, open: Boolean, onClick: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically
     ) {
         Icon(
-            if (open) Icons.Outlined.ExpandMore else Icons.Outlined.ChevronRight,
+            if (open) TimewIcons.ExpandMore else TimewIcons.ChevronRight,
             contentDescription = null,
             tint = colors.textSecondary,
             modifier = Modifier.size(18.dp)
@@ -456,12 +452,12 @@ private fun SearchField(text: String, label: String, onChange: (String) -> Unit,
                     .padding(start = 10.dp, end = 2.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(Icons.Outlined.Search, contentDescription = null, tint = colors.textSecondary, modifier = Modifier.size(18.dp))
+                Icon(TimewIcons.Search, contentDescription = null, tint = colors.textSecondary, modifier = Modifier.size(18.dp))
                 Box(Modifier.weight(1f).padding(horizontal = 8.dp)) {
                     if (text.isEmpty()) SingleLine(label, colors.textTertiary)
                     field()
                 }
-                if (text.isNotEmpty()) TimewIconButton(Icons.Outlined.Close, "Clear search", onClick = { onChange("") })
+                if (text.isNotEmpty()) TimewIconButton(TimewIcons.Close, "Clear search", onClick = { onChange("") })
             }
         }
     )

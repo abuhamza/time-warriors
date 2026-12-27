@@ -8,9 +8,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.outlined.Warning
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -40,6 +37,7 @@ import com.timewgui.ui.components.SegmentedChoice
 import com.timewgui.ui.components.StaleNotice
 import com.timewgui.ui.components.TableSheet
 import com.timewgui.ui.components.TimewButton
+import com.timewgui.ui.components.TimewIcons
 import com.timewgui.ui.components.rememberMinute
 import com.timewgui.ui.components.rememberToday
 import com.timewgui.ui.components.requestSoon
@@ -126,11 +124,11 @@ fun TasksScreen(
         item(key = "header") {
             Column(Modifier.padding(horizontal = 20.dp).padding(top = 16.dp, bottom = 4.dp)) {
                 ScreenHeader("Tasks", Modifier.padding(bottom = 8.dp)) {
-                    TimewButton("New task", { dialog = OpenDialog.Create }, Modifier.focusRequester(createFocus), kind = ButtonKind.PRIMARY, icon = Icons.Outlined.Add)
+                    TimewButton("New task", { dialog = OpenDialog.Create }, Modifier.focusRequester(createFocus), kind = ButtonKind.PRIMARY, icon = TimewIcons.Add)
                 }
                 taskViewModel.unreadableFile?.let {
                     Column(Modifier.padding(bottom = 12.dp)) {
-                        Notice(Icons.Outlined.Warning, colors.destructive, "Your earlier tasks couldn't be read. They are kept in $it.")
+                        Notice(TimewIcons.Warning, colors.destructive, "Your earlier tasks couldn't be read. They are kept in $it.")
                     }
                 }
                 if (taskViewModel.timesFailed) {
