@@ -4,9 +4,8 @@ import com.timewgui.ui.components.AboutDialog
 import com.timewgui.ui.components.focusRing
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.material3.Text
-import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.Icons
 import com.timewgui.ui.components.TimewIconButton
+import com.timewgui.ui.components.TimewIcons
 import androidx.compose.ui.input.key.isMetaPressed
 import androidx.compose.ui.input.key.isAltPressed
 import androidx.compose.ui.input.key.isCtrlPressed
@@ -490,7 +489,7 @@ fun main() {
                 var focused by remember { mutableStateOf(false) }
                 LaunchedEffect(data) { if (appState.message?.answersAction == true) focus.requestSoon() }
                 Snackbar(
-                    dismissAction = { TimewIconButton(Icons.Outlined.Close, "Dismiss", data::dismiss, tint = colors.bgPrimary) },
+                    dismissAction = { TimewIconButton(TimewIcons.Close, "Dismiss", data::dismiss, tint = colors.bgPrimary) },
                     modifier = Modifier
                         .padding(12.dp)
                         .onFocusChanged { focused = it.isFocused; messageHasFocus = it.hasFocus }

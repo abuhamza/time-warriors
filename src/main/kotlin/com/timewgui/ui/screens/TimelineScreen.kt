@@ -14,12 +14,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowLeft
-import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
-import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.outlined.CalendarMonth
-import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -64,6 +58,7 @@ import com.timewgui.ui.components.StaleNotice
 import com.timewgui.ui.components.TableSheet
 import com.timewgui.ui.components.TimewButton
 import com.timewgui.ui.components.TimewIconButton
+import com.timewgui.ui.components.TimewIcons
 import com.timewgui.ui.components.WeekTimeline
 import com.timewgui.ui.components.capGap
 import com.timewgui.ui.components.formatDay
@@ -363,18 +358,18 @@ private fun PeriodNavigation(
     ) {
         // Before the date, whose width changes, so that they stay under the pointer
         TimewIconButton(
-            Icons.AutoMirrored.Outlined.KeyboardArrowLeft, if (isDay) "Previous day" else "Previous week", onPrevious,
+            TimewIcons.KeyboardArrowLeft, if (isDay) "Previous day" else "Previous week", onPrevious,
             tint = LocalTimewColors.current.textPrimary
         )
         TimewIconButton(
-            Icons.AutoMirrored.Outlined.KeyboardArrowRight, if (isDay) "Next day" else "Next week", onNext,
+            TimewIcons.KeyboardArrowRight, if (isDay) "Next day" else "Next week", onNext,
             tint = LocalTimewColors.current.textPrimary
         )
         Box {
             TimewButton(
                 text = label,
                 onClick = { picking = true },
-                icon = Icons.Outlined.CalendarMonth,
+                icon = TimewIcons.CalendarMonth,
                 modifier = Modifier.focusRequester(dateFocus).semantics { contentDescription = "$label, pick another day" }
             )
             if (picking) {
@@ -429,7 +424,7 @@ private fun Summary(total: Duration?, title: String, details: String, canAdd: Bo
                 "Add interval",
                 onClick = onAdd,
                 enabled = canAdd,
-                icon = Icons.Outlined.Add,
+                icon = TimewIcons.Add,
                 modifier = Modifier.padding(bottom = 6.dp)
             )
         }
@@ -486,7 +481,7 @@ private fun DayTable(
                     modifier = if (row.interval.start == focusRow) Modifier.focusRequester(rowFocus) else Modifier
                 ) {
                     Icon(
-                        Icons.Outlined.Edit,
+                        TimewIcons.Edit,
                         contentDescription = null,
                         tint = LocalTimewColors.current.textOnCardSecondary,
                         modifier = Modifier.padding(end = 7.dp).size(18.dp)

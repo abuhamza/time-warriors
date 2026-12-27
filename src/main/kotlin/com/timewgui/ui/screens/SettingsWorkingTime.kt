@@ -18,10 +18,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Check
-import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.Warning
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -56,6 +52,7 @@ import com.timewgui.ui.components.TimewButton
 import com.timewgui.ui.components.TimewCard
 import com.timewgui.ui.components.TimewDialog
 import com.timewgui.ui.components.TimewIconButton
+import com.timewgui.ui.components.TimewIcons
 import com.timewgui.ui.components.focusRing
 import com.timewgui.ui.components.requestSoon
 import com.timewgui.ui.components.shortName
@@ -184,7 +181,7 @@ private fun MissingStartDate(onUseToday: () -> Unit, modifier: Modifier = Modifi
         itemVerticalAlignment = Alignment.CenterVertically
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Icon(Icons.Outlined.Warning, contentDescription = "Warning", tint = colors.warningOnCard, modifier = Modifier.size(18.dp))
+            Icon(TimewIcons.Warning, contentDescription = "Warning", tint = colors.warningOnCard, modifier = Modifier.size(18.dp))
             Text(
                 text = "No start date is set, so the balance starts over every day. Enter the day it should count from.",
                 style = MaterialTheme.typography.bodyMedium,
@@ -295,7 +292,7 @@ private fun DaysOffRow(range: ExcludedDateRange, onRemove: () -> Unit, modifier:
             modifier = Modifier.weight(1f)
         )
         if (range.source == ExclusionSource.ABSENCE_IO) SettingHint("from absence.io")
-        TimewIconButton(Icons.Outlined.Close, "Remove $days", onClick = onRemove, tint = colors.textOnCardSecondary)
+        TimewIconButton(TimewIcons.Close, "Remove $days", onClick = onRemove, tint = colors.textOnCardSecondary)
     }
 }
 

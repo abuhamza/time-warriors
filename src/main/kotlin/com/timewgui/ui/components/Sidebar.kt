@@ -26,17 +26,6 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.Label
-import androidx.compose.material.icons.outlined.Assessment
-import androidx.compose.material.icons.outlined.CheckBox
-import androidx.compose.material.icons.outlined.ChevronLeft
-import androidx.compose.material.icons.outlined.ChevronRight
-import androidx.compose.material.icons.outlined.Home
-import androidx.compose.material.icons.outlined.Info
-import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material.icons.outlined.Timeline
-import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -65,12 +54,12 @@ private val BesideIcon = TooltipPlacement.ComponentRect(Alignment.CenterEnd, Ali
 private data class NavItem(val screen: Screen, val icon: ImageVector)
 
 private val NavItems = listOf(
-    NavItem(Screen.DASHBOARD, Icons.Outlined.Home),
-    NavItem(Screen.TIMELINE, Icons.Outlined.Timeline),
-    NavItem(Screen.REPORTS, Icons.Outlined.Assessment),
-    NavItem(Screen.TAGS, Icons.AutoMirrored.Outlined.Label),
-    NavItem(Screen.TASKS, Icons.Outlined.CheckBox),
-    NavItem(Screen.SETTINGS, Icons.Outlined.Settings),
+    NavItem(Screen.DASHBOARD, TimewIcons.Home),
+    NavItem(Screen.TIMELINE, TimewIcons.Timeline),
+    NavItem(Screen.REPORTS, TimewIcons.Assessment),
+    NavItem(Screen.TAGS, TimewIcons.Label),
+    NavItem(Screen.TASKS, TimewIcons.CheckBox),
+    NavItem(Screen.SETTINGS, TimewIcons.Settings),
 )
 
 /** [onToggleExpanded] is null when the window is too narrow to expand the sidebar. */
@@ -98,7 +87,7 @@ fun Sidebar(
             modifier = Modifier.padding(start = 9.dp, bottom = 18.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Icon(Icons.Outlined.Timer, contentDescription = null, tint = colors.railTitle, modifier = Modifier.size(22.dp))
+            Icon(TimewIcons.Timer, contentDescription = null, tint = colors.railTitle, modifier = Modifier.size(22.dp))
             if (expanded) {
                 Spacer(modifier = Modifier.width(10.dp))
                 Text("TimeTrackAI", style = MaterialTheme.typography.titleLarge, color = colors.railTitle, maxLines = 1)
@@ -122,7 +111,7 @@ fun Sidebar(
 
         RailRow(
             label = "Version $appVersion",
-            icon = Icons.Outlined.Info,
+            icon = TimewIcons.Info,
             selected = null,
             expanded = expanded,
             onClick = onShowAbout
@@ -131,7 +120,7 @@ fun Sidebar(
         if (onToggleExpanded != null) {
             RailRow(
                 label = if (expanded) "Collapse" else "Expand",
-                icon = if (expanded) Icons.Outlined.ChevronLeft else Icons.Outlined.ChevronRight,
+                icon = if (expanded) TimewIcons.ChevronLeft else TimewIcons.ChevronRight,
                 selected = null,
                 expanded = expanded,
                 onClick = onToggleExpanded

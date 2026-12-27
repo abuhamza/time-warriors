@@ -17,11 +17,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.MoreVert
-import androidx.compose.material.icons.outlined.PlayArrow
-import androidx.compose.material.icons.outlined.Repeat
-import androidx.compose.material.icons.outlined.Stop
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.DropdownMenu
@@ -51,6 +46,7 @@ import com.timewgui.domain.model.Task
 import com.timewgui.domain.model.TaskStatus
 import com.timewgui.ui.components.TagSwatch
 import com.timewgui.ui.components.TimewIconButton
+import com.timewgui.ui.components.TimewIcons
 import com.timewgui.ui.components.focusRing
 import com.timewgui.ui.components.formatDurationCompact
 import com.timewgui.ui.components.rowButton
@@ -131,7 +127,7 @@ internal fun TaskRow(
                 if (running || (open && !repeating)) {
                     var lastClick by remember { mutableStateOf(0L) }
                     TimewIconButton(
-                        icon = if (running) Icons.Outlined.Stop else Icons.Outlined.PlayArrow,
+                        icon = if (running) TimewIcons.Stop else TimewIcons.PlayArrow,
                         label = if (running) "Stop timer for ${task.title}" else "Start timer for ${task.title}",
                         onClick = {
                             // The second half of a double click must not undo the first
@@ -172,7 +168,7 @@ private fun TitleLine(task: Task, running: Boolean) {
             MaterialTheme.typography.bodyMedium.copy(fontWeight = if (running) FontWeight.Bold else FontWeight.Medium)
         )
         if (task.recurrenceTemplateId != null) {
-            Icon(Icons.Outlined.Repeat, contentDescription = "Repeats", tint = colors.textOnCardSecondary, modifier = Modifier.size(16.dp))
+            Icon(TimewIcons.Repeat, contentDescription = "Repeats", tint = colors.textOnCardSecondary, modifier = Modifier.size(16.dp))
         }
     }
 }
@@ -228,7 +224,7 @@ private fun TaskMenu(task: Task, actions: TaskActions, modifier: Modifier) {
     }
 
     Box {
-        TimewIconButton(Icons.Outlined.MoreVert, "Edit, move or delete ${task.title}", { open = true }, modifier, tint = colors.textOnCardSecondary)
+        TimewIconButton(TimewIcons.MoreVert, "Edit, move or delete ${task.title}", { open = true }, modifier, tint = colors.textOnCardSecondary)
         DropdownMenu(
             expanded = open,
             onDismissRequest = { open = false },

@@ -29,12 +29,6 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.CheckCircle
-import androidx.compose.material.icons.outlined.ChevronLeft
-import androidx.compose.material.icons.outlined.ChevronRight
-import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.Warning
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -94,6 +88,7 @@ import com.timewgui.ui.components.TagSwatch
 import com.timewgui.ui.components.TimewButton
 import com.timewgui.ui.components.TimewCard
 import com.timewgui.ui.components.TimewIconButton
+import com.timewgui.ui.components.TimewIcons
 import com.timewgui.ui.components.endOfDay
 import com.timewgui.ui.components.formatDay
 import com.timewgui.ui.components.formatDurationCompact
@@ -307,7 +302,7 @@ private fun PeriodChoice(period: ReportPeriod, today: LocalDate, viewModel: Repo
         SegmentedChoice(PeriodKind.entries, period.kind, onSelect = viewModel::show, label = { it.label })
         Row(verticalAlignment = Alignment.CenterVertically) {
             TimewIconButton(
-                Icons.Outlined.ChevronLeft, "Previous $unit", onClick = { show(period.previous) },
+                TimewIcons.ChevronLeft, "Previous $unit", onClick = { show(period.previous) },
                 modifier = Modifier.focusRequester(focus).onFocusChanged { if (!it.hasFocus) focusMoved = false },
                 explainOnFocus = !focusMoved
             )
@@ -324,7 +319,7 @@ private fun PeriodChoice(period: ReportPeriod, today: LocalDate, viewModel: Repo
                     .semantics { liveRegion = LiveRegionMode.Polite }
             )
             TimewIconButton(
-                Icons.Outlined.ChevronRight,
+                TimewIcons.ChevronRight,
                 "Next $unit",
                 onClick = { show(period.next) },
                 enabled = today !in period
@@ -372,7 +367,7 @@ private fun Summary(report: Report) {
         val missing = report.total.missingDays
         if (missing > 0) {
             Notice(
-                icon = Icons.Outlined.Warning,
+                icon = TimewIcons.Warning,
                 tint = colors.warning,
                 text = if (missing == 1) "1 workday has no tracked time and counts as missing."
                 else "$missing workdays have no tracked time and count as missing."
@@ -447,7 +442,7 @@ private fun SpanRow(span: DaySpan, scale: Duration, report: Report, onClick: () 
                 )
                 if (!isDay && span.missingDays > 0) {
                     Icon(
-                        Icons.Outlined.Warning,
+                        TimewIcons.Warning,
                         contentDescription = "${count(span.missingDays, "workday")} with nothing tracked",
                         tint = colors.warningOnCard,
                         modifier = Modifier.size(14.dp)
@@ -688,8 +683,8 @@ private fun ExportNotice(result: ExportResult, onDismiss: () -> Unit) {
         horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         val (icon, tint) = when (result) {
-            is ExportResult.Saved -> Icons.Outlined.CheckCircle to colors.successOnCard
-            is ExportResult.Failed -> Icons.Outlined.Warning to colors.destructiveOnCard
+            is ExportResult.Saved -> TimewIcons.CheckCircle to colors.successOnCard
+            is ExportResult.Failed -> TimewIcons.Warning to colors.destructiveOnCard
         }
         Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(18.dp))
         val (title, detail) = when (result) {
@@ -702,7 +697,7 @@ private fun ExportNotice(result: ExportResult, onDismiss: () -> Unit) {
                 Text(detail, style = MaterialTheme.typography.bodyMedium, color = colors.textOnCardSecondary)
             }
         }
-        TimewIconButton(Icons.Outlined.Close, "Dismiss", onDismiss, tint = colors.textOnCardSecondary)
+        TimewIconButton(TimewIcons.Close, "Dismiss", onDismiss, tint = colors.textOnCardSecondary)
     }
 }
 
@@ -713,7 +708,7 @@ private fun LoadError(message: String, stale: Boolean, onRetry: () -> Unit) {
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         val text = if (stale) "Couldn't refresh the report. These figures may be out of date." else "Couldn't load this period."
-        Notice(Icons.Outlined.Warning, LocalTimewColors.current.destructive, text) { TimewButton("Try again", onClick = onRetry) }
+        Notice(TimewIcons.Warning, LocalTimewColors.current.destructive, text) { TimewButton("Try again", onClick = onRetry) }
         Text(message, style = MaterialTheme.typography.bodyMedium, color = LocalTimewColors.current.textSecondary)
     }
 }

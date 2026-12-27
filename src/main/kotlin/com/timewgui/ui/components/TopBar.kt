@@ -9,10 +9,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.PlayArrow
-import androidx.compose.material.icons.outlined.Refresh
-import androidx.compose.material.icons.outlined.Stop
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -84,7 +80,7 @@ fun TopBar(
             kind = ButtonKind.PRIMARY,
             // A timer started now would end one that is running
             enabled = !isLoading,
-            icon = if (unknown) Icons.Outlined.Refresh else if (isTimerRunning) Icons.Outlined.Stop else Icons.Outlined.PlayArrow
+            icon = if (unknown) TimewIcons.Refresh else if (isTimerRunning) TimewIcons.Stop else TimewIcons.PlayArrow
         )
     }
 }
