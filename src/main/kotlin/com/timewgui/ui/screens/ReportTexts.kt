@@ -73,7 +73,7 @@ internal fun differenceText(report: Report): String {
     return when {
         difference == null && total.open != null -> "${formatDurationCompact(total.open.target - total.open.worked)} left today"
         difference == null -> "Nothing to compare yet"
-        total.target == Duration.ZERO -> "No target in this period"
+        total.target == Duration.ZERO -> if (report.weekTarget != null) "No daily targets in this week" else "No target in this period"
         difference == Duration.ZERO -> "Exactly on target"
         report.weekTarget != null && !isWeekTargetOnly(report) -> "${formatSignedDuration(difference)} against the daily targets"
         else -> "${formatSignedDuration(difference)} against the target"

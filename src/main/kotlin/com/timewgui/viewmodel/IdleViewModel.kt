@@ -4,7 +4,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.timewgui.domain.cli.TimewCli
+import com.timewgui.domain.cli.TimewException
 import com.timewgui.domain.idle.IdleDetector
+import com.timewgui.domain.model.Interval
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import kotlin.time.Duration.Companion.seconds
@@ -36,7 +38,7 @@ class IdleViewModel(
         private set
 
     private var idleStartEpochMs: Long = 0L
-    private var idleTags: List<String> = emptyList()
+    private var idleInterval: Interval? = null
 
     init {
         scope.launch {
@@ -51,7 +53,7 @@ class IdleViewModel(
                     if (canPrompt && idleSecs != null && idleSecs >= thresholdSecs) {
                         idleStartEpochMs = System.currentTimeMillis() - (idleSecs * 1000)
                         idleDurationMinutes = idleSecs / 60
-                        idleTags = timerViewModel.activeInterval?.tags ?: emptyList()
+                        idleInterval = timerViewModel.activeInterval
                         isIdleDialogShowing = true
                     }
                 }
@@ -72,33 +74,30 @@ class IdleViewModel(
         isIdleDialogShowing = false
     }
 
-    fun pauseAndResume() {
-        scope.launch {
-            val tags = idleTags
-            val idleTime = formatEpochForTimew(idleStartEpochMs)
-
-            timewCli.stop()
-                .onSuccess {
-                    timewCli.modifyEnd(1, idleTime)
-                        .onFailure { e -> onError("Failed to adjust interval: ${e.message}") }
-                    timewCli.start(tags = tags)
-                        .onFailure { e -> onError("Failed to restart timer: ${e.message}") }
-                }
-                .onFailure { e -> onError("Failed to stop timer: ${e.message}") }
-            timerViewModel.refreshActiveState()
-
-            isIdleDialogShowing = false
-        }
+    fun pauseAndResume() = endWhenIdleBegan { interval ->
+        timewCli.start(tags = interval.tags)
+            .onFailure { e -> onError("Failed to restart timer: ${e.message}") }
     }
 
-    fun discardIdleTime() {
-        scope.launch {
-            val idleTime = formatEpochForTimew(idleStartEpochMs)
+    fun discardIdleTime() = endWhenIdleBegan()
 
-            timewCli.stop()
+    /** Ends the timer at the time the user left. If another one was started in the meantime, that one is left alone. */
+    private fun endWhenIdleBegan(then: suspend (Interval) -> Unit = {}) {
+        val interval = timerViewModel.activeInterval?.takeIf { it.start == idleInterval?.start } ?: idleInterval ?: return keepTracking()
+        scope.launch {
+            timewCli.onInterval(interval) {
+                // It is also found when it has ended, and stopping would then hit the timer that runs now
+                val running = timewCli.getActiveInterval()
+                when {
+                    running.isFailure -> running.map { }
+                    running.getOrNull()?.start == interval.start -> timewCli.stop().map { }
+                    else -> Result.failure(TimewException("The timer that ran when you left has already ended."))
+                }
+            }
                 .onSuccess {
-                    timewCli.modifyEnd(1, idleTime)
+                    timewCli.modifyEnd(1, formatEpochForTimew(idleStartEpochMs))
                         .onFailure { e -> onError("Failed to adjust interval: ${e.message}") }
+                    then(interval)
                 }
                 .onFailure { e -> onError("Failed to stop timer: ${e.message}") }
             timerViewModel.refreshActiveState()

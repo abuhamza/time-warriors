@@ -31,6 +31,7 @@ import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -60,6 +61,7 @@ import com.timewgui.ui.components.GapRow
 import com.timewgui.ui.components.IntervalDetailPanel
 import com.timewgui.ui.components.IntervalRow
 import com.timewgui.ui.components.SegmentedChoice
+import com.timewgui.ui.components.StaleNotice
 import com.timewgui.ui.components.TableSheet
 import com.timewgui.ui.components.TimewButton
 import com.timewgui.ui.components.TimewIconButton
@@ -80,6 +82,7 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.datetime.DatePeriod
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
@@ -112,6 +115,11 @@ fun TimelineScreen(
     // An interval was added that starts at [returnFocusTo]. Its row gets the focus, as the button that added it is gone.
     var added by remember { mutableStateOf(false) }
     var ready by remember { mutableStateOf(false) }
+
+    // For when the control that was used is gone or disabled
+    val dateFocus = remember { FocusRequester() }
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(Unit) { if (initialDate != null) dateFocus.requestSoon() }
 
     LaunchedEffect(Unit) {
         timelineViewModel.show(initialDate ?: Clock.System.todayIn(TimeZone.currentSystemDefault()), ViewMode.DAY)
@@ -173,7 +181,8 @@ fun TimelineScreen(
                     availableTags = tagViewModel.activeTags,
                     onSave = { start, end, tags, annotation ->
                         val session = editSession
-                        timelineViewModel.updateInterval(interval, start, end, tags, annotation).await().also { result ->
+                        val change = timelineViewModel.updateInterval(interval, start, end, tags, annotation)
+                        timelineViewModel.awaitOrReport(change).also { result ->
                             if (session != editSession || editing == null) return@also
                             if (result.isSuccess) closePanel()
                             // Some of the changes may have been made before one was refused
@@ -223,9 +232,17 @@ fun TimelineScreen(
                     onPrevious = { goTo(timelineViewModel::navigatePrevious) },
                     onNext = { goTo(timelineViewModel::navigateNext) },
                     onPick = { goTo { timelineViewModel.jumpToDate(it) } },
-                    onToday = { goTo(timelineViewModel::jumpToToday) },
+                    dateFocus = dateFocus,
+                    onToday = {
+                        goTo(timelineViewModel::jumpToToday)
+                        scope.launch { dateFocus.requestSoon() }
+                    },
                     onMode = { goTo { timelineViewModel.switchViewMode(it) } }
                 )
+
+                if (timelineViewModel.refreshFailed && shown?.failed == false) {
+                    StaleNotice(Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp)) { timelineViewModel.refreshIntervals() }
+                }
 
                 val days = if (mode == ViewMode.DAY) listOf(date) else daysOfWeek(date)
                 val periodStart = days.first().bounds(tz).first
@@ -300,6 +317,7 @@ fun TimelineScreen(
                         },
                         onDayClicked = { day ->
                             goTo { timelineViewModel.show(day, ViewMode.DAY) }
+                            scope.launch { dateFocus.requestSoon() }
                         },
                         onIntervalSelected = { edit(it, fromList = false) },
                         selected = editing,
@@ -335,6 +353,7 @@ private fun PeriodNavigation(
     date: LocalDate,
     mode: ViewMode,
     today: LocalDate,
+    dateFocus: FocusRequester,
     onPrevious: () -> Unit,
     onNext: () -> Unit,
     onPick: (LocalDate) -> Unit,
@@ -363,7 +382,7 @@ private fun PeriodNavigation(
                 text = label,
                 onClick = { picking = true },
                 icon = Icons.Outlined.CalendarMonth,
-                modifier = Modifier.semantics { contentDescription = "$label, pick another day" }
+                modifier = Modifier.focusRequester(dateFocus).semantics { contentDescription = "$label, pick another day" }
             )
             if (picking) {
                 DatePickerPopup(

@@ -30,8 +30,8 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.ChevronLeft
@@ -59,6 +59,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -90,6 +91,7 @@ import com.timewgui.ui.components.EmptyState
 import com.timewgui.ui.components.Notice
 import com.timewgui.ui.components.ScreenHeader
 import com.timewgui.ui.components.SegmentedChoice
+import com.timewgui.ui.components.Selectable
 import com.timewgui.ui.components.TableSheet
 import com.timewgui.ui.components.TagSwatch
 import com.timewgui.ui.components.TimewButton
@@ -100,6 +102,8 @@ import com.timewgui.ui.components.focusRing
 import com.timewgui.ui.components.formatDay
 import com.timewgui.ui.components.formatDurationCompact
 import com.timewgui.ui.components.formatSignedDuration
+import com.timewgui.ui.components.rememberMinute
+import com.timewgui.ui.components.requestSoon
 import com.timewgui.ui.components.rowButton
 import com.timewgui.ui.components.timeOfDay
 import com.timewgui.ui.theme.LocalTimewColors
@@ -144,6 +148,10 @@ fun ReportsScreen(
 ) {
     val colors = LocalTimewColors.current
     val scope = rememberCoroutineScope()
+    val listState = rememberLazyListState()
+    // For when the control that was used is gone or disabled
+    val periodFocus = remember { FocusRequester() }
+    val exportFocus = remember { FocusRequester() }
     val exporter = remember { PdfReportExporter() }
     val minute by rememberMinute(timerViewModel)
     val tz = remember(minute) { TimeZone.currentSystemDefault() }
@@ -186,16 +194,23 @@ fun ReportsScreen(
     }
 
     LazyColumn(
+        state = listState,
         modifier = modifier.fillMaxSize().background(colors.bgPrimary),
         contentPadding = PaddingValues(top = 16.dp, bottom = PageMargin)
     ) {
         item {
             Column(Modifier.padding(horizontal = PageMargin)) {
                 ScreenHeader("Reports") {
-                    TimewButton("Export PDF", onClick = ::export, kind = ButtonKind.PRIMARY, enabled = isCurrent)
+                    TimewButton("Export PDF", onClick = ::export, modifier = Modifier.focusRequester(exportFocus), kind = ButtonKind.PRIMARY, enabled = isCurrent)
                 }
-                exportResult?.let { ExportNotice(it, onDismiss = { exportResult = null }) }
-                PeriodChoice(period, today, reportViewModel, Modifier.padding(top = 12.dp))
+                exportResult?.let { ExportNotice(
+                        it,
+                        onDismiss = {
+                            exportResult = null
+                            scope.launch { exportFocus.requestSoon() }
+                        }
+                    ) }
+                PeriodChoice(period, today, reportViewModel, periodFocus, Modifier.padding(top = 12.dp))
             }
         }
         if (error != null) {
@@ -212,7 +227,14 @@ fun ReportsScreen(
                 tagViewModel = tagViewModel,
                 alpha = { alpha },
                 onOpen = { span ->
-                    if (span.kind == PeriodKind.DAY) appState.openTimeline(span.start) else reportViewModel.show(span, today)
+                    if (span.kind == PeriodKind.DAY) appState.openTimeline(span.start)
+                    else {
+                        reportViewModel.show(span, today)
+                        scope.launch {
+                            listState.scrollToItem(0)
+                            periodFocus.requestSoon()
+                        }
+                    }
                 }
             )
         }
@@ -264,23 +286,20 @@ private fun LazyListScope.reportContent(
     }
 }
 
-/** Changes every minute, and whenever the running timer's minutes do, so that both show the same. */
-@Composable
-private fun rememberMinute(timerViewModel: TimerViewModel): State<Pair<Long, Long>> {
-    val clock = produceState(0L) {
-        while (true) {
-            val millis = Clock.System.now().toEpochMilliseconds()
-            value = millis / 60_000
-            delay(60_000 - millis % 60_000)
-        }
-    }
-    return remember { derivedStateOf { clock.value to timerViewModel.elapsedTime.inWholeMinutes } }
-}
-
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun PeriodChoice(period: ReportPeriod, today: LocalDate, viewModel: ReportViewModel, modifier: Modifier = Modifier) {
+private fun PeriodChoice(period: ReportPeriod, today: LocalDate, viewModel: ReportViewModel, focus: FocusRequester, modifier: Modifier = Modifier) {
     val colors = LocalTimewColors.current
+    val scope = rememberCoroutineScope()
+    var focusMoved by remember { mutableStateOf(false) }
+    fun show(shown: ReportPeriod) {
+        viewModel.show(shown, today)
+        // The buttons that lead to the current period can't be used on it
+        if (today in shown) {
+            focusMoved = true
+            scope.launch { focus.requestSoon() }
+        }
+    }
     val unit = period.kind.label.lowercase()
     val name = relativeName(period, today)
     FlowRow(
@@ -291,7 +310,11 @@ private fun PeriodChoice(period: ReportPeriod, today: LocalDate, viewModel: Repo
     ) {
         SegmentedChoice(PeriodKind.entries, period.kind, onSelect = viewModel::show, label = { it.label })
         Row(verticalAlignment = Alignment.CenterVertically) {
-            TimewIconButton(Icons.Outlined.ChevronLeft, "Previous $unit", onClick = { viewModel.show(period.previous, today) })
+            TimewIconButton(
+                Icons.Outlined.ChevronLeft, "Previous $unit", onClick = { show(period.previous) },
+                modifier = Modifier.focusRequester(focus).onFocusChanged { if (!it.hasFocus) focusMoved = false },
+                explainOnFocus = !focusMoved
+            )
             Text(
                 text = listOfNotNull(name, periodDates(period, today.year)).joinToString(", "),
                 style = MaterialTheme.typography.titleMedium,
@@ -307,14 +330,14 @@ private fun PeriodChoice(period: ReportPeriod, today: LocalDate, viewModel: Repo
             TimewIconButton(
                 Icons.Outlined.ChevronRight,
                 "Next $unit",
-                onClick = { viewModel.show(period.next, today) },
+                onClick = { show(period.next) },
                 enabled = today !in period
             )
         }
         if (today !in period) {
             TimewButton(
                 period.kind.current,
-                onClick = { viewModel.show(ReportPeriod.containing(period.kind, today), today) },
+                onClick = { show(ReportPeriod.containing(period.kind, today)) },
                 modifier = Modifier.height(TimewDimensions.controlHeight)
             )
         }
@@ -401,12 +424,12 @@ private fun HeaderText(text: String) {
     Text(text, style = MaterialTheme.typography.labelMedium, color = LocalTimewColors.current.textOnCardSecondary, maxLines = 1)
 }
 
-/** Where the target is marked: a day's own one also while it is open, a month's as far as it counts. */
 /** Time from before the overtime balance starts, which isn't compared with a target. */
 private fun DaySpan.workedBefore(balanceStart: LocalDate?): Duration =
     if (balanceStart == null) Duration.ZERO
     else days.filter { it.date < balanceStart }.fold(Duration.ZERO) { sum, day -> sum + day.worked }
 
+/** Where the target is marked: a day's own one also while it is open, a month's as far as it counts. */
 private val DaySpan.mark: Duration get() = if (period.kind == PeriodKind.DAY) days.single().target else target
 
 @Composable
@@ -679,12 +702,12 @@ private fun ExportNotice(result: ExportResult, onDismiss: () -> Unit) {
             is ExportResult.Failed -> Icons.Outlined.Warning to colors.destructiveOnCard
         }
         Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(18.dp))
-        SelectionContainer(Modifier.weight(1f)) {
+        val (title, detail) = when (result) {
+            is ExportResult.Saved -> "Report saved" to result.path
+            is ExportResult.Failed -> "Couldn't save ${result.path}" to result.reason
+        }
+        Selectable("$title. $detail", Modifier.weight(1f), colors.textOnCardPrimary) {
             Column {
-                val (title, detail) = when (result) {
-                    is ExportResult.Saved -> "Report saved" to result.path
-                    is ExportResult.Failed -> "Couldn't save ${result.path}" to result.reason
-                }
                 Text(title, style = MaterialTheme.typography.labelLarge, color = colors.textOnCardPrimary)
                 Text(detail, style = MaterialTheme.typography.bodyMedium, color = colors.textOnCardSecondary)
             }

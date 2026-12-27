@@ -1,6 +1,5 @@
 package com.timewgui.ui.components
 
-import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -35,8 +34,7 @@ fun MissingTimewDialog(onQuit: () -> Unit) {
             style = MaterialTheme.typography.bodyMedium,
             color = LocalTimewColors.current.textSecondary,
         )
-        SelectionContainer {
-            Text(listOfNotNull(command, INSTALL_GUIDE).joinToString("\n"), style = TimewTypography.monospace)
-        }
+        val help = listOfNotNull(command, INSTALL_GUIDE).joinToString("\n")
+        Selectable(help) { Text(help, style = TimewTypography.monospace) }
     }
 }

@@ -10,6 +10,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Warning
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -19,6 +20,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -31,26 +33,34 @@ import androidx.compose.ui.input.key.isMetaPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.timewgui.domain.model.Task
+import com.timewgui.domain.model.TaskStatus
 import com.timewgui.ui.components.ButtonKind
 import com.timewgui.ui.components.EmptyState
+import com.timewgui.ui.components.Notice
 import com.timewgui.ui.components.ScreenHeader
 import com.timewgui.ui.components.SegmentedChoice
+import com.timewgui.ui.components.StaleNotice
 import com.timewgui.ui.components.TableSheet
 import com.timewgui.ui.components.TimewButton
+import com.timewgui.ui.components.rememberMinute
+import com.timewgui.ui.components.rememberToday
+import com.timewgui.ui.components.requestSoon
 import com.timewgui.ui.theme.LocalTimewColors
 import com.timewgui.viewmodel.AppState
 import com.timewgui.viewmodel.TagViewModel
 import com.timewgui.viewmodel.TaskViewModel
 import com.timewgui.viewmodel.TimerViewModel
-import kotlinx.coroutines.delay
-import kotlinx.datetime.TimeZone
-import kotlinx.datetime.todayIn
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.todayIn
 
 /** The one dialog that can be open. */
 private sealed interface OpenDialog {
@@ -68,21 +78,18 @@ fun TasksScreen(
     modifier: Modifier = Modifier
 ) {
     val colors = LocalTimewColors.current
-    val tz = remember { TimeZone.currentSystemDefault() }
     var filter by remember { mutableStateOf(TaskFilter.ALL) }
     var dialog by remember { mutableStateOf<OpenDialog?>(null) }
     val focusRequester = remember { FocusRequester() }
-    val runningMinutes by remember { derivedStateOf { timerViewModel.elapsedTime.inWholeMinutes } }
-    val today by produceState(Clock.System.todayIn(tz)) {
-        while (true) {
-            delay(30.seconds)
-            value = Clock.System.todayIn(tz)
-        }
-    }
+    // Also what was changed in the terminal
+    val minute by rememberMinute(timerViewModel)
+    val isFocused = LocalWindowInfo.current.isWindowFocused
+    val scope = rememberCoroutineScope()
+    val today = rememberToday()
 
     LaunchedEffect(Unit) { focusRequester.requestFocus() }
     LaunchedEffect(today) { taskViewModel.generateInstancesForToday() }
-    LaunchedEffect(timerViewModel.activeInterval, runningMinutes, taskViewModel.tasks) { taskViewModel.refreshTimeAggregation() }
+    LaunchedEffect(timerViewModel.activeInterval, minute, isFocused, taskViewModel.tasks) { taskViewModel.refreshTimeAggregation() }
 
     val runningTask = taskViewModel.runningTask(timerViewModel.activeInterval?.tags.orEmpty())
     val sections = remember(taskViewModel.tasks, filter, today, runningTask?.id) {
@@ -92,7 +99,11 @@ fun TasksScreen(
         TaskActions(
             onEdit = { dialog = OpenDialog.Edit(it) },
             onDelete = { dialog = OpenDialog.Delete(it) },
-            onMove = { task, status -> taskViewModel.updateStatus(task.id, status) },
+            onMove = { task, status ->
+                taskViewModel.updateStatus(task.id, status)
+                // The focused row is gone then
+                if (status == TaskStatus.ARCHIVED || filter != TaskFilter.ALL) scope.launch { focusRequester.requestSoon() }
+            },
             onStart = { taskViewModel.startTimerForTask(it, timerViewModel) },
             onStop = timerViewModel::stopTimer
         )
@@ -117,13 +128,23 @@ fun TasksScreen(
                 ScreenHeader("Tasks", Modifier.padding(bottom = 8.dp)) {
                     TimewButton("New task", { dialog = OpenDialog.Create }, kind = ButtonKind.PRIMARY, icon = Icons.Outlined.Add)
                 }
+                taskViewModel.unreadableFile?.let {
+                    Column(Modifier.padding(bottom = 12.dp)) {
+                        Notice(Icons.Outlined.Warning, colors.destructive, "Your earlier tasks couldn't be read. They are kept in $it.")
+                    }
+                }
+                if (taskViewModel.timesFailed) {
+                    StaleNotice(Modifier.padding(bottom = 12.dp), "Couldn't refresh. The times may be out of date.", taskViewModel::refreshTimeAggregation)
+                }
                 SegmentedChoice(TaskFilter.entries, filter, onSelect = { filter = it }, label = { it.label })
             }
         }
         if (sections.isEmpty()) {
             item(key = "empty") {
                 Column(Modifier.padding(top = 8.dp)) {
-                    TableSheet(first = true, last = true) { EmptyState(filter.emptyText) }
+                    TableSheet(first = true, last = true) { EmptyState(
+                            if (filter == TaskFilter.ALL && taskViewModel.unreadableFile != null) "No other tasks yet." else filter.emptyText
+                        ) }
                 }
             }
         }

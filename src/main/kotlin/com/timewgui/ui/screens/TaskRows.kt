@@ -127,10 +127,17 @@ internal fun TaskRow(
             Box(Modifier.size(32.dp)) {
                 // One button for both, so that it keeps the keyboard focus when the timer starts
                 if (running || (open && !repeating)) {
+                    var lastClick by remember { mutableStateOf(0L) }
                     TimewIconButton(
                         icon = if (running) Icons.Outlined.Stop else Icons.Outlined.PlayArrow,
                         label = if (running) "Stop timer for ${task.title}" else "Start timer for ${task.title}",
-                        onClick = { if (running) actions.onStop() else actions.onStart(task) },
+                        onClick = {
+                            // The second half of a double click must not undo the first
+                            val now = System.currentTimeMillis()
+                            val again = now - lastClick < 500
+                            lastClick = now
+                            if (!again) if (running) actions.onStop() else actions.onStart(task)
+                        },
                         tint = if (running) colors.accentOnCard else colors.textOnCardSecondary
                     )
                 }

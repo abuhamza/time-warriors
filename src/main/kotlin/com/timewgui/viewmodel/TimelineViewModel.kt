@@ -7,6 +7,10 @@ import com.timewgui.domain.cli.TimewCli
 import com.timewgui.domain.model.Interval
 import com.timewgui.domain.model.TimewarriorDateFormat
 import com.timewgui.domain.model.totalWithin
+import kotlin.time.Clock
+import kotlin.time.Duration
+import kotlin.time.Instant
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
@@ -14,7 +18,6 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
-import kotlin.time.Clock
 import kotlinx.datetime.DatePeriod
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
@@ -22,13 +25,13 @@ import kotlinx.datetime.atStartOfDayIn
 import kotlinx.datetime.minus
 import kotlinx.datetime.plus
 import kotlinx.datetime.todayIn
-import kotlin.time.Duration
-import kotlin.time.Instant
 
 enum class ViewMode { DAY, WEEK }
 
 class TimelineViewModel(
     private val timewCli: TimewCli,
+    /** For what goes wrong while something is loaded that the user didn't ask for. */
+    private val onLoadError: ((String) -> Unit)? = null,
     private val onError: (String) -> Unit = {}
 ) {
     var selectedDate: LocalDate by mutableStateOf(Clock.System.todayIn(TimeZone.currentSystemDefault()))
@@ -41,7 +44,7 @@ class TimelineViewModel(
         private set
 
     /** True while another range is being loaded. A refresh of the shown range keeps it on screen. */
-    var isLoading: Boolean by mutableStateOf(false)
+    var isLoading: Boolean by mutableStateOf(true)
         private set
 
     /** True when the range to show couldn't be loaded, so that [intervals] belongs to another one. */
@@ -61,10 +64,6 @@ class TimelineViewModel(
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val refresher = Refresher(scope, ::load)
-
-    init {
-        refreshIntervals()
-    }
 
     fun navigateNext() {
         selectedDate = when (viewMode) {
@@ -121,7 +120,7 @@ class TimelineViewModel(
                 loadedRange = range
             }
             // Once is enough when every refresh fails
-            .onFailure { e -> if (!refreshFailed) onError(e.message ?: "Failed to load intervals") }
+            .onFailure { e -> if (!refreshFailed) (onLoadError ?: onError)(e.message ?: "Failed to load intervals") }
         refreshFailed = result.isFailure
         loadFailed = range != loadedRange
         isLoading = false
@@ -137,7 +136,8 @@ class TimelineViewModel(
 
     /**
      * Saves an edited interval, sending only the fields that changed. [end] is null for a running timer.
-     * Steps run one at a time and stop at the first failure. The result comes once the intervals are loaded again.
+     * Steps run one at a time and stop at the first failure. The result comes once the intervals are loaded again. The
+     * caller tells the user about a failure, see [awaitOrReport].
      */
     fun updateInterval(
         interval: Interval,
@@ -163,10 +163,18 @@ class TimelineViewModel(
         return scope.async {
             val result = timewCli.onInterval(interval) { id ->
                 steps.firstNotNullOfOrNull { step -> step(id).takeIf { it.isFailure } } ?: Result.success(Unit)
-            }.onFailure { e -> onError(e.message ?: "Failed to update interval") }
+            }
             refreshIntervals().join()
             result
         }
+    }
+
+    /** Waits for a change whose failure the caller shows. If the caller is gone by then, it is reported here. */
+    suspend fun awaitOrReport(change: Deferred<Result<Unit>>): Result<Unit> = try {
+        change.await()
+    } catch (e: CancellationException) {
+        scope.launch { change.await().onFailure { onError(it.message ?: "Failed to save the interval") } }
+        throw e
     }
 
     /**
@@ -195,13 +203,13 @@ class TimelineViewModel(
         }
     }
 
-    /** Tracks the time from [start] to [end]. */
-    suspend fun addInterval(start: Instant, end: Instant, tags: List<String>): Result<Unit> = scope.async {
-        val result = timewCli.track(TimewarriorDateFormat.format(start), TimewarriorDateFormat.format(end), tags)
-            .onFailure { e -> onError(e.message ?: "Failed to create interval") }
-        refreshIntervals()
-        result
-    }.await()
+    /** Tracks the time from [start] to [end]. The caller tells the user about a failure. */
+    suspend fun addInterval(start: Instant, end: Instant, tags: List<String>): Result<Unit> = awaitOrReport(
+        scope.async {
+            timewCli.track(TimewarriorDateFormat.format(start), TimewarriorDateFormat.format(end), tags)
+                .also { refreshIntervals() }
+        }
+    )
 
     fun getIntervalsForDate(date: LocalDate): List<Interval> {
         val tz = TimeZone.currentSystemDefault()

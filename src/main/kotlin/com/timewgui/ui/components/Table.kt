@@ -6,6 +6,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,6 +16,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Warning
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalMinimumInteractiveComponentSize
@@ -77,6 +80,14 @@ fun Modifier.rowButton(focusColor: Color, onClickLabel: String, onClick: () -> U
         )
 }
 
+/** Above figures that couldn't be refreshed. */
+@Composable
+fun StaleNotice(modifier: Modifier = Modifier, text: String = "Couldn't refresh. These figures may be out of date.", onRetry: () -> Unit) {
+    Box(modifier) {
+        Notice(Icons.Outlined.Warning, LocalTimewColors.current.destructive, text) { TimewButton("Try again", onClick = onRetry) }
+    }
+}
+
 /** Says that something is wrong, and offers what to do about it. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -85,8 +96,10 @@ fun Notice(icon: ImageVector, tint: Color, text: String, action: @Composable () 
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         itemVerticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(18.dp))
-        Text(text, style = MaterialTheme.typography.bodyMedium, color = LocalTimewColors.current.textPrimary)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(18.dp))
+            Text(text, style = MaterialTheme.typography.bodyMedium, color = LocalTimewColors.current.textPrimary)
+        }
         action()
     }
 }

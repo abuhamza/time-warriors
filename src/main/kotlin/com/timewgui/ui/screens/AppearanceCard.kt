@@ -62,6 +62,9 @@ internal fun AppearanceCard(appState: AppState, modifier: Modifier = Modifier) {
             label = { dark -> if (dark == null) "System" else if (dark) "Dark" else "Light" },
             modifier = Modifier.padding(top = 16.dp)
         )
+        if (appState.isDarkTheme == null && appState.systemIsDark == null) {
+            SettingHint("This desktop doesn't tell whether it is light or dark, so the app stays light.", Modifier.padding(top = 4.dp))
+        }
         if (appState.theme.hasBanner) {
             SettingSwitch(
                 title = "Landscape follows the time of day",

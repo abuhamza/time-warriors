@@ -80,7 +80,7 @@ AppState (owns TimewCli singleton, navigation, settings)
 
 ### Source Layout
 
-- `domain/` — CLI wrapper (`TimewCli.kt`), data models (`Interval.kt`, `TagInfo.kt`, `Task.kt`), idle detection, launch-at-login, recurrence engine
+- `domain/` — CLI wrapper (`TimewCli.kt`), data models (`Interval.kt`, `Task.kt`), idle detection, launch-at-login, recurrence engine
 - `domain/api/` — External integrations (absence.io client, Hawk auth)
 - `domain/repository/` — Data persistence (`TaskRepository`)
 - `domain/export/` — PDF report export (`PdfReportExporter.kt`)

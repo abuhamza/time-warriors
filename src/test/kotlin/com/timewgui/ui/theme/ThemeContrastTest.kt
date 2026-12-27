@@ -1,6 +1,7 @@
 package com.timewgui.ui.theme
 
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.luminance
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -46,11 +47,17 @@ class ThemeContrastTest {
         "railText" to (c.railText to c.rail),
         "railTitle" to (c.railTitle to c.rail),
         "onRailSelected" to (c.onRailSelected to c.railSelected),
+        // Material tints a control with its text color while the pointer is on it or it has the focus
+        "onAccent, hovered" to (c.onAccent to c.onAccent.copy(alpha = 0.08f).compositeOver(c.accent)),
+        "onAccent, focused" to (c.onAccent to c.onAccent.copy(alpha = 0.1f).compositeOver(c.accent)),
+        "button text, focused" to (c.textPrimary to c.textPrimary.copy(alpha = 0.1f).compositeOver(c.bgTertiary)),
+        "onDestructive, focused" to (c.onDestructive to c.onDestructive.copy(alpha = 0.1f).compositeOver(c.destructive)),
     ) + c.tagColors.mapIndexed { i, tag -> "tag $i" to (c.onTag to tag) }
 
     private fun graphicPairs(c: TimewColors) = mapOf(
         "balance line on bg" to (c.balanceLine to c.bgPrimary),
         "selected on bg" to (c.selected to c.bgPrimary),
+        "railSelected on rail" to (c.railSelected to c.rail),
         "accent on bg" to (c.accent to c.bgPrimary),
         "dot frame on water" to (c.textPrimary to c.balanceAbove),
         "dot frame on low water" to (c.textPrimary to c.balanceBelow),

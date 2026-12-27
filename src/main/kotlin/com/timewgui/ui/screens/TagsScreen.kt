@@ -39,6 +39,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
@@ -47,6 +49,7 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.collapse
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.expand
@@ -64,6 +67,7 @@ import com.timewgui.domain.model.TagUsage
 import com.timewgui.ui.components.EmptyState
 import com.timewgui.ui.components.ScreenHeader
 import com.timewgui.ui.components.SegmentedChoice
+import com.timewgui.ui.components.StaleNotice
 import com.timewgui.ui.components.TableSheet
 import com.timewgui.ui.components.TagSwatch
 import com.timewgui.ui.components.TimewButton
@@ -71,6 +75,8 @@ import com.timewgui.ui.components.TimewIconButton
 import com.timewgui.ui.components.formatDay
 import com.timewgui.ui.components.formatDurationCompact
 import com.timewgui.ui.components.formatInstantToTime
+import com.timewgui.ui.components.rememberMinute
+import com.timewgui.ui.components.requestSoon
 import com.timewgui.ui.components.rowButton
 import com.timewgui.ui.theme.LocalTimewColors
 import com.timewgui.ui.theme.TimewDimensions
@@ -103,6 +109,10 @@ private class TagListState {
         private set
     var showAll by mutableStateOf(false)
 
+    /** The row that takes the focus from one that was moved to the other table. */
+    var focusNext: String? by mutableStateOf(null)
+    val nextFocus = FocusRequester()
+
     fun toggle(tag: String) {
         openTag = if (openTag == tag) null else tag
         showAll = false
@@ -117,13 +127,22 @@ fun TagsScreen(
     modifier: Modifier = Modifier
 ) {
     val colors = LocalTimewColors.current
-    val runningMinutes by remember { derivedStateOf { timerViewModel.elapsedTime.inWholeMinutes } }
     var query by remember { mutableStateOf("") }
     var sort by remember { mutableStateOf(TagSort.TIME) }
     var archivedOpen by remember { mutableStateOf(false) }
     val listState = remember { TagListState() }
 
-    LaunchedEffect(runningMinutes, timerViewModel.activeInterval) { tagViewModel.refreshTags() }
+    // Also what was changed in the terminal
+    val minute by rememberMinute(timerViewModel)
+    val isFocused = LocalWindowInfo.current.isWindowFocused
+    LaunchedEffect(minute, isFocused, timerViewModel.activeInterval) { tagViewModel.refreshTags() }
+
+    val searchFocus = remember { FocusRequester() }
+    LaunchedEffect(tagViewModel.archivedTags) {
+        if (listState.focusNext == null) return@LaunchedEffect
+        if (!listState.nextFocus.requestSoon()) searchFocus.requestSoon()
+        listState.focusNext = null
+    }
 
     val usage = tagViewModel.usage
     val (archived, active) = remember(usage, tagViewModel.archivedTags, query, sort) {
@@ -137,11 +156,12 @@ fun TagsScreen(
         item(key = "header") {
             Column(Modifier.padding(horizontal = 20.dp).padding(top = 16.dp, bottom = 12.dp)) {
                 ScreenHeader("Tags", Modifier.padding(bottom = 8.dp))
+                if (usage != null && tagViewModel.loadFailed) StaleNotice(Modifier.padding(bottom = 12.dp), onRetry = tagViewModel::refreshTags)
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    SearchField(query, "Search tags", onChange = { query = it }, Modifier.width(240.dp))
+                    SearchField(query, "Search tags", onChange = { query = it }, Modifier.focusRequester(searchFocus).width(240.dp))
                     SegmentedChoice(TagSort.entries, sort, onSelect = { sort = it }, label = { it.label })
                 }
             }
@@ -191,7 +211,11 @@ private fun LazyListScope.tagTable(
                     open = open,
                     actionText = actionText,
                     onClick = { state.toggle(tag.name) },
-                    onAction = { onAction(tag.name) }
+                    actionModifier = if (state.focusNext == tag.name) Modifier.focusRequester(state.nextFocus) else Modifier,
+                    onAction = {
+                        state.focusNext = (tags.getOrNull(index + 1) ?: tags.getOrNull(index - 1))?.name.orEmpty()
+                        onAction(tag.name)
+                    }
                 )
             }
         }
@@ -256,6 +280,7 @@ private fun TagRow(
     color: Color,
     open: Boolean,
     actionText: String,
+    actionModifier: Modifier,
     onClick: () -> Unit,
     onAction: () -> Unit
 ) {
@@ -292,7 +317,12 @@ private fun TagRow(
             )
         },
         time = { DurationCell(formatDurationCompact(tag.total), it, FontWeight.Bold) },
-        action = { TimewButton(actionText, onClick = onAction, modifier = Modifier.height(30.dp)) }
+        action = {
+            TimewButton(
+                actionText, onClick = onAction,
+                modifier = actionModifier.height(30.dp).semantics { contentDescription = "$actionText ${tag.name}" }
+            )
+        }
     )
 }
 

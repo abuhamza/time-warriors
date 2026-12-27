@@ -1,14 +1,18 @@
 package com.timewgui.ui.components
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import com.timewgui.viewmodel.TimerViewModel
+import kotlin.time.Clock
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.delay
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.todayIn
-import kotlin.time.Clock
-import kotlin.time.Duration.Companion.seconds
 
 /** Today's date, also after midnight in an app that stays open. */
 @Composable
@@ -21,4 +25,17 @@ fun rememberToday(): LocalDate {
         }
     }
     return date
+}
+
+/** Changes once a minute: together with the shown minutes while a timer runs, or else with the clock. */
+@Composable
+internal fun rememberMinute(timerViewModel: TimerViewModel): State<Long> {
+    val clock = produceState(0L) {
+        while (true) {
+            val millis = Clock.System.now().toEpochMilliseconds()
+            value = millis / 60_000
+            delay(60_000 - millis % 60_000)
+        }
+    }
+    return remember { derivedStateOf { if (timerViewModel.isRunning) timerViewModel.elapsedTime.inWholeMinutes else clock.value } }
 }

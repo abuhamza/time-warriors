@@ -28,6 +28,7 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material3.Button
@@ -53,6 +54,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -102,6 +104,15 @@ internal suspend fun FocusRequester.requestSoon(): Boolean {
         if (runCatching { requestFocus() }.getOrDefault(false)) return true
     }
     return false
+}
+
+/** Text that can be selected and copied. It takes the focus for that, so it shows it, and [text] is its name. */
+@Composable
+internal fun Selectable(text: String, modifier: Modifier = Modifier, color: Color = LocalTimewColors.current.textPrimary, content: @Composable () -> Unit) {
+    var focused by remember { mutableStateOf(false) }
+    SelectionContainer(
+        modifier.onFocusChanged { focused = it.isFocused }.focusRing(focused, color = color).semantics { contentDescription = text }
+    ) { Box(Modifier.padding(4.dp)) { content() } }
 }
 
 /** A focus frame that keeps a distance from the edge. */
@@ -188,11 +199,13 @@ fun TimewIconButton(
     modifier: Modifier = Modifier,
     tint: Color = LocalTimewColors.current.textSecondary,
     enabled: Boolean = true,
+    /** False when the focus was moved here for the user, who then doesn't need it explained. */
+    explainOnFocus: Boolean = true,
 ) {
     val colors = LocalTimewColors.current
     val interactionSource = remember { MutableInteractionSource() }
     val focused by interactionSource.collectIsFocusedAsState()
-    IconTooltip(label, focused, modifier) {
+    IconTooltip(label, focused && explainOnFocus, modifier) {
         IconButton(
             onClick = onClick,
             enabled = enabled,
