@@ -11,7 +11,7 @@ TimewGUI is a desktop GUI for the [Timewarrior](https://timewarrior.net/) CLI (`
 
 `make help` lists all targets. `make build` compiles and runs the unit tests, as CI does. Also run `make integration-test` after changing `TimewCli.kt`: it tests against the installed `timew`, on a temporary database.
 
-**The app and `timew` work on the user's real time records.** For anything you run yourself, set `TIMEWARRIORDB` to a throwaway directory that contains an empty `timewarrior.cfg`. `.claude/rules/ui.md` has a recipe that also isolates settings and tasks.
+**The app and `timew` work on the user's real time records.** For anything you run yourself, set `TIMEWARRIORDB` to a throwaway directory that contains an empty `timewarrior.cfg`. On Linux the `run-timewgui` skill does this for you, and isolates settings and tasks too.
 
 ## Working with timew
 
