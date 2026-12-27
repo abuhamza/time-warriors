@@ -16,8 +16,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Warning
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalMinimumInteractiveComponentSize
@@ -84,7 +82,7 @@ fun Modifier.rowButton(focusColor: Color, onClickLabel: String, onClick: () -> U
 @Composable
 fun StaleNotice(modifier: Modifier = Modifier, text: String = "Couldn't refresh. These figures may be out of date.", onRetry: () -> Unit) {
     Box(modifier) {
-        Notice(Icons.Outlined.Warning, LocalTimewColors.current.destructive, text) { TimewButton("Try again", onClick = onRetry) }
+        Notice(TimewIcons.Warning, LocalTimewColors.current.destructive, text) { TimewButton("Try again", onClick = onRetry) }
     }
 }
 

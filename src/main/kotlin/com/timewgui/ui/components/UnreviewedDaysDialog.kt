@@ -12,8 +12,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowForward
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.MaterialTheme
@@ -81,7 +79,7 @@ fun UnreviewedDaysDialog(
                     DayCheckRow(formatDay(date), date in selectedDates, Modifier.weight(1f)) { checked ->
                         selectedDates = if (checked) selectedDates + date else selectedDates - date
                     }
-                    TimewIconButton(Icons.AutoMirrored.Outlined.ArrowForward, "Open ${formatDay(date)} to add its time", { onOpenDay(date) })
+                    TimewIconButton(TimewIcons.ArrowForward, "Open ${formatDay(date)} to add its time", { onOpenDay(date) })
                 }
             }
         }

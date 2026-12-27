@@ -17,9 +17,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.PlayArrow
-import androidx.compose.material.icons.outlined.Warning
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -55,6 +52,7 @@ import com.timewgui.ui.components.TableSheet
 import com.timewgui.ui.components.TargetBar
 import com.timewgui.ui.components.TimewButton
 import com.timewgui.ui.components.TimewIconButton
+import com.timewgui.ui.components.TimewIcons
 import com.timewgui.ui.components.UnreviewedDaysDialog
 import com.timewgui.ui.components.capGap
 import com.timewgui.ui.components.formatDay
@@ -222,7 +220,7 @@ fun DashboardScreen(
                         } else {
                             EmptyState(if (period == Period.TODAY) "Nothing tracked today yet." else "Nothing tracked this week yet.") {
                                 if (!timerViewModel.isRunning) {
-                                    TimewButton("Start timer", onClick = onStartTimer, icon = Icons.Outlined.PlayArrow)
+                                    TimewButton("Start timer", onClick = onStartTimer, icon = TimewIcons.PlayArrow)
                                 }
                             }
                         }
@@ -237,7 +235,7 @@ fun DashboardScreen(
                         is DashboardRow.Entry -> IntervalRow(row.interval, row.dayStart, row.dayEnd, now, row.worked, tagViewModel::getColorForTag) {
                             if (!row.interval.isActive) {
                                 TimewIconButton(
-                                    icon = Icons.Outlined.PlayArrow,
+                                    icon = TimewIcons.PlayArrow,
                                     label = "Continue ${row.interval.tags.joinToString(", ").ifEmpty { "No tags" }}",
                                     onClick = { onContinueInterval(row.interval) },
                                     modifier = if (row.interval.start == added) Modifier.focusRequester(addedFocus) else Modifier,
@@ -353,7 +351,7 @@ private fun UnreviewedNotice(days: List<LocalDate>, onReview: () -> Unit) {
     val text = if (days.size == 1) "${formatDay(days.single())} has no tracked time and counts as missing (hatched)."
     else "${days.size} workdays have no tracked time and count as missing (hatched)."
     Column(Modifier.padding(top = 8.dp)) {
-        Notice(Icons.Outlined.Warning, LocalTimewColors.current.warning, text) { TimewButton("Review", onClick = onReview) }
+        Notice(TimewIcons.Warning, LocalTimewColors.current.warning, text) { TimewButton("Review", onClick = onReview) }
     }
 }
 

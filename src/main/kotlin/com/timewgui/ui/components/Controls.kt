@@ -31,8 +31,6 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -382,7 +380,7 @@ fun DayToggle(day: DayOfWeek, checked: Boolean, onChange: (Boolean) -> Unit) {
             // All seven fit in a row in the smallest window and in a dialog
             .width(52.dp)
     ) {
-        if (checked) Icon(Icons.Outlined.Check, contentDescription = null, tint = content, modifier = Modifier.size(14.dp))
+        if (checked) Icon(TimewIcons.Check, contentDescription = null, tint = content, modifier = Modifier.size(14.dp))
         Text(day.shortName, style = MaterialTheme.typography.labelLarge, color = content)
     }
 }

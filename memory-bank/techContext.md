@@ -8,7 +8,7 @@
 - **Serialization**: kotlinx-serialization-json 1.8.0
 - **Date/Time**: kotlinx-datetime 0.7.1
 - **Coroutines**: kotlinx-coroutines-core 1.10.1, kotlinx-coroutines-swing 1.10.1
-- **Icons**: compose material-icons-extended 1.7.3
+- **Icons**: the Material icons in use, in `ui/components/TimewIcons.kt`
 
 ## Compiler Options
 - `-opt-in=kotlin.time.ExperimentalTime`

@@ -98,6 +98,18 @@ jobs:
           scripts/finish-deb.sh "${debs[0]}"
           scripts/smoke-deb.sh "${debs[0]}"
 
+      # The APT repository is a branch, and GitHub rejects files over 100 MiB in a repository. The
+      # release would only notice after it is public. The limit here leaves room to react.
+      - name: Check the size of the package
+        run: |
+          debs=(build/compose/binaries/main/deb/*.deb)
+          size=$(stat -c %s "${debs[0]}")
+          echo "The .deb has $((size / 1024 / 1024)) MiB."
+          if ((size > 90 * 1024 * 1024)); then
+            echo "::error::The .deb is over 90 MiB. Above 100 MiB, GitHub rejects it in the APT repository."
+            exit 1
+          fi
+
   # Required on main, so keep the name `CI`. It must run and fail when a job
   # fails or is cancelled: a skipped required check would count as passed.
   ci:
