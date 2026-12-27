@@ -10,7 +10,7 @@ A modern desktop GUI for [Timewarrior](https://timewarrior.net/), built with Com
 - **Tags** — Color-coded earth-tone palette, archive/unarchive, per-tag interval browsing
 - **Tasks** — Local task board (TODO/In Progress/Done/Archived) with timer integration and time aggregation
 - **Overtime Tracking** — Daily/cumulative balance vs. configurable targets, workday filtering, excluded date ranges
-- **Idle Detection** — macOS HID idle polling with configurable threshold and pause/discard prompts
+- **Idle Detection** — Notices when you step away (macOS, Windows, and Linux on X11 or GNOME), with configurable threshold and pause/discard prompts
 - **Launch at Login** — macOS Launch Agent integration
 - **absence.io Integration** — Sync approved absences to auto-exclude from overtime calculations
 - **Dark/Light Theme** — "African Savanna" warm earth-tone palette with system theme detection
@@ -73,7 +73,7 @@ AppState (owns TimewCli singleton, navigation, settings)
 ├── TimelineViewModel  — interval CRUD, day/week navigation
 ├── TagViewModel       — tag colors, archive state
 ├── TaskViewModel      — file-based task persistence
-├── IdleViewModel      — macOS idle detection polling
+├── IdleViewModel      — idle detection polling
 └── OvertimeViewModel  — balance calculation, absence.io sync
 ```
 
@@ -85,7 +85,7 @@ AppState (owns TimewCli singleton, navigation, settings)
 | `domain/model/` | Data classes: `Interval`, `Task`, `TagInfo`, `ExcludedDateRange`, `RecurrenceRule` |
 | `domain/api/` | absence.io client and Hawk authentication |
 | `domain/repository/` | File-based task persistence |
-| `domain/idle/` | macOS HID idle detection |
+| `domain/idle/` | Idle time on macOS (`ioreg`), Windows and X11 (JNA), and GNOME Wayland (`gdbus`) |
 | `domain/system/` | Launch at Login (macOS Launch Agent) |
 | `domain/` | `RecurrenceEngine` — recurring excluded-date expansion |
 | `viewmodel/` | `AppState` + all ViewModels |
