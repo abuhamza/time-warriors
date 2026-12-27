@@ -76,6 +76,7 @@ import com.timewgui.viewmodel.TagViewModel
 import com.timewgui.viewmodel.TaskViewModel
 import com.timewgui.viewmodel.TimelineViewModel
 import com.timewgui.viewmodel.TimerViewModel
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.drop
@@ -102,7 +103,12 @@ fun main() {
         TimewCli.ensureInitialized()
         TimewCli.isAvailable()
     }
-    val appState = remember { AppState().also { it.systemIsDark = runBlocking { readSystemIsDark() } } }
+    val appState = remember {
+        AppState().also { state ->
+            // Before the first picture, so that a dark window doesn't start light. A slow answer comes with the reading below.
+            if (state.isDarkTheme == null) state.systemIsDark = runBlocking { readSystemIsDark(limit = 300.milliseconds) }
+        }
+    }
     val showLoadError = { text: String -> appState.showError(text, answersAction = false) }
     val timerViewModel = remember {
         TimerViewModel(appState.timewCli, showLoadError) { appState.showError(it) }
