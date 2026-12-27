@@ -5,6 +5,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.5.1](https://github.com/abuhamza/time-warriors/compare/v1.5.0...v1.5.1) (2026-12-26)
+
+
+### Bug Fixes
+
+* refuse tags and annotations that Timewarrior would misread ([#32](https://github.com/abuhamza/time-warriors/issues/32)) ([9affc2e](https://github.com/abuhamza/time-warriors/commit/9affc2e2428e4a8fb12293fc0fbe889443906ab0))
+
 ## [1.5.0](https://github.com/abuhamza/time-warriors/compare/v1.4.0...v1.5.0) (2026-12-26)
 
 
