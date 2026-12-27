@@ -6,18 +6,18 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import com.timewgui.domain.cli.TimewCli
+import com.timewgui.domain.model.Interval
 import com.timewgui.domain.model.TagUsage
 import com.timewgui.domain.model.tagUsage
 import com.timewgui.ui.theme.AppTheme
 import com.timewgui.ui.theme.TAG_COLOR_SLOTS
+import java.util.UUID
+import java.util.prefs.Preferences
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.launch
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
-import java.util.UUID
-import java.util.prefs.Preferences
 
 private const val ARCHIVED_TAGS_KEY = "archived_tags"
 
@@ -56,24 +56,35 @@ class TagViewModel(
     val activeTags: List<String> by derivedStateOf { availableTags.filter { it !in archivedTags } }
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val refresher = Refresher(scope, ::load)
 
     init {
         refreshTags()
     }
 
     fun refreshTags() {
-        scope.launch {
-            timewCli.exportIntervals(range = null, tags = emptyList())
-                .onSuccess { intervals ->
-                    usage = tagUsage(intervals)
-                    loadFailed = false
-                    assignSlots(availableTags)
-                }
-                .onFailure { e ->
-                    loadFailed = true
-                    onError(e.message ?: "Failed to load tags")
-                }
-        }
+        refresher.request()
+    }
+
+    /** Loads the tags again if [intervals] have one that isn't known yet, for example added in the terminal. */
+    fun noticeTags(intervals: List<Interval>) {
+        if (usage == null && !loadFailed) return // the first load brings them
+        val known = availableTags.toSet()
+        if (intervals.any { interval -> interval.tags.any { it !in known } }) refreshTags()
+    }
+
+    private suspend fun load() {
+        timewCli.exportIntervals(range = null, tags = emptyList())
+            .onSuccess { intervals ->
+                usage = tagUsage(intervals)
+                loadFailed = false
+                assignSlots(availableTags)
+            }
+            .onFailure { e ->
+                // Once is enough when every refresh fails
+                if (!loadFailed) onError(e.message ?: "Failed to load tags")
+                loadFailed = true
+            }
     }
 
     /** Switches all tags to the colors of another theme. */
@@ -82,11 +93,6 @@ class TagViewModel(
     }
 
     fun getColorForTag(tag: String): Color = palette[tagSlots[tag] ?: assignSlots(listOf(tag)).getValue(tag)]
-
-    fun filterSuggestions(query: String): List<String> {
-        if (query.isBlank()) return activeTags
-        return activeTags.filter { it.contains(query, ignoreCase = true) }
-    }
 
     fun archiveTag(tag: String) {
         archivedTags = archivedTags + tag
@@ -126,7 +132,7 @@ class TagViewModel(
     private fun persistArchivedTags() {
         val prefs = Preferences.userNodeForPackage(TagViewModel::class.java)
         prefs.put(ARCHIVED_TAGS_KEY, encodeArchivedTags(archivedTags))
-        prefs.flush()
+        runCatching { prefs.flush() } // Java tries again later
     }
 
     private fun loadArchivedTags(): Set<String> {

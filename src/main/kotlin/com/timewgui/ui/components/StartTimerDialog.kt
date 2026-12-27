@@ -1,8 +1,12 @@
 package com.timewgui.ui.components
 
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -13,6 +17,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.unit.dp
 import com.timewgui.ui.theme.TimewTypography
 import kotlinx.coroutines.launch
 import java.time.LocalTime
@@ -67,31 +72,33 @@ fun StartTimerDialog(
         onConfirm = ::start,
         onDismiss = onDismiss,
     ) {
-        TagSelector(
-            selectedTags = selectedTags,
-            availableTags = availableTags,
-            onTagAdded = { selectedTags = (selectedTags + it).distinct() },
-            onTagRemoved = { selectedTags = selectedTags - it },
-            onPendingTextChange = { pendingTag = it },
-            onSubmit = ::start,
-            requestFocus = true,
-        )
-        OutlinedTextField(
-            value = timeInput,
-            onValueChange = { timeInput = it; failure = null },
-            label = { Text("Start time (optional)") },
-            placeholder = { Text("Now") },
-            supportingText = {
-                Text(if (timeValid) "For example 9:05, if you forgot to start" else "Enter a past time of today, such as 9:05")
-            },
-            isError = !timeValid,
-            singleLine = true,
-            textStyle = TimewTypography.monospace,
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-            keyboardActions = KeyboardActions(onDone = { start() }),
-            modifier = Modifier.fillMaxWidth(),
-            colors = timewFieldColors(onCard = false),
-        )
-        failure?.let { FailureText(it) }
+        Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            TagSelector(
+                selectedTags = selectedTags,
+                availableTags = availableTags,
+                onTagAdded = { selectedTags = (selectedTags + it).distinct() },
+                onTagRemoved = { selectedTags = selectedTags - it },
+                onPendingTextChange = { pendingTag = it },
+                onSubmit = ::start,
+                requestFocus = true,
+            )
+            OutlinedTextField(
+                value = timeInput,
+                onValueChange = { timeInput = it; failure = null },
+                label = { Text("Start time (optional)") },
+                placeholder = { Text("Now") },
+                supportingText = {
+                    Text(if (timeValid) "For example 9:05, if you forgot to start" else "Enter a past time of today, such as 9:05")
+                },
+                isError = !timeValid,
+                singleLine = true,
+                textStyle = TimewTypography.monospace,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { start() }),
+                modifier = Modifier.fillMaxWidth().fieldName("Start time, optional", "Enter a past time of today, such as 9:05".takeIf { !timeValid }),
+                colors = timewFieldColors(onCard = false),
+            )
+            failure?.let { FailureText(it) }
+        }
     }
 }

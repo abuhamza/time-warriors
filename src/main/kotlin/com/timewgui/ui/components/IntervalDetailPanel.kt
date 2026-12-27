@@ -44,14 +44,15 @@ import androidx.compose.ui.unit.dp
 import com.timewgui.domain.model.Interval
 import com.timewgui.ui.theme.LocalTimewColors
 import com.timewgui.ui.theme.TimewTypography
+import kotlin.time.Clock
+import kotlin.time.Instant
 import kotlinx.coroutines.launch
-import kotlinx.datetime.Instant
 import kotlinx.datetime.LocalDateTime
+import kotlinx.datetime.LocalTime
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.format.FormatStringsInDatetimeFormats
 import kotlinx.datetime.format.byUnicodePattern
 import kotlinx.datetime.toLocalDateTime
-import kotlin.time.Clock
 
 private val PanelWidth = 320.dp
 
@@ -162,7 +163,8 @@ fun IntervalDetailPanel(
                 }
                 OutlinedTextField(
                     value = annotation,
-                    onValueChange = { annotation = it },
+                    // timew keeps a note on one line
+                    onValueChange = { annotation = it.replace('\n', ' ') },
                     label = { Text("Note") },
                     minLines = 2,
                     maxLines = 5,
@@ -170,11 +172,14 @@ fun IntervalDetailPanel(
                     colors = timewFieldColors(onCard = false),
                     modifier = Modifier
                         .fillMaxWidth()
+                        .fieldName("Note")
                         .onPreviewKeyEvent { event ->
-                            // A field with several lines would insert a tab character
-                            if (event.key != Key.Tab) return@onPreviewKeyEvent false
+                            // A field with several lines would insert these as characters
+                            val isEnter = event.key == Key.Enter || event.key == Key.NumPadEnter
+                            if (event.key != Key.Tab && !isEnter) return@onPreviewKeyEvent false
                             if (event.type == KeyEventType.KeyDown) {
-                                focusManager.moveFocus(if (event.isShiftPressed) FocusDirection.Previous else FocusDirection.Next)
+                                if (isEnter) save()
+                                else focusManager.moveFocus(if (event.isShiftPressed) FocusDirection.Previous else FocusDirection.Next)
                             }
                             true
                         }
@@ -227,7 +232,7 @@ private fun DeleteIntervalDialog(interval: Interval, onConfirm: () -> Unit, onDi
                 overflow = TextOverflow.Ellipsis
             )
             Text(
-                "$day, ${formatInstantToTime(interval.start)} – $end  (${interval.durationFormatted})",
+                "$day, ${formatInstantToTime(interval.start)} – $end  (${formatDurationCompact(interval.duration)})",
                 style = TimewTypography.monospace,
                 color = colors.textPrimary
             )
@@ -246,3 +251,10 @@ private fun DeleteIntervalDialog(interval: Interval, onConfirm: () -> Unit, onDi
         }
     }
 }
+
+/** Time at which something that began at [start] ended. Midnight is the end of that day, so "24:00", but only to the second. */
+internal fun endOfDay(end: Instant, start: Instant, tz: TimeZone): String =
+    if (end > start && end.toLocalDateTime(tz).time == LocalTime(0, 0)) "24:00" else timeOfDay(end, tz)
+
+internal fun timeOfDay(instant: Instant, tz: TimeZone): String =
+    instant.toLocalDateTime(tz).let { "%02d:%02d".format(it.hour, it.minute) }

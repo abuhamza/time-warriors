@@ -5,16 +5,15 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.timewgui.domain.cli.TimewCli
 import com.timewgui.domain.idle.IdleDetector
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
-import kotlin.time.Duration.Companion.seconds
 
 class IdleViewModel(
     private val timewCli: TimewCli,
@@ -25,7 +24,6 @@ class IdleViewModel(
 ) {
     private val job = SupervisorJob()
     private val scope = CoroutineScope(job + Dispatchers.Main.immediate)
-    private var pollJob: Job? = null
 
     /** False if this desktop doesn't tell how long the user has been away. */
     var isAvailable: Boolean by mutableStateOf(false)
@@ -110,7 +108,6 @@ class IdleViewModel(
     }
 
     fun cancel() {
-        pollJob?.cancel()
         job.cancel()
     }
 

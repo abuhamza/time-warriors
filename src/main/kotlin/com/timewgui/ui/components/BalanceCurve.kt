@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -60,8 +61,7 @@ private const val MAX_DAYS = 60
 
 /** The overtime balance at the end of one day. */
 internal data class BalancePoint(val entry: DailyOvertimeEntry, val balance: Duration) {
-    /** A past workday without any tracked time: either forgotten or a day off that isn't excluded yet. */
-    fun isDoubtful(today: LocalDate) = entry.isWorkday && entry.worked == Duration.ZERO && entry.date < today
+    fun isDoubtful(today: LocalDate) = entry.isMissing(today)
 }
 
 /** Running balance per day, for the last [maxDays] days. Earlier days still count towards it. */
@@ -93,6 +93,8 @@ fun BalanceCurve(
     val textMeasurer = rememberTextMeasurer()
     val focused by interactionSource.collectIsFocusedAsState()
 
+    LaunchedEffect(focused) { if (!focused) picked = null }
+
     fun indexAt(x: Float, width: Int) = (x / width * (points.size - 1)).roundToInt().coerceIn(points.indices)
 
     Column(modifier = modifier.fillMaxWidth()) {
@@ -101,7 +103,7 @@ fun BalanceCurve(
                 .fillMaxWidth()
                 .height(148.dp)
                 .semantics {
-                    contentDescription = "Overtime balance from ${formatDay(points.first().entry.date)} to " +
+                    contentDescription = picked?.let(points::getOrNull)?.let { describe(it, today) } ?: "Overtime balance from ${formatDay(points.first().entry.date)} to " +
                         "${formatDay(points.last().entry.date)}: from ${formatSignedDuration(points.first().balance)} to " +
                         "${formatSignedDuration(points.last().balance)}. Arrow keys pick a day, Enter opens it."
                 }
@@ -165,7 +167,7 @@ private fun describe(point: BalancePoint, today: LocalDate): String {
     val day = when {
         entry.isExcluded -> "day off"
         point.isDoubtful(today) -> "nothing tracked"
-        else -> formatDurationCompact(entry.worked) + if (entry.isWorkday) " of ${formatDurationCompact(entry.target)}" else ""
+        else -> formatDurationCompact(entry.worked) + if (entry.target > Duration.ZERO) " of ${formatDurationCompact(entry.target)}" else ""
     }
     return "${formatDay(entry.date)}  $day  balance ${formatSignedDuration(point.balance).ifEmpty { "0m" }}"
 }
@@ -259,5 +261,7 @@ private fun DrawScope.drawDot(points: List<BalancePoint>, day: Int, colors: Time
     val point = points.getOrNull(day) ?: return
     val radius = 5.dp.toPx()
     val x = day * size.width / (points.size - 1)
-    drawCircle(colors.accent, radius, Offset(x.coerceIn(radius, size.width - radius), tideScale(points).y(point.balance)))
+    val center = Offset(x.coerceIn(radius, size.width - radius), tideScale(points).y(point.balance))
+    drawCircle(colors.textPrimary, radius + 1.5.dp.toPx(), center) // the accent alone can be the color of the water
+    drawCircle(colors.accent, radius, center)
 }

@@ -6,15 +6,17 @@ import com.timewgui.domain.model.ReportDocument
 import com.timewgui.domain.model.ReportPeriod
 import com.timewgui.domain.model.ReportRow
 import com.timewgui.domain.model.TagTotal
+import com.timewgui.ui.components.endOfDay
 import com.timewgui.ui.components.formatDurationCompact
 import com.timewgui.ui.components.formatSignedDuration
+import com.timewgui.ui.components.timeOfDay
+import java.io.File
+import java.time.temporal.IsoFields
+import kotlin.time.Instant
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.number
 import kotlinx.datetime.toJavaLocalDate
 import kotlinx.datetime.toLocalDateTime
-import java.io.File
-import java.time.temporal.IsoFields
-import kotlin.time.Instant
 
 /** The report as it is exported. [withOvertime] adds what the overtime balance says about the period. */
 internal fun reportDocument(report: Report, tz: TimeZone, withOvertime: Boolean) = ReportDocument(
@@ -23,7 +25,7 @@ internal fun reportDocument(report: Report, tz: TimeZone, withOvertime: Boolean)
         ReportRow(
             date = entry.date.toString(),
             start = timeOfDay(entry.start, tz),
-            end = entry.end?.let { timeOfDay(it, tz) } ?: "—",
+            end = entry.end?.let { endOfDay(it, entry.start, tz) } ?: "—",
             tags = entry.tags,
             duration = formatDurationCompact(entry.worked),
             annotation = entry.annotation
@@ -47,9 +49,6 @@ private fun overtimeLines(report: Report): List<String> = buildList {
         add("Not counted yet: ${it.date} with ${formatDurationCompact(it.worked)} of ${formatDurationCompact(it.target)}")
     }
 }
-
-internal fun timeOfDay(instant: Instant, tz: TimeZone): String =
-    instant.toLocalDateTime(tz).let { "%02d:%02d".format(it.hour, it.minute) }
 
 /** Names an export after the period it covers, so the same period always gets the same name. */
 internal fun reportFileName(period: ReportPeriod): String {

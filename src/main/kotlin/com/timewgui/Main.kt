@@ -1,11 +1,13 @@
 package com.timewgui
 
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarDuration
@@ -17,6 +19,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.painter.BitmapPainter
@@ -57,7 +60,9 @@ import com.timewgui.viewmodel.TagViewModel
 import com.timewgui.viewmodel.TaskViewModel
 import com.timewgui.viewmodel.TimelineViewModel
 import com.timewgui.viewmodel.TimerViewModel
+import kotlin.time.Duration.Companion.minutes
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.drop
 
 fun main() {
     // Set macOS dock icon before any AWT/Swing initialization
@@ -119,13 +124,22 @@ fun main() {
         }
     }
 
-    // Reload the interval lists when a timer starts, stops or is replaced by another
-    LaunchedEffect(timerViewModel.activeInterval) {
+    // Reload the interval lists when a timer starts, stops or is replaced by another, and every minute: something may be
+    // changed in the terminal beside the window
+    LaunchedEffect(timerViewModel.activeInterval, timerViewModel.elapsedTime) {
         timelineViewModel.refreshIntervals()
+        while (!timerViewModel.isRunning) {
+            delay(1.minutes)
+            timelineViewModel.refreshIntervals()
+            overtimeViewModel.refresh()
+        }
     }
 
-    // New tags should be suggested right away
-    LaunchedEffect(timelineViewModel.intervals) { tagViewModel.refreshTags() }
+    // New tags should be suggested right away. The first load is the view model's own.
+    LaunchedEffect(Unit) {
+        snapshotFlow { timerViewModel.activeInterval to timelineViewModel.changes }.drop(1).collect { tagViewModel.refreshTags() }
+    }
+    LaunchedEffect(timelineViewModel.intervals) { tagViewModel.noticeTags(timelineViewModel.intervals) }
 
     // Show the right elapsed time after the running interval's start was changed on the timeline
     val shownTimerStart = timelineViewModel.intervals.find { it.isActive }?.start
@@ -295,13 +309,21 @@ fun main() {
                     onScreenSelected = { appState.navigateTo(it) },
                     onToggleExpanded = if (roomForSidebar) appState::toggleSidebar else null
                 )
-                Column(modifier = Modifier.weight(1f)) {
+                // Room for a message, so that it doesn't cover the last row
+                val messageHeight = if (snackbarHostState.currentSnackbarData != null) 72.dp else 0.dp
+                Column(modifier = Modifier.weight(1f).background(LocalTimewColors.current.bgPrimary).padding(bottom = messageHeight)) {
                     TopBar(
                         isTimerRunning = timerViewModel.isRunning,
                         elapsedTime = formatDurationCompact(timerViewModel.elapsedTime),
                         activeTags = timerViewModel.activeInterval?.tags ?: emptyList(),
                         onStartClick = { showStartTimerDialog = true },
-                        onStopClick = { timerViewModel.stopTimer() }
+                        onStopClick = { timerViewModel.stopTimer() },
+                        loadFailed = timerViewModel.loadFailed,
+                        isStopping = timerViewModel.isStopping,
+                        onRetry = {
+                            timerViewModel.refreshActiveState()
+                            timelineViewModel.refreshIntervals()
+                        }
                     )
                     when (appState.currentScreen) {
                         Screen.DASHBOARD -> DashboardScreen(
@@ -399,6 +421,9 @@ private fun createTimerTrayIcon(timeText: String): BitmapPainter {
     g.setRenderingHint(java.awt.RenderingHints.KEY_ANTIALIASING, java.awt.RenderingHints.VALUE_ANTIALIAS_ON)
     g.setRenderingHint(java.awt.RenderingHints.KEY_TEXT_ANTIALIASING, java.awt.RenderingHints.VALUE_TEXT_ANTIALIAS_ON)
     g.font = font
+    // On its own ground, as the panel or menu bar behind it can be light or dark
+    g.color = java.awt.Color(0x0B, 0x3A, 0x4A)
+    g.fillRoundRect(0, 1, w, h - 2, 8, 8)
     g.color = java.awt.Color.WHITE
     g.drawString(timeText, pad, (h + fm.ascent - fm.descent) / 2)
     g.dispose()

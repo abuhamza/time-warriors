@@ -94,7 +94,7 @@ AppState (owns TimewCli singleton, navigation, settings)
 
 The app has two themes, each light and dark: **Tide** (default) and **African Savanna**. The user picks one in Settings. `PRODUCT.md` says for whom the app is, `DESIGN.md` describes the design system.
 
-- Use `LocalTimewColors.current` (or `TimewTheme.colors`) for custom tokens — do NOT use `MaterialTheme.colorScheme` for custom tokens, and no fixed colors in screens: they must work in every theme
+- Use `LocalTimewColors.current` for custom tokens — do NOT use `MaterialTheme.colorScheme` for custom tokens, and no fixed colors in screens: they must work in every theme
 - `accent` is a fill with `onAccent` on it; text in the accent color is `accentText`, on cards `accentOnCard`. `ThemeContrastTest` checks the pairs
 - Times/durations **must** use `TimewTypography.monospace`
 - Tag colors: 8 slots. The slot of a tag is stored, the theme decides its color (`TagViewModel`)
@@ -109,7 +109,6 @@ The app has two themes, each light and dark: **Tide** (default) and **African Sa
 | `borderRadiusCard` | 8.dp |
 | `borderRadiusControl` | 6.dp |
 | `controlHeight` | 36.dp |
-| `borderRadiusTimeline` | 0.dp |
 | `bannerHeight` | 130.dp |
 
 ### Figures

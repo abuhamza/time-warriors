@@ -58,11 +58,15 @@ import com.timewgui.domain.model.RecurrenceFrequency
 import com.timewgui.domain.model.RecurrenceRule
 import com.timewgui.domain.model.Task
 import com.timewgui.domain.model.TaskStatus
-import com.timewgui.ui.components.DatePickerButton
 import com.timewgui.ui.components.ButtonKind
+import com.timewgui.ui.components.DatePickerButton
+import com.timewgui.ui.components.DayToggle
+import com.timewgui.ui.components.FailureText
 import com.timewgui.ui.components.SegmentedChoice
 import com.timewgui.ui.components.TagSelector
 import com.timewgui.ui.components.TimewDialog
+import com.timewgui.ui.components.fieldName
+import com.timewgui.ui.components.focusRing
 import com.timewgui.ui.components.formatDay
 import com.timewgui.ui.components.formatDurationCompact
 import com.timewgui.ui.components.timewFieldColors
@@ -82,13 +86,13 @@ internal data class TaskInput(
     val rule: RecurrenceRule?,
 )
 
-/** Creates a task, or changes [task] if one is given. */
+/** Creates a task, or changes [task] if one is given. Stays open with the reason when [onSave] fails. */
 @Composable
 internal fun TaskDialog(
     task: Task?,
     defaultTags: List<String>,
     suggestedTags: List<String>,
-    onSave: (TaskInput) -> Unit,
+    onSave: (TaskInput) -> Result<Unit>,
     onDismiss: () -> Unit
 ) {
     var title by remember { mutableStateOf(task?.title.orEmpty()) }
@@ -98,6 +102,7 @@ internal fun TaskDialog(
     var status by remember { mutableStateOf(task?.status ?: TaskStatus.TODO) }
     var repeats by remember { mutableStateOf(task?.recurrenceRule != null) }
     var repeat by remember { mutableStateOf(task?.recurrenceRule?.let(::RepeatInput) ?: RepeatInput()) }
+    var failure by remember { mutableStateOf<String?>(null) }
     val titleFocus = remember { FocusRequester() }
     val scrollState = rememberScrollState()
     LaunchedEffect(Unit) { titleFocus.requestFocus() }
@@ -116,7 +121,7 @@ internal fun TaskDialog(
         if (!valid) return
         // A tag that was typed but not confirmed with Enter counts too
         val allTags = (tags + pendingTag.trim()).filter { it.isNotEmpty() }.distinct()
-        onSave(TaskInput(title.trim(), allTags, note, status.takeIf { !repeats }, rule))
+        failure = onSave(TaskInput(title.trim(), allTags, note, status.takeIf { !repeats }, rule)).exceptionOrNull()?.message
     }
 
     TimewDialog(
@@ -140,7 +145,8 @@ internal fun TaskDialog(
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                 keyboardActions = KeyboardActions(onDone = { save() }),
-                modifier = Modifier.fillMaxWidth().focusRequester(titleFocus),
+                modifier = Modifier.fillMaxWidth().focusRequester(titleFocus)
+                    .fieldName("Title", "A task needs a title".takeIf { task != null && title.isBlank() }),
                 colors = timewFieldColors(onCard = false),
             )
             Labelled("Tags added to its timer" + task?.let { ", besides ${it.tag}" }.orEmpty()) {
@@ -161,6 +167,7 @@ internal fun TaskDialog(
             NoteField(note, onChange = { note = it })
             if (task == null) CheckRow("Repeating task", repeats) { repeats = it }
             if (repeats) RepeatFields(repeat, onChange = { repeat = it }, onSubmit = ::save)
+            failure?.let { FailureText(it) }
         }
     }
 }
@@ -182,7 +189,7 @@ private fun NoteField(note: String, onChange: (String) -> Unit) {
         label = { Text("Note") },
         minLines = 2,
         maxLines = 5,
-        modifier = Modifier.fillMaxWidth().onPreviewKeyEvent {
+        modifier = Modifier.fillMaxWidth().fieldName("Note").onPreviewKeyEvent {
             // A field of several lines would take Tab as text and never let go of the focus
             if (it.key != Key.Tab) return@onPreviewKeyEvent false
             if (it.type == KeyEventType.KeyDown) {
@@ -249,7 +256,7 @@ private fun RepeatFields(repeat: RepeatInput, onChange: (RepeatInput) -> Unit, o
             singleLine = true,
             keyboardOptions = doneOptions,
             keyboardActions = done,
-            modifier = Modifier.width(280.dp),
+            modifier = Modifier.width(280.dp).fieldName("Last day", (parseDay(repeat.endDate) as? Parsed.Invalid)?.reason.takeIf { repeat.endDate.isNotBlank() }),
             colors = timewFieldColors(onCard = false),
         )
         RecurrenceEndType.AFTER_OCCURRENCES -> OutlinedTextField(
@@ -261,7 +268,7 @@ private fun RepeatFields(repeat: RepeatInput, onChange: (RepeatInput) -> Unit, o
             singleLine = true,
             keyboardOptions = doneOptions,
             keyboardActions = done,
-            modifier = Modifier.width(280.dp),
+            modifier = Modifier.width(280.dp).fieldName("Number of times", "Enter 1 or more".takeIf { repeat.countInvalid && repeat.count.isNotBlank() }),
             colors = timewFieldColors(onCard = false),
         )
     }
@@ -272,33 +279,8 @@ private fun RepeatFields(repeat: RepeatInput, onChange: (RepeatInput) -> Unit, o
 private fun WeekdayPicker(days: Set<Int>, onChange: (Set<Int>) -> Unit) {
     FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         (1..7).forEach { day ->
-            DayToggle(day, day in days) { on -> onChange(if (on) days + day else days - day) }
+            DayToggle(kotlinx.datetime.DayOfWeek(day), day in days) { on -> onChange(if (on) days + day else days - day) }
         }
-    }
-}
-
-@Composable
-private fun DayToggle(day: Int, checked: Boolean, onChange: (Boolean) -> Unit) {
-    val colors = LocalTimewColors.current
-    val interactionSource = remember { MutableInteractionSource() }
-    val focused by interactionSource.collectIsFocusedAsState()
-    val shape = RoundedCornerShape(TimewDimensions.borderRadiusControl)
-    Box(
-        contentAlignment = Alignment.Center,
-        modifier = Modifier
-            .clip(shape)
-            .background(if (checked) colors.selected else colors.bgTertiary)
-            .then(if (focused) Modifier.border(2.dp, colors.textPrimary, shape) else Modifier)
-            .toggleable(checked, interactionSource, LocalIndication.current, role = Role.Checkbox, onValueChange = onChange)
-            .semantics { contentDescription = DayOfWeek.of(day).getDisplayName(TextStyle.FULL, Locale.ENGLISH) }
-            .heightIn(min = TimewDimensions.controlHeight)
-            .width(52.dp)
-    ) {
-        Text(
-            weekdayName(day),
-            style = MaterialTheme.typography.labelLarge,
-            color = if (checked) colors.onSelected else colors.textPrimary
-        )
     }
 }
 
@@ -312,7 +294,7 @@ private fun CheckRow(text: String, checked: Boolean, onChange: (Boolean) -> Unit
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .clip(shape)
-            .then(if (focused) Modifier.border(2.dp, colors.textPrimary, shape) else Modifier)
+            .focusRing(focused)
             .toggleable(checked, interactionSource, LocalIndication.current, role = Role.Checkbox, onValueChange = onChange)
             .heightIn(min = TimewDimensions.controlHeight)
             .padding(horizontal = 8.dp),

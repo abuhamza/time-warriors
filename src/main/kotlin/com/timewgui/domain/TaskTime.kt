@@ -13,11 +13,13 @@ import kotlin.time.Instant
 fun timeByTask(tasks: List<Task>, intervals: List<Interval>, now: Instant): Map<String, Duration> {
     val scheduledDays = tasks.filter { it.recurrenceTemplateId != null }
         .groupBy({ it.recurrenceTemplateId }, { it.scheduledDate })
+    val byTag = HashMap<String, MutableList<Interval>>()
+    intervals.forEach { interval -> interval.tags.forEach { byTag.getOrPut(it) { mutableListOf() } += interval } }
     return tasks.associate { task ->
         val day = task.scheduledDate
         val nextDay = scheduledDays[task.recurrenceTemplateId]?.filterNotNull()?.filter { day != null && it > day }?.minOrNull()
         val from = day?.let(Instant::fromEpochMilliseconds) ?: Instant.DISTANT_PAST
         val to = nextDay?.let(Instant::fromEpochMilliseconds) ?: now
-        task.id to intervals.filter { task.tag in it.tags }.totalWithin(from, to, now)
+        task.id to byTag[task.tag].orEmpty().totalWithin(from, to, now)
     }.filterValues { it > Duration.ZERO }
 }

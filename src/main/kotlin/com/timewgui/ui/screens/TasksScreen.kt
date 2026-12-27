@@ -158,8 +158,7 @@ fun TasksScreen(
             defaultTags = appState.defaultContextTags,
             suggestedTags = tagViewModel.activeTags,
             onSave = {
-                taskViewModel.createTask(it.title, it.contextTags, it.note, it.rule)
-                dialog = null
+                taskViewModel.createTask(it.title, it.contextTags, it.note, it.rule).onSuccess { dialog = null }
             },
             onDismiss = { dialog = null }
         )
@@ -169,10 +168,9 @@ fun TasksScreen(
             suggestedTags = tagViewModel.activeTags,
             onSave = {
                 taskViewModel.updateTask(
-                    open.task.copy(title = it.title, contextTags = it.contextTags, note = it.note, recurrenceRule = it.rule)
-                )
-                if (it.status != null && it.status != open.task.status) taskViewModel.updateStatus(open.task.id, it.status)
-                dialog = null
+                    open.task.copy(title = it.title, contextTags = it.contextTags, note = it.note, recurrenceRule = it.rule),
+                    it.status ?: open.task.status
+                ).onSuccess { dialog = null }
             },
             onDismiss = { dialog = null }
         )

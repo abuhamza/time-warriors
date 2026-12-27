@@ -3,6 +3,8 @@ package com.timewgui.ui.screens
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -48,6 +50,7 @@ import com.timewgui.domain.model.Task
 import com.timewgui.domain.model.TaskStatus
 import com.timewgui.ui.components.TagSwatch
 import com.timewgui.ui.components.TimewIconButton
+import com.timewgui.ui.components.focusRing
 import com.timewgui.ui.components.formatDurationCompact
 import com.timewgui.ui.components.rowButton
 import com.timewgui.ui.theme.LocalTimewColors
@@ -199,10 +202,7 @@ private fun DoneCheckbox(title: String, done: Boolean, onChange: (Boolean) -> Un
         modifier = Modifier
             .size(32.dp)
             .onFocusChanged { focused = it.isFocused }
-            .then(
-                if (focused) Modifier.border(2.dp, colors.textOnCardPrimary, RoundedCornerShape(TimewDimensions.borderRadiusControl))
-                else Modifier
-            )
+            .focusRing(focused, color = colors.textOnCardPrimary)
             .semantics { contentDescription = "Done: $title" }
     )
 }
@@ -215,13 +215,16 @@ private fun TaskMenu(task: Task, actions: TaskActions) {
 
     @Composable
     fun Item(text: String, color: Color = colors.textPrimary, onClick: () -> Unit) {
+        val interactionSource = remember { MutableInteractionSource() }
+        val focused by interactionSource.collectIsFocusedAsState()
         DropdownMenuItem(
+            interactionSource = interactionSource,
             text = { Text(text, style = MaterialTheme.typography.bodyMedium, color = color) },
             onClick = {
                 open = false
                 onClick()
             },
-            modifier = Modifier.heightIn(max = TimewDimensions.controlHeight)
+            modifier = Modifier.heightIn(max = TimewDimensions.controlHeight).focusRing(focused)
         )
     }
 

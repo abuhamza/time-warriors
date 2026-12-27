@@ -52,6 +52,11 @@ class ThemeContrastTest {
         "balance line on bg" to (c.balanceLine to c.bgPrimary),
         "selected on bg" to (c.selected to c.bgPrimary),
         "accent on bg" to (c.accent to c.bgPrimary),
+        "dot frame on water" to (c.textPrimary to c.balanceAbove),
+        "dot frame on low water" to (c.textPrimary to c.balanceBelow),
+        "focus frame on fill" to (c.textPrimary to c.bgTertiary),
+        "focus frame on selected" to (c.onSelected to c.selected),
+        "bar frame on card" to (c.textOnCardTertiary to c.cardSurface),
     ) + c.tagColors.mapIndexed { i, tag -> "tag $i on card" to (tag to c.cardSurface) }
 
     @TestFactory

@@ -84,9 +84,7 @@ fun IntervalRow(
             action = action
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                val tag = interval.tags.firstOrNull()
-                if (tag != null) TagSwatch(getTagColor(tag))
-                else Box(Modifier.size(12.dp).border(1.5.dp, colors.textOnCardTertiary, RoundedCornerShape(3.dp)))
+                TagSwatch(interval.tags.firstOrNull()?.let(getTagColor))
                 Spacer(Modifier.width(9.dp))
                 Column {
                     Text(

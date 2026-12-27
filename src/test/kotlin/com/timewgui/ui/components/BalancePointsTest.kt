@@ -41,4 +41,9 @@ class BalancePointsTest {
         assertFalse(balancePoints(listOf(day(1, Duration.ZERO, workday = false))).single().isDoubtful(today))
         assertTrue(balancePoints(emptyList()).isEmpty())
     }
+
+    @Test
+    fun `without a target nothing can be missing`() {
+        assertFalse(day(2, Duration.ZERO).copy(target = Duration.ZERO, deficit = Duration.ZERO).isMissing(LocalDate(2026, 3, 4)))
+    }
 }

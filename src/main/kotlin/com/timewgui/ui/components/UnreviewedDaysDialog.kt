@@ -65,7 +65,7 @@ fun UnreviewedDaysDialog(
             onValueChange = { label = it },
             label = { Text("Reason") },
             singleLine = true,
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().fieldName("Reason"),
             colors = timewFieldColors(onCard = false),
         )
         LazyColumn(modifier = Modifier.heightIn(max = 280.dp)) {
@@ -98,7 +98,7 @@ private fun DayCheckRow(text: String, checked: Boolean, modifier: Modifier = Mod
         modifier = modifier
             .fillMaxWidth()
             .heightIn(min = 36.dp)
-            .then(if (focused) Modifier.border(2.dp, colors.textPrimary, RoundedCornerShape(TimewDimensions.borderRadiusControl)) else Modifier)
+            .focusRing(focused)
             .toggleable(
                 value = checked,
                 role = Role.Checkbox,

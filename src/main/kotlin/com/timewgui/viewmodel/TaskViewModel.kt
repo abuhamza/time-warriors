@@ -30,8 +30,6 @@ class TaskViewModel(
     /** Tracked time by task id. */
     var timePerTask: Map<String, Duration> by mutableStateOf(emptyMap())
         private set
-    var isLoadingTime: Boolean by mutableStateOf(false)
-        private set
 
     private var lastStartedTaskId: String? by mutableStateOf(null)
 
@@ -65,28 +63,26 @@ class TaskViewModel(
                 changed = true
             }
         }
-        if (changed) {
-            tasks = current
-            saveTasks()
-        }
+        if (changed) change(current).onFailure(::report)
     }
 
     fun deleteTemplate(templateId: String) {
         val todayStart = RecurrenceEngine.startOfDay(LocalDate.now())
-        tasks = tasks.filter { task ->
-            when {
-                task.id == templateId -> false
-                task.recurrenceTemplateId == templateId ->
-                    task.scheduledDate != null && task.scheduledDate < todayStart
-                else -> true
+        change(
+            tasks.filter { task ->
+                when {
+                    task.id == templateId -> false
+                    task.recurrenceTemplateId == templateId ->
+                        task.scheduledDate != null && task.scheduledDate < todayStart
+                    else -> true
+                }
             }
-        }
-        saveTasks()
+        ).onFailure(::report)
     }
 
-    /** Creates a task, or with a [rule] a repeating one, which creates its task for today right away. */
-    fun createTask(title: String, contextTags: List<String>, note: String = "", rule: RecurrenceRule? = null) {
-        tasks = tasks + Task(
+    /** Creates a task, or with a [rule] a repeating one, which creates its task for today right away. The caller tells the user about a failure. */
+    fun createTask(title: String, contextTags: List<String>, note: String = "", rule: RecurrenceRule? = null): Result<Unit> {
+        val task = Task(
             id = java.util.UUID.randomUUID().toString(),
             title = title,
             tag = unusedTag(title),
@@ -96,41 +92,28 @@ class TaskViewModel(
             sortOrder = tasks.size,
             recurrenceRule = rule,
         )
-        saveTasks()
-        if (rule != null) generateInstancesForToday()
+        return change(tasks + task).onSuccess { if (rule != null) generateInstancesForToday() }
     }
 
-    /** Replaces the task with the same id. A changed rule may create a task for today. */
-    fun updateTask(task: Task) {
-        tasks = tasks.map { if (it.id == task.id) task else it }
-        saveTasks()
-        if (task.recurrenceRule != null) generateInstancesForToday()
+    /** Replaces the task with the same id. A changed rule may create a task for today. The caller tells the user about a failure. */
+    fun updateTask(task: Task, status: TaskStatus = task.status): Result<Unit> {
+        val updated = if (status == task.status) task else task.moved(status)
+        return change(tasks.map { if (it.id == task.id) updated else it })
+            .onSuccess { if (task.recurrenceRule != null) generateInstancesForToday() }
     }
 
     fun updateStatus(taskId: String, status: TaskStatus) {
-        tasks = tasks.map { task ->
-            if (task.id == taskId) {
-                when (status) {
-                    TaskStatus.DONE -> task.copy(
-                        status = status,
-                        completedAt = System.currentTimeMillis()
-                    )
-                    TaskStatus.TODO, TaskStatus.IN_PROGRESS -> task.copy(
-                        status = status,
-                        completedAt = null
-                    )
-                    TaskStatus.ARCHIVED -> task.copy(status = status)
-                }
-            } else {
-                task
-            }
-        }
-        saveTasks()
+        change(tasks.map { if (it.id == taskId) it.moved(status) else it }).onFailure(::report)
+    }
+
+    private fun Task.moved(status: TaskStatus) = when (status) {
+        TaskStatus.DONE -> copy(status = status, completedAt = System.currentTimeMillis())
+        TaskStatus.TODO, TaskStatus.IN_PROGRESS -> copy(status = status, completedAt = null)
+        TaskStatus.ARCHIVED -> copy(status = status)
     }
 
     fun deleteTask(taskId: String) {
-        tasks = tasks.filter { it.id != taskId }
-        saveTasks()
+        change(tasks.filter { it.id != taskId }).onFailure(::report)
     }
 
     fun startTimerForTask(task: Task, timerViewModel: TimerViewModel) {
@@ -160,12 +143,10 @@ class TaskViewModel(
     }
 
     fun refreshTimeAggregation() {
-        isLoadingTime = true
         scope.launch {
             timewCli.exportIntervals()
                 .onSuccess { intervals -> timePerTask = timeByTask(tasks, intervals, Clock.System.now()) }
                 .onFailure { e -> onError(e.message ?: "Failed to load time aggregation") }
-            isLoadingTime = false
         }
     }
 
@@ -176,7 +157,8 @@ class TaskViewModel(
         return generateSequence(2) { it + 1 }.map { "$tag-$it" }.let { sequenceOf(tag) + it }.first { it !in used }
     }
 
-    private fun saveTasks() {
-        taskRepository.save(tasks)
-    }
+    /** Shows [changed] only once it is stored, so that the list never promises more than the file has. */
+    private fun change(changed: List<Task>): Result<Unit> = taskRepository.save(changed).onSuccess { tasks = changed }
+
+    private fun report(e: Throwable) = onError(e.message ?: "Your tasks can't be saved.")
 }

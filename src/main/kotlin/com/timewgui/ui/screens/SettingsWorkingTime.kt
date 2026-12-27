@@ -46,22 +46,24 @@ import com.timewgui.domain.model.ExcludedDateRange
 import com.timewgui.domain.model.ExclusionSource
 import com.timewgui.ui.components.ButtonKind
 import com.timewgui.ui.components.DatePickerButton
+import com.timewgui.ui.components.DayToggle
 import com.timewgui.ui.components.SettingSwitch
 import com.timewgui.ui.components.TimewButton
 import com.timewgui.ui.components.TimewCard
 import com.timewgui.ui.components.TimewDialog
 import com.timewgui.ui.components.TimewIconButton
+import com.timewgui.ui.components.focusRing
 import com.timewgui.ui.components.shortName
 import com.timewgui.ui.theme.LocalTimewColors
 import com.timewgui.ui.theme.TimewDimensions
 import com.timewgui.ui.theme.TimewTypography
 import com.timewgui.viewmodel.AppState
 import com.timewgui.viewmodel.OvertimeViewModel
+import kotlin.time.Clock
 import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.todayIn
-import kotlin.time.Clock
 
 private val DateFieldWidth = 168.dp
 
@@ -183,39 +185,8 @@ private fun MissingStartDate(onUseToday: () -> Unit, modifier: Modifier = Modifi
 private fun WorkdayPicker(workdays: Set<DayOfWeek>, onChange: (Set<DayOfWeek>) -> Unit) {
     FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         DayOfWeek.entries.forEach { day ->
-            WorkdayToggle(day, day in workdays) { checked -> onChange(if (checked) workdays + day else workdays - day) }
+            DayToggle(day, day in workdays) { checked -> onChange(if (checked) workdays + day else workdays - day) }
         }
-    }
-}
-
-@Composable
-private fun WorkdayToggle(day: DayOfWeek, checked: Boolean, onChange: (Boolean) -> Unit) {
-    val colors = LocalTimewColors.current
-    val shape = RoundedCornerShape(TimewDimensions.borderRadiusControl)
-    val interactionSource = remember { MutableInteractionSource() }
-    val focused by interactionSource.collectIsFocusedAsState()
-    val content = if (checked) colors.onSelected else colors.textPrimary
-    Row(
-        horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier
-            .clip(shape)
-            .background(if (checked) colors.selected else colors.bgTertiary)
-            .then(if (focused) Modifier.border(2.dp, colors.textPrimary, shape) else Modifier)
-            .toggleable(
-                value = checked,
-                role = Role.Checkbox,
-                interactionSource = interactionSource,
-                indication = LocalIndication.current,
-                onValueChange = onChange
-            )
-            .semantics { contentDescription = day.name.lowercase().replaceFirstChar(Char::uppercase) }
-            .heightIn(min = TimewDimensions.controlHeight)
-            // All seven fit in a row in the smallest window
-            .width(60.dp)
-    ) {
-        if (checked) Icon(Icons.Outlined.Check, contentDescription = null, tint = content, modifier = Modifier.size(16.dp))
-        Text(day.shortName, style = MaterialTheme.typography.labelLarge, color = content)
     }
 }
 

@@ -48,10 +48,19 @@ class TimelineViewModel(
     var loadFailed: Boolean by mutableStateOf(false)
         private set
 
+    /** True when the last load failed. Without [loadFailed] the [intervals] are the right ones, but maybe out of date. */
+    var refreshFailed: Boolean by mutableStateOf(false)
+        private set
+
+    /** Counts how often a refresh brought other intervals for the same range, so something was changed. */
+    var changes: Int by mutableStateOf(0)
+        private set
+
     /** Range that [intervals] was loaded for. */
     private var loadedRange: String? = null
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val refresher = Refresher(scope, ::load)
 
     init {
         refreshIntervals()
@@ -95,22 +104,28 @@ class TimelineViewModel(
         refreshIntervals()
     }
 
-    fun refreshIntervals(): Job =
-        scope.launch {
-            val range = computeExportRange()
-            if (range != loadedRange) isLoading = true
-            val result = timewCli.exportIntervals(range = range, tags = emptyList())
-            // Another range was chosen while this one was loading
-            if (range != computeExportRange()) return@launch
-            result
-                .onSuccess { intervalList ->
-                    intervals = intervalList
-                    loadedRange = range
-                }
-                .onFailure { e -> onError(e.message ?: "Failed to load intervals") }
-            loadFailed = range != loadedRange
-            isLoading = false
-        }
+    fun refreshIntervals(): Job {
+        if (computeExportRange() != loadedRange) isLoading = true
+        return refresher.request()
+    }
+
+    private suspend fun load() {
+        val range = computeExportRange()
+        val result = timewCli.exportIntervals(range = range, tags = emptyList())
+        // Another range was chosen while this one was loading
+        if (range != computeExportRange()) return
+        result
+            .onSuccess { intervalList ->
+                if (range == loadedRange && intervalList != intervals) changes++
+                intervals = intervalList
+                loadedRange = range
+            }
+            // Once is enough when every refresh fails
+            .onFailure { e -> if (!refreshFailed) onError(e.message ?: "Failed to load intervals") }
+        refreshFailed = result.isFailure
+        loadFailed = range != loadedRange
+        isLoading = false
+    }
 
     fun deleteInterval(interval: Interval) {
         scope.launch {

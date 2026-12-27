@@ -19,6 +19,7 @@ import kotlin.test.assertNotNull
 import kotlin.time.Clock
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class TimerViewModelTest {
@@ -39,7 +40,7 @@ class TimerViewModelTest {
         val vm = TimerViewModel(timew.cli()) { errors += it }
         timew.awaitCalls(1)
         vm.stopTimer()
-        timew.awaitCalls(4) // initial export, stop, state check, refresh
+        timew.awaitCalls(3) // initial export, stop, refresh
         vm.cancel()
     }
 
@@ -56,6 +57,19 @@ class TimerViewModelTest {
     }
 
     @Test
+    fun `failing to stop is reported when timew can't say whether the timer runs`() {
+        val timew = ScriptedTimew(dir, "echo broken && exit 255")
+        val vm = TimerViewModel(timew.cli()) { errors += it }
+        timew.awaitCalls(1)
+        vm.stopTimer()
+        timew.awaitCalls(3)
+        vm.cancel()
+        assertEquals("timew stop failed: broken", errors.last())
+        assertEquals(true to false, vm.loadFailed to vm.isRunning)
+        assertEquals(false, vm.isStopping)
+    }
+
+    @Test
     fun `a refused start goes to the dialog, not to the message bar`() = runBlocking {
         val timew = ScriptedTimew(dir, "[ \"$1\" = start ] && echo 'You cannot overlap intervals.' && exit 255\necho '[]'")
         val vm = TimerViewModel(timew.cli()) { errors += it }
@@ -69,11 +83,12 @@ class TimerViewModelTest {
     fun `the clock runs from the first load on and follows changes made in the terminal`() {
         fun running(tag: String, minutes: Long) =
             Interval(1, Clock.System.now() - minutes.minutes, null, listOf(tag))
-        val stub = StubTimewCli(Result.success(listOf(running("api", 40))))
+        // The 40th minute is over in a second
+        val api = running("api", 40).let { it.copy(start = it.start + 1.seconds) }
+        val stub = StubTimewCli(Result.success(listOf(api)))
         val vm = TimerViewModel(stub)
-        val before = vm.elapsedTime
-        await { vm.elapsedTime > before }
-        assertEquals(40, vm.elapsedTime.inWholeMinutes)
+        assertEquals(39.minutes, vm.elapsedTime)
+        await { vm.elapsedTime == 40.minutes }
 
         stub.exportResult = Result.success(listOf(running("docs", 2)))
         vm.refreshActiveState()

@@ -35,6 +35,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
@@ -68,11 +69,16 @@ import com.timewgui.ui.components.formatDay
 import com.timewgui.ui.components.formatDayMonth
 import com.timewgui.ui.components.formatDurationCompact
 import com.timewgui.ui.components.rememberNow
+import com.timewgui.ui.components.requestSoon
 import com.timewgui.ui.theme.LocalTimewColors
 import com.timewgui.ui.theme.TimewTypography
 import com.timewgui.viewmodel.TagViewModel
 import com.timewgui.viewmodel.TimelineViewModel
 import com.timewgui.viewmodel.ViewMode
+import kotlin.time.Clock
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Instant
 import kotlinx.coroutines.delay
 import kotlinx.datetime.DatePeriod
 import kotlinx.datetime.LocalDate
@@ -80,10 +86,6 @@ import kotlinx.datetime.TimeZone
 import kotlinx.datetime.plus
 import kotlinx.datetime.toLocalDateTime
 import kotlinx.datetime.todayIn
-import kotlin.time.Clock
-import kotlin.time.Duration
-import kotlin.time.Duration.Companion.minutes
-import kotlin.time.Instant
 
 /** From this width on the edit panel has its own column. Below, it covers part of the page. */
 private val RoomForPanel = 860.dp
@@ -107,6 +109,8 @@ fun TimelineScreen(
     var returnFocusTo by remember { mutableStateOf<Instant?>(null) }
     val rowFocus = remember { FocusRequester() }
     var pendingGap by remember { mutableStateOf<GapProposal?>(null) }
+    // An interval was added that starts at [returnFocusTo]. Its row gets the focus, as the button that added it is gone.
+    var added by remember { mutableStateOf(false) }
     var ready by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
@@ -139,6 +143,10 @@ fun TimelineScreen(
         editing = null
         // The row is gone if its interval was deleted or moved
         if (returnFocusTo != null) runCatching { rowFocus.requestFocus() }
+    }
+
+    LaunchedEffect(added, pendingGap, timelineViewModel.intervals) {
+        if (added && pendingGap == null && rowFocus.requestSoon()) added = false
     }
 
     fun goTo(navigate: () -> Unit) {
@@ -199,7 +207,10 @@ fun TimelineScreen(
         val panelBeside = maxWidth >= RoomForPanel
         Row(Modifier.fillMaxSize()) {
             Column(
-                Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()).padding(top = 16.dp, bottom = 20.dp)
+                Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState())
+                    // The panel covers it then
+                    .focusProperties { canFocus = panelBeside || editing == null }
+                    .padding(top = 16.dp, bottom = 20.dp)
             ) {
                 val date = shown?.date ?: timelineViewModel.selectedDate
                 val mode = shown?.mode ?: ViewMode.DAY
@@ -308,7 +319,12 @@ fun TimelineScreen(
             gap = gap,
             intervals = timelineViewModel.intervals,
             availableTags = tagViewModel.activeTags,
-            onConfirm = timelineViewModel::addInterval,
+            onConfirm = { start, end, tags ->
+                timelineViewModel.addInterval(start, end, tags).onSuccess {
+                    returnFocusTo = start
+                    added = true
+                }
+            },
             onDismiss = { pendingGap = null }
         )
     }

@@ -47,7 +47,9 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.semantics.collapse
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.expand
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -262,7 +264,7 @@ private fun TagRow(
         modifier = Modifier
             .heightIn(min = 42.dp)
             .rowButton(colors.textOnCardPrimary, if (open) "Hide intervals" else "Show intervals", onClick)
-            .semantics { stateDescription = if (open) "Expanded" else "Collapsed" },
+            .expandable(open, onClick),
         leading = {
             Icon(
                 if (open) Icons.Outlined.ExpandMore else Icons.Outlined.ChevronRight,
@@ -317,7 +319,7 @@ private fun IntervalRow(interval: Interval) {
                 colors.textOnCardSecondary,
                 Modifier.weight(1f).padding(end = 12.dp)
             )
-            DurationCell(interval.durationFormatted, Modifier.width(76.dp))
+            DurationCell(formatDurationCompact(interval.duration), Modifier.width(76.dp))
             Spacer(Modifier.width(106.dp))
         }
     }
@@ -351,7 +353,7 @@ private fun ArchivedHeader(count: Int, open: Boolean, onClick: () -> Unit) {
             .padding(start = 12.dp, end = 20.dp, top = 16.dp, bottom = 4.dp)
             .fillMaxWidth()
             .rowButton(colors.textPrimary, if (open) "Hide archived tags" else "Show archived tags", onClick)
-            .semantics { stateDescription = if (open) "Expanded" else "Collapsed" }
+            .expandable(open, onClick)
             .heightIn(min = TimewDimensions.controlHeight)
             .padding(horizontal = 8.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -414,4 +416,9 @@ private fun SearchField(text: String, label: String, onChange: (String) -> Unit,
             }
         }
     )
+}
+
+/** Tells screen readers whether the row is open. The desktop gets that from the actions, not from a state text. */
+private fun Modifier.expandable(open: Boolean, onToggle: () -> Unit): Modifier = semantics {
+    if (open) collapse { onToggle(); true } else expand { onToggle(); true }
 }

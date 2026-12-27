@@ -7,16 +7,17 @@ import com.timewgui.domain.model.ReportRow
 import com.timewgui.domain.model.TagTotal
 import com.timewgui.domain.model.TargetRules
 import com.timewgui.domain.model.buildReport
+import com.timewgui.ui.components.endOfDay
 import com.timewgui.ui.components.formatDay
-import kotlinx.datetime.DayOfWeek
-import kotlinx.datetime.LocalDate
-import kotlinx.datetime.TimeZone
 import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Instant
+import kotlinx.datetime.DayOfWeek
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.TimeZone
 
 class ReportExportTest {
     private val home = File("home").absoluteFile
@@ -111,6 +112,15 @@ class ReportExportTest {
 
         assertEquals("Target 16h for 2 workdays since ${formatDay(LocalDate(2026, 3, 5), 2026)}, 2h from before don't count", firstLine(LocalDate(2026, 3, 5)))
         assertEquals("Target 16h for 2 workdays with tracked time", firstLine(null))
+    }
+
+    @Test
+    fun `an entry until midnight ends at 24 o'clock`() {
+        val start = Instant.parse("2026-03-02T22:00:00Z")
+        assertEquals("24:00", endOfDay(Instant.parse("2026-03-03T00:00:00Z"), start, TimeZone.UTC))
+        assertEquals("23:59", endOfDay(Instant.parse("2026-03-02T23:59:00Z"), start, TimeZone.UTC))
+        val midnight = Instant.parse("2026-03-03T00:00:00Z")
+        assertEquals("00:00", endOfDay(Instant.parse("2026-03-03T00:00:30Z"), midnight, TimeZone.UTC))
     }
 
     @Test

@@ -31,6 +31,7 @@ import androidx.compose.ui.unit.dp
 import com.timewgui.ui.components.SegmentedChoice
 import com.timewgui.ui.components.SettingSwitch
 import com.timewgui.ui.components.TimewCard
+import com.timewgui.ui.components.innerFocusRing
 import com.timewgui.ui.theme.AppTheme
 import com.timewgui.ui.theme.LocalTimewColors
 import com.timewgui.ui.theme.TimewColors
@@ -84,10 +85,12 @@ private fun ThemeOption(theme: AppTheme, preview: TimewColors, selected: Boolean
             .width(184.dp)
             .clip(Swatch)
             .border(
-                width = if (selected || focused) 2.dp else 1.dp,
-                color = if (selected) colors.selected else if (focused) colors.textOnCardPrimary else colors.borderOnCard,
+                width = if (selected) 2.dp else 1.dp,
+                color = if (selected) colors.selected else colors.borderOnCard,
                 shape = Swatch
             )
+            // Apart from the frame of the current theme
+            .then(if (focused) Modifier.innerFocusRing(colors.textOnCardPrimary) else Modifier)
             .selectable(
                 selected = selected,
                 role = Role.RadioButton,

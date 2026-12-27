@@ -1,9 +1,12 @@
 package com.timewgui.ui.components
 
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -17,6 +20,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.unit.dp
 import com.timewgui.domain.cli.TimewException
 import com.timewgui.domain.model.Interval
@@ -116,9 +120,24 @@ internal fun DurationLine(times: EnteredTimes) {
     }
 }
 
+/** Why something was refused. Takes the focus, so that it is in view and screen readers read it out. */
 @Composable
 internal fun FailureText(message: String) {
-    Text(message, style = MaterialTheme.typography.bodyMedium, color = LocalTimewColors.current.destructive)
+    val focus = remember { FocusRequester() }
+    var focused by remember { mutableStateOf(false) }
+    LaunchedEffect(message) { focus.requestFocus() }
+    Text(
+        message,
+        style = MaterialTheme.typography.bodyMedium,
+        color = LocalTimewColors.current.destructive,
+        modifier = Modifier
+            .fillMaxWidth()
+            .onFocusChanged { focused = it.isFocused }
+            .focusRequester(focus)
+            .focusRing(focused)
+            .focusable()
+            .padding(6.dp)
+    )
 }
 
 /** What timew itself said, without the command it was asked to run. */

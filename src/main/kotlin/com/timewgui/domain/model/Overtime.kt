@@ -1,16 +1,17 @@
 package com.timewgui.domain.model
 
+import kotlin.time.Clock
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Instant
 import kotlinx.datetime.DatePeriod
 import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.atStartOfDayIn
 import kotlinx.datetime.plus
+import kotlinx.datetime.toLocalDateTime
 import kotlinx.datetime.todayIn
-import kotlin.time.Clock
-import kotlin.time.Duration
-import kotlin.time.Duration.Companion.minutes
-import kotlin.time.Instant
 
 /**
  * One entry per day from [start] to today. Time beyond [dailyTarget], and all time on days off, is overtime. Time missing
@@ -28,8 +29,18 @@ fun overtimeEntries(
 ): List<DailyOvertimeEntry> {
     val clock = object : Clock { override fun now() = now }
     val today = clock.todayIn(tz)
+    // Each day then only looks at its own intervals, not at those of all the years
+    val byDay = HashMap<LocalDate, MutableList<Interval>>()
+    intervals.forEach { interval ->
+        val last = minOf(today, (interval.end ?: now).toLocalDateTime(tz).date)
+        var day = maxOf(start, interval.start.toLocalDateTime(tz).date)
+        while (day <= last) {
+            byDay.getOrPut(day) { mutableListOf() } += interval
+            day = day.plus(DatePeriod(days = 1))
+        }
+    }
     return generateSequence(start) { it.plus(DatePeriod(days = 1)) }.takeWhile { it <= today }.map { date ->
-        val worked = intervals.totalWithin(date.atStartOfDayIn(tz), date.plus(DatePeriod(days = 1)).atStartOfDayIn(tz), now)
+        val worked = byDay[date].orEmpty().totalWithin(date.atStartOfDayIn(tz), date.plus(DatePeriod(days = 1)).atStartOfDayIn(tz), now)
             .inWholeMinutes.minutes
         val isExcluded = date in excluded
         val isWorkday = date.dayOfWeek in workdays && !isExcluded

@@ -171,7 +171,7 @@ class AppState {
     fun updateDefaultContextTags(tags: List<String>) {
         defaultContextTags = tags
         prefs.put(PREF_DEFAULT_CONTEXT_TAGS, tags.joinToString(","))
-        prefs.flush()
+        runCatching { prefs.flush() } // Java tries again later
     }
 
     fun addExcludedDateRange(range: ExcludedDateRange) {

@@ -209,7 +209,7 @@ private fun DayCell(
             .size(DayWidth, DayHeight)
             .clip(shape)
             .background(if (selected) colors.selected else colors.bgSecondary)
-            .then(if (focused) Modifier.border(2.dp, colors.textPrimary, shape) else Modifier)
+            .focusRing(focused, selected)
             .then(if (isCursor) Modifier.focusRequester(cursorFocus) else Modifier)
             .focusProperties { canFocus = isCursor }
             .clickable(

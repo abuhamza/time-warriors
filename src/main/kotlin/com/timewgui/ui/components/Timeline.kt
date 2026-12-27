@@ -597,7 +597,6 @@ private fun DayTimelineContent(
 private fun IntervalTooltip(block: DisplayInterval, axis: TimelineAxis, now: Instant) {
     val colors = LocalTimewColors.current
     val shape = RoundedCornerShape(TimewDimensions.borderRadiusControl)
-    fun time(instant: Instant) = instant.toLocalDateTime(axis.tz).let { "%02d:%02d".format(it.hour, it.minute) }
     Column(
         Modifier
             .widthIn(max = 320.dp)
@@ -612,7 +611,7 @@ private fun IntervalTooltip(block: DisplayInterval, axis: TimelineAxis, now: Ins
             color = colors.textPrimary
         )
         Text(
-            "${time(block.startTime)} – ${if (block.interval.isActive && now < axis.end) "now" else time(block.endTime).replace("00:00", "24:00")}  " +
+            "${timeOfDay(block.startTime, axis.tz)} – ${if (block.interval.isActive && now < axis.end) "now" else endOfDay(block.endTime, block.startTime, axis.tz)}  " +
                 formatDurationCompact(block.endTime - block.startTime),
             style = TimewTypography.monospace,
             color = colors.textPrimary
@@ -640,7 +639,7 @@ private fun DragTimes(interval: Interval, center: (width: Float) -> Float) {
     ) {
         val end = interval.end?.let { formatInstantToTime(it) } ?: "now"
         Text(
-            text = "${formatInstantToTime(interval.start)} – $end  ${interval.durationFormatted}",
+            text = "${formatInstantToTime(interval.start)} – $end  ${formatDurationCompact(interval.duration)}",
             style = TimewTypography.monospace,
             color = colors.bgPrimary,
             maxLines = 1,
@@ -741,7 +740,7 @@ private fun WeekRow(
         modifier = modifier
             .fillMaxWidth()
             .clip(shape)
-            .then(if (focused) Modifier.border(2.dp, colors.textPrimary, shape) else Modifier)
+            .focusRing(focused)
             .pointerHoverIcon(PointerIcon.Hand)
             .clickable(
                 interactionSource, LocalIndication.current, role = Role.Button, onClickLabel = "Open day", onClick = onClick
@@ -751,7 +750,7 @@ private fun WeekRow(
     ) {
         Column(Modifier.width(WeekDayWidth).padding(start = 8.dp)) {
             Text(
-                formatDay(day),
+                formatDay(day, day.year), // the week above has the year
                 style = MaterialTheme.typography.titleMedium,
                 color = colors.textPrimary,
                 textDecoration = if (hovered) TextDecoration.Underline else null,
