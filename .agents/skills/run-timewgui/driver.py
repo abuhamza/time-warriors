@@ -165,9 +165,9 @@ def start(args):
         if args.seed:
             seed()
     # The window takes its size from the settings, and there is no window manager to fit it to the display
-    width, height = map(int, args.size.split("x"))
+    width, height = args.size
     prefs.update(window_width=str(width), window_height=str(height))
-    prefs.update(p.split("=", 1) for p in args.pref)
+    prefs.update(args.pref)
     write_prefs(prefs)
 
     read, write = os.pipe()
@@ -419,6 +419,16 @@ def timew(words):
     return done.stdout
 
 
+def size(text):
+    width, height = map(int, text.split("x"))  # argparse turns a ValueError into a usage message
+    return width, height
+
+
+def pref(text):
+    key, value = text.split("=", 1)
+    return key, value
+
+
 def main():
     # Before argparse, which would take the options of timew for its own
     if sys.argv[1:2] == ["timew"]:
@@ -439,8 +449,8 @@ def main():
     p.add_argument("--keep", action="store_true", help="keep data and settings of the last run, except for --size and --pref")
     p.add_argument("--dark", action="store_true")
     p.add_argument("--theme", default="tide", choices=["tide", "savanna"])
-    p.add_argument("--size", default="1200x800", help="WIDTHxHEIGHT of the window")
-    p.add_argument("--pref", action="append", default=[], metavar="KEY=VALUE", help="a setting, see PREF_* in AppState.kt")
+    p.add_argument("--size", type=size, default="1200x800", help="WIDTHxHEIGHT of the window")
+    p.add_argument("--pref", type=pref, action="append", default=[], metavar="KEY=VALUE", help="a setting, see PREF_* in AppState.kt")
     command("stop", stop, "end the app and its display")
     command("tree", tree, "what is on the screen: role, name, [x, y, width, height]").add_argument("filter", nargs="?")
     command("shot", shot, "screenshot; prints the path").add_argument("name", nargs="?", default="latest")
