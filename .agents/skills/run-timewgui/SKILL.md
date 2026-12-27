@@ -4,7 +4,7 @@ description: Build, start, run, drive, test and screenshot TimewGUI (TimeTrackAI
 ---
 
 TimewGUI is a Compose Desktop app around the `timew` CLI. Drive it with
-`.claude/skills/run-timewgui/driver.py`: it runs the app on a virtual display and clicks things by their name, which it
+`.agents/skills/run-timewgui/driver.py`: it runs the app on a virtual display and clicks things by their name, which it
 reads from the app's accessibility tree.
 
 Each run has its own timew database, settings, home folder and D-Bus-free environment in `.dev/driver/`, so it never
@@ -29,7 +29,7 @@ sudo apt-get install -y openjdk-21-jdk xvfb xdotool timewarrior python3 libxss1
 after a clean checkout). Run it again after every code change.
 
 ```bash
-d=.claude/skills/run-timewgui/driver.py
+d=.agents/skills/run-timewgui/driver.py
 $d start --seed                  # two weeks of sample intervals
 $d click "Start timer"
 $d type "Café"
