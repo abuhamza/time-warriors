@@ -229,7 +229,8 @@ fun TimewIconButton(
 
 /**
  * Shows the name of an icon while the pointer rests on it, or while it has the focus after a key was used. [position] is
- * where the latter goes: it must not cover what is clicked next.
+ * where the latter goes: it must not cover what is clicked next. Neither must the one at the pointer: at the lower edge
+ * of the window it would be pushed onto the icon and take the click, so icons there need another [hoverPlacement].
  */
 @OptIn(ExperimentalFoundationApi::class, ExperimentalComposeUiApi::class)
 @Composable
@@ -238,13 +239,14 @@ internal fun IconTooltip(
     focused: Boolean,
     modifier: Modifier = Modifier,
     position: PopupPositionProvider = BelowAnchor,
+    hoverPlacement: TooltipPlacement = TooltipPlacement.CursorPoint(offset = DpOffset(0.dp, 16.dp)),
     enabled: Boolean = true,
     content: @Composable () -> Unit,
 ) {
     var clicked by remember { mutableStateOf(false) }
     TooltipArea(
         tooltip = { if (enabled) TooltipText(text) },
-        tooltipPlacement = TooltipPlacement.CursorPoint(offset = DpOffset(0.dp, 16.dp)),
+        tooltipPlacement = hoverPlacement,
         delayMillis = 500,
         modifier = modifier.onPointerEvent(PointerEventType.Press, PointerEventPass.Initial) { clicked = true },
     ) {

@@ -1,5 +1,6 @@
 package com.timewgui
 
+import com.timewgui.ui.components.AboutDialog
 import com.timewgui.ui.components.focusRing
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.material3.Text
@@ -360,6 +361,7 @@ fun main() {
             }
 
             var newTaskRequested by remember { mutableStateOf(false) }
+            var showAboutDialog by remember { mutableStateOf(false) }
             BoxWithConstraints(
                 modifier = Modifier
                     .fillMaxSize()
@@ -378,7 +380,8 @@ fun main() {
                     currentScreen = appState.currentScreen,
                     expanded = appState.sidebarExpanded && roomForSidebar,
                     onScreenSelected = { appState.navigateTo(it) },
-                    onToggleExpanded = if (roomForSidebar) appState::toggleSidebar else null
+                    onToggleExpanded = if (roomForSidebar) appState::toggleSidebar else null,
+                    onShowAbout = { showAboutDialog = true }
                 )
                 // Room for a message, so that it doesn't cover the last row
                 val messageHeight = if (snackbarHostState.currentSnackbarData != null) 72.dp else 0.dp
@@ -477,6 +480,8 @@ fun main() {
                     }
                 )
             }
+
+            if (showAboutDialog) AboutDialog(appState.timewCli::version, onDismiss = { showAboutDialog = false })
 
             SnackbarHost(snackbarHostState, Modifier.align(Alignment.BottomCenter)) { data ->
                 val colors = LocalTimewColors.current
