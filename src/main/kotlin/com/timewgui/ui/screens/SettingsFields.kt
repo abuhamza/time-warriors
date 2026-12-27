@@ -70,7 +70,7 @@ internal fun SettingHint(text: String, modifier: Modifier = Modifier) {
     Text(text, style = MaterialTheme.typography.bodyMedium, color = LocalTimewColors.current.textOnCardSecondary, modifier = modifier)
 }
 
-/** What is wrong, in words. Also read out when it appears. */
+/** What is wrong, in words. Put it into the name of its field too: Compose Desktop doesn't read out live regions. */
 @Composable
 internal fun SettingError(text: String, modifier: Modifier = Modifier) {
     Text(

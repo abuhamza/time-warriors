@@ -38,7 +38,8 @@ fun TopBar(
     loadFailed: Boolean,
     isStopping: Boolean,
     onRetry: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    buttonModifier: Modifier = Modifier
 ) {
     val colors = LocalTimewColors.current
     val unknown = loadFailed && !isTimerRunning
@@ -85,6 +86,7 @@ fun TopBar(
                 else -> "Start timer"
             },
             onClick = if (unknown) onRetry else if (isTimerRunning) onStopClick else onStartClick,
+            modifier = buttonModifier,
             kind = ButtonKind.PRIMARY,
             icon = if (unknown) Icons.Outlined.Refresh else if (isTimerRunning) Icons.Outlined.Stop else Icons.Outlined.PlayArrow
         )

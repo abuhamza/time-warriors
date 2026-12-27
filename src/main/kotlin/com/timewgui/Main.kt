@@ -1,7 +1,8 @@
 package com.timewgui
 
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -9,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
@@ -18,13 +20,24 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.painter.BitmapPainter
 import androidx.compose.ui.graphics.toComposeImageBitmap
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Tray
@@ -36,12 +49,15 @@ import androidx.compose.ui.window.isTraySupported
 import androidx.compose.ui.window.rememberWindowState
 import com.timewgui.domain.cli.TimewCli
 import com.timewgui.domain.repository.TaskRepository
+import com.timewgui.domain.system.readSystemIsDark
 import com.timewgui.ui.components.IdleDialog
 import com.timewgui.ui.components.MissingTimewDialog
 import com.timewgui.ui.components.Sidebar
 import com.timewgui.ui.components.StartTimerDialog
 import com.timewgui.ui.components.TopBar
 import com.timewgui.ui.components.formatDurationCompact
+import com.timewgui.ui.components.rememberMinute
+import com.timewgui.ui.components.requestSoon
 import com.timewgui.ui.navigation.Screen
 import com.timewgui.ui.screens.DashboardScreen
 import com.timewgui.ui.screens.ReportsScreen
@@ -63,6 +79,9 @@ import com.timewgui.viewmodel.TimerViewModel
 import kotlin.time.Duration.Companion.minutes
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 
 fun main() {
     // Set macOS dock icon before any AWT/Swing initialization
@@ -83,20 +102,21 @@ fun main() {
         TimewCli.ensureInitialized()
         TimewCli.isAvailable()
     }
-    val appState = remember { AppState() }
+    val appState = remember { AppState().also { it.systemIsDark = runBlocking { readSystemIsDark() } } }
+    val showLoadError = { text: String -> appState.showError(text, answersAction = false) }
     val timerViewModel = remember {
-        TimerViewModel(appState.timewCli) { appState.showError(it) }
+        TimerViewModel(appState.timewCli, showLoadError) { appState.showError(it) }
     }
     val timelineViewModel = remember {
-        TimelineViewModel(appState.timewCli) { appState.showError(it) }
+        TimelineViewModel(appState.timewCli, showLoadError) { appState.showError(it) }
     }
-    val tagViewModel = remember { TagViewModel(appState.timewCli) { appState.showError(it) } }
+    val tagViewModel = remember { TagViewModel(appState.timewCli, onError = showLoadError) }
     val taskRepository = remember { TaskRepository() }
     val taskViewModel = remember {
-        TaskViewModel(taskRepository, appState.timewCli) { appState.showError(it) }
+        TaskViewModel(taskRepository, appState.timewCli, onLoadError = showLoadError) { appState.showError(it) }
     }
     val overtimeViewModel = remember {
-        OvertimeViewModel(appState.timewCli, appState) { appState.showError(it) }
+        OvertimeViewModel(appState.timewCli, appState, showLoadError)
     }
     val idleViewModel = remember {
         IdleViewModel(appState.timewCli, timerViewModel, appState) { appState.showError(it) }
@@ -117,27 +137,26 @@ fun main() {
         }
     }
 
-    // Refresh overtime balance when timer stops
-    LaunchedEffect(timerViewModel.isRunning) {
-        if (!timerViewModel.isRunning) {
-            overtimeViewModel.refresh()
+    // The desktop may change with the time of day
+    LaunchedEffect(appState.isDarkTheme, isWindowVisible) {
+        while (appState.isDarkTheme == null && isWindowVisible) {
+            appState.systemIsDark = readSystemIsDark()
+            delay(1.minutes)
         }
     }
 
     // Reload the interval lists when a timer starts, stops or is replaced by another, and every minute: something may be
-    // changed in the terminal beside the window
-    LaunchedEffect(timerViewModel.activeInterval, timerViewModel.elapsedTime) {
-        timelineViewModel.refreshIntervals()
-        while (!timerViewModel.isRunning) {
-            delay(1.minutes)
-            timelineViewModel.refreshIntervals()
-            overtimeViewModel.refresh()
-        }
+    // changed in the terminal beside the window. What is there at the start is loaded by the first screen.
+    val minute by rememberMinute(timerViewModel)
+    LaunchedEffect(Unit) {
+        snapshotFlow { (timerViewModel.activeInterval to minute).takeIf { timerViewModel.hasAnswered } }
+            .filterNotNull().drop(1).collect { timelineViewModel.refreshIntervals() }
     }
 
     // New tags should be suggested right away. The first load is the view model's own.
     LaunchedEffect(Unit) {
-        snapshotFlow { timerViewModel.activeInterval to timelineViewModel.changes }.drop(1).collect { tagViewModel.refreshTags() }
+        snapshotFlow { (timerViewModel.activeInterval to timelineViewModel.changes).takeIf { timerViewModel.hasAnswered } }
+            .filterNotNull().drop(1).collect { tagViewModel.refreshTags() }
     }
     LaunchedEffect(timelineViewModel.intervals) { tagViewModel.noticeTags(timelineViewModel.intervals) }
 
@@ -157,7 +176,8 @@ fun main() {
     }
 
     // Fetch recent tag combinations for tray quick-start menu
-    LaunchedEffect(timerViewModel.isRunning) {
+    LaunchedEffect(timerViewModel.hasAnswered, timerViewModel.isRunning) {
+        if (!timerViewModel.hasAnswered) return@LaunchedEffect
         appState.timewCli.exportIntervals(":week")
             .onSuccess { intervals ->
                 recentTagSets = intervals
@@ -192,7 +212,7 @@ fun main() {
                 position = WindowPosition.Aligned(Alignment.Center)
             )
         ) {
-            TimewGuiTheme(appState.theme, darkTheme = appState.isDarkTheme ?: isSystemInDarkTheme()) {
+            TimewGuiTheme(appState.theme, darkTheme = appState.isDark) {
                 IdleDialog(
                     idleDurationMinutes = idleViewModel.idleDurationMinutes,
                     onKeepTracking = { idleViewModel.keepTracking() },
@@ -274,7 +294,7 @@ fun main() {
         icon = appIcon,
         state = windowState
     ) {
-        TimewGuiTheme(appState.theme, darkTheme = appState.isDarkTheme ?: isSystemInDarkTheme()) {
+        TimewGuiTheme(appState.theme, darkTheme = appState.isDark) {
             val snackbarHostState = remember { SnackbarHostState() }
             val tagPalette = LocalTimewColors.current.tagColors
             SideEffect { tagViewModel.usePalette(tagPalette) }
@@ -289,15 +309,19 @@ fun main() {
                 }
             }
 
-            LaunchedEffect(appState.errorMessage) {
-                appState.errorMessage?.let { message ->
-                    snackbarHostState.showSnackbar(
-                        message = message,
-                        withDismissAction = true,
-                        duration = SnackbarDuration.Long
-                    )
-                    appState.clearError()
-                }
+            var messageHasFocus by remember { mutableStateOf(false) }
+            val timerButtonFocus = remember { FocusRequester() }
+            val focusScope = rememberCoroutineScope()
+            LaunchedEffect(appState.message) {
+                val message = appState.message ?: return@LaunchedEffect
+                snackbarHostState.showSnackbar(
+                    message = message.text,
+                    withDismissAction = true,
+                    // The screens say themselves when they are out of date
+                    duration = if (message.answersAction) SnackbarDuration.Indefinite else SnackbarDuration.Long
+                )
+                if (messageHasFocus) focusScope.launch { timerButtonFocus.requestSoon() }
+                appState.clear(message)
             }
 
             BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
@@ -323,7 +347,8 @@ fun main() {
                         onRetry = {
                             timerViewModel.refreshActiveState()
                             timelineViewModel.refreshIntervals()
-                        }
+                        },
+                        buttonModifier = Modifier.focusRequester(timerButtonFocus)
                     )
                     when (appState.currentScreen) {
                         Screen.DASHBOARD -> DashboardScreen(
@@ -389,8 +414,21 @@ fun main() {
 
             SnackbarHost(snackbarHostState, Modifier.align(Alignment.BottomCenter)) { data ->
                 val colors = LocalTimewColors.current
+                // Screen readers only read out what gets the focus
+                val focus = remember { FocusRequester() }
+                var focused by remember { mutableStateOf(false) }
+                LaunchedEffect(data) { if (appState.message?.answersAction == true) focus.requestSoon() }
                 Snackbar(
                     snackbarData = data,
+                    modifier = Modifier
+                        .onFocusChanged { focused = it.isFocused; messageHasFocus = it.hasFocus }
+                        .focusRequester(focus)
+                        .onKeyEvent { event ->
+                            (event.key == Key.Escape && event.type == KeyEventType.KeyDown).also { if (it) data.dismiss() }
+                        }
+                        .then(if (focused) Modifier.border(2.dp, colors.accentText, RoundedCornerShape(4.dp)) else Modifier)
+                        .focusable()
+                        .semantics { contentDescription = data.visuals.message },
                     containerColor = colors.textPrimary,
                     contentColor = colors.bgPrimary,
                     dismissActionContentColor = colors.bgPrimary

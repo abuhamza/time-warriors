@@ -3,20 +3,27 @@ package com.timewgui.viewmodel
 import com.timewgui.domain.cli.ScriptedTimew
 import com.timewgui.domain.model.Interval
 import com.timewgui.domain.model.TimewarriorDateFormat
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.test.resetMain
-import kotlinx.coroutines.test.setMain
-import kotlinx.datetime.LocalDateTime
-import kotlinx.datetime.TimeZone
-import kotlinx.datetime.toInstant
-import org.junit.jupiter.api.io.TempDir
 import java.io.File
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.setMain
+import kotlinx.datetime.LocalDateTime
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.toInstant
+import org.junit.jupiter.api.io.TempDir
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class UpdateIntervalTest {
@@ -50,7 +57,8 @@ class UpdateIntervalTest {
     ): List<String> {
         val timew = ScriptedTimew(dir, body, listOf(current))
         val vm = TimelineViewModel(timew.cli()) { errors += it }
-        timew.awaitCalls(1) // the initial refresh
+        vm.refreshIntervals()
+        timew.awaitCalls(1) // the first load
         vm.action()
         val calls = timew.awaitCalls(expected + 3)
         assertEquals("export", calls[1], "should first look up the current ID: $calls")
@@ -129,12 +137,27 @@ class UpdateIntervalTest {
     }
 
     @Test
-    fun `stops at the first failure, reports it and still refreshes`() {
+    fun `stops at the first failure, returns it and still refreshes`() {
+        lateinit var change: Deferred<Result<Unit>>
         val commands = commandsFor(1, "[ \"$1\" = modify ] && echo 'No overlap' && exit 255\nexit 0") {
-            updateInterval(morning, at("06:00"), at("07:00"), listOf("b"), "note")
+            change = updateInterval(morning, at("06:00"), at("07:00"), listOf("b"), "note")
         }
         assertEquals(listOf("modify start @1 ${utc("2026-01-15T06:00")}"), commands)
-        assertEquals(listOf("timew modify failed: No overlap"), errors)
+        assertEquals("timew modify failed: No overlap", runBlocking { change.await() }.exceptionOrNull()?.message)
+        assertEquals(emptyList(), errors) // the panel shows it
+    }
+
+    @Test
+    fun `a failure is reported when the form that would show it was closed`() = runBlocking<Unit> {
+        val vm = TimelineViewModel(StubTimewCli()) { errors += it }
+        val change = CompletableDeferred<Result<Unit>>()
+        val form = launch(start = CoroutineStart.UNDISPATCHED) { vm.awaitOrReport(change) }
+        form.cancelAndJoin()
+        change.complete(Result.failure(Exception("refused")))
+        assertEquals(listOf("refused"), errors)
+
+        assertTrue(vm.awaitOrReport(change).isFailure)
+        assertEquals(1, errors.size)
     }
 
     @Test

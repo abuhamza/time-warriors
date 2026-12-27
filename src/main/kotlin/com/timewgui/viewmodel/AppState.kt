@@ -19,6 +19,9 @@ import java.util.prefs.Preferences
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.hours
 
+/** Something that went wrong. A message that [answersAction] stays until it is dismissed. */
+data class Message(val text: String, val answersAction: Boolean)
+
 class AppState {
     private val prefs = Preferences.userNodeForPackage(AppState::class.java)
     private val json = Json { ignoreUnknownKeys = true }
@@ -45,8 +48,14 @@ class AppState {
     var landscapeFollowsClock: Boolean by mutableStateOf(prefs.getBoolean(PREF_LANDSCAPE_FOLLOWS_CLOCK, true))
         private set
 
-    var errorMessage: String? by mutableStateOf(null)
-        private set
+    /** Whether the desktop is dark, or null if it doesn't tell. */
+    var systemIsDark: Boolean? by mutableStateOf(null)
+
+    val isDark: Boolean get() = isDarkTheme ?: systemIsDark ?: false
+
+    /** Shown one after the other. */
+    private var messages: List<Message> by mutableStateOf(emptyList())
+    val message: Message? get() = messages.firstOrNull()
 
     var idleDetectionEnabled: Boolean by mutableStateOf(prefs.getBoolean(PREF_IDLE_ENABLED, true))
 
@@ -170,7 +179,7 @@ class AppState {
 
     fun updateDefaultContextTags(tags: List<String>) {
         defaultContextTags = tags
-        prefs.put(PREF_DEFAULT_CONTEXT_TAGS, tags.joinToString(","))
+        prefs.put(PREF_DEFAULT_CONTEXT_TAGS, encodeTags(tags))
         runCatching { prefs.flush() } // Java tries again later
     }
 
@@ -230,10 +239,7 @@ class AppState {
         }
     }
 
-    private fun loadDefaultContextTags(): List<String> {
-        val raw = prefs.get(PREF_DEFAULT_CONTEXT_TAGS, "")
-        return if (raw.isBlank()) emptyList() else raw.split(",")
-    }
+    private fun loadDefaultContextTags(): List<String> = decodeTags(prefs.get(PREF_DEFAULT_CONTEXT_TAGS, ""))
 
     private fun loadExcludedDateRanges(): List<ExcludedDateRange> {
         val raw = prefs.getLongText(PREF_EXCLUDED_DATE_RANGES)
@@ -257,12 +263,13 @@ class AppState {
         balanceStart = overtimeStartDate.takeIf { overtimeEnabled }
     )
 
-    fun showError(message: String?) {
-        errorMessage = message
+    /** [answersAction] if something failed that the user has just asked for. That doesn't wait for other messages. */
+    fun showError(text: String, answersAction: Boolean = true) {
+        messages = (messages.filter { it.text != text } + Message(text, answersAction)).sortedByDescending { it.answersAction }
     }
 
-    fun clearError() {
-        errorMessage = null
+    fun clear(message: Message) {
+        messages = messages - message
     }
 
     companion object {

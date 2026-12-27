@@ -106,6 +106,12 @@ fun TagSelector(
     val offerNew = query.isNotEmpty() && query !in availableTags && query !in selectedTags
     val options = if (offerNew) suggestions + query else suggestions
 
+    val fieldState = when {
+        !isDropdownExpanded || options.isEmpty() -> "Add tag"
+        highlighted in options.indices -> "Add tag. ${options[highlighted]}, ${highlighted + 1} of ${options.size}"
+        else -> "Add tag. ${if (options.size == 1) "1 suggestion" else "${options.size} suggestions"}, arrow keys pick one"
+    }
+
     fun closeSuggestions() {
         isDropdownExpanded = false
         highlighted = -1
@@ -154,7 +160,10 @@ fun TagSelector(
                 selectedTags.forEach { tag ->
                     TagChip(
                         tag = tag,
-                        onRemove = { onTagRemoved(tag) },
+                        onRemove = {
+                            onTagRemoved(tag)
+                            focusRequester.requestFocus() // the button goes with the tag
+                        },
                         colors = colors
                     )
                 }
@@ -174,7 +183,8 @@ fun TagSelector(
                     .bringIntoViewRequester(fieldIntoView)
                     .focusRequester(focusRequester)
                     .onFocusChanged { focused = it.isFocused }
-                    .semantics { contentDescription = "Add tag" }
+                    // Screen readers aren't told about the list below, which never has the focus
+                    .semantics { contentDescription = fieldState }
                     .onPreviewKeyEvent { it.type == KeyEventType.KeyDown && onKey(it.key) }
                     .border(
                         width = if (focused) 2.dp else 1.dp,

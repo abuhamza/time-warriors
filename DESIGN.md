@@ -250,7 +250,7 @@ Tide is pale water, deep sea blue and one chart magenta. African Savanna is crea
 | textSecondary | #2E5564 | #A8CBD6 | #6B4A30 | #DDBB97 |
 | textTertiary | #41636F | #8DB5C2 | #6F5035 | #D0AB87 |
 | accent | #A3155F | #F58AC0 | #D4760A | #D4760A |
-| onAccent | #FFFFFF | #2B0418 | #2D1B0E | #1A0F08 |
+| onAccent | #FFFFFF | #2B0418 | #1A0F08 | #1A0F08 |
 | selected | #0B3A4A | #E3F1F5 | #5A3820 | #F5E6D0 |
 | onSelected | #FFFFFF | #08222B | #FFF8ED | #2D1B0E |
 | accentText | #A3155F | #F58AC0 | #8F4A00 | #F0A050 |
@@ -270,7 +270,7 @@ Tide is pale water, deep sea blue and one chart magenta. African Savanna is crea
 | rail | #0B3A4A | #051820 | #F0E0CC | #1A0F08 |
 | railText | #CFE6EC | #A8CBD6 | #6B4A30 | #C4956A |
 | railTitle | #FFFFFF | #E3F1F5 | #2D1B0E | #F5E6D0 |
-| railSelected | #E3F1F5 | #1B4654 | #5A3820 | #533B28 |
+| railSelected | #E3F1F5 | #38717F | #5A3820 | #87603C |
 | onRailSelected | #0B3A4A | #E3F1F5 | #FFF8ED | #F5E6D0 |
 | balanceAbove | #6FC1D6 | #2F8FA8 | #E8952A | #B0620A |
 | balanceBelow | #E9A8CB | #9C3F74 | #D98A7A | #B0503F |
@@ -330,7 +330,7 @@ The smallest window is 720 x 520dp. Below these widths the layout drops somethin
 | Window 900dp wide | Sidebar shows icons only, and can't be expanded |
 | Timeline page 860dp wide | Edit panel lies over the page instead of beside it |
 | Task row 860dp wide | Tags move under the title, the note is left out |
-| Interval table 640dp wide | Note column is left out |
+| Interval table 640dp wide | The note goes under the tags |
 | Home page 620dp high | Landscape is 56dp high instead of 130dp |
 
 Rows of controls wrap (`FlowRow`), long tags and notes end in an ellipsis.
@@ -379,6 +379,11 @@ Compact and flat (`TimewButton`, 36dp high, 6dp radius, 14dp side padding, optio
 
 ### Dialogs
 `TimewDialog` is the only dialog frame: a title, the content, a dismiss button (usually Cancel) and one confirming action. Escape cancels. The idle prompt is a small window of its own. The confirming button names the action.
+
+### Messages and lost focus
+- **Failed action:** a message at the bottom that takes the focus, so that screen readers read it, and stays until it is dismissed. Where a form shows the reason itself, there is no message.
+- **Failed refresh:** `StaleNotice` on the screen, with "Try again". The message for it goes away by itself.
+- **Control that disappears or is disabled by its use:** give the focus to a neighbour with `requestSoon()`.
 
 ### Navigation
 - **Sidebar:** 200dp, or 56dp with icons and tooltips. Rows are 40dp high. The current screen has the `railSelected` fill.

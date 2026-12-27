@@ -50,6 +50,7 @@ import com.timewgui.ui.components.IntervalRow
 import com.timewgui.ui.components.Notice
 import com.timewgui.ui.components.SavannaBanner
 import com.timewgui.ui.components.SegmentedChoice
+import com.timewgui.ui.components.StaleNotice
 import com.timewgui.ui.components.TableSheet
 import com.timewgui.ui.components.TargetBar
 import com.timewgui.ui.components.TimewButton
@@ -59,6 +60,7 @@ import com.timewgui.ui.components.capGap
 import com.timewgui.ui.components.formatDay
 import com.timewgui.ui.components.formatDurationCompact
 import com.timewgui.ui.components.formatSignedDuration
+import com.timewgui.ui.components.rememberMinute
 import com.timewgui.ui.components.rememberToday
 import com.timewgui.ui.components.requestSoon
 import com.timewgui.ui.components.rowButton
@@ -112,7 +114,9 @@ fun DashboardScreen(
     }
     // Also when the window gets the focus: days before this week may have been changed in the terminal
     val isFocused = LocalWindowInfo.current.isWindowFocused
-    LaunchedEffect(today, isFocused, runningMinutes, timelineViewModel.intervals) { overtimeViewModel.refresh() }
+    val minute by rememberMinute(timerViewModel)
+    val ready = timerViewModel.hasAnswered && !timelineViewModel.isLoading // else it would load several times at the start
+    LaunchedEffect(ready, today, isFocused, minute, timelineViewModel.intervals) { if (ready) overtimeViewModel.refresh() }
 
     val todayIntervals = remember(timelineViewModel.intervals, today) { timelineViewModel.getIntervalsForDate(today) }
     val loaded = !timelineViewModel.loadFailed && !(timelineViewModel.isLoading && timelineViewModel.intervals.isEmpty())
@@ -161,17 +165,13 @@ fun DashboardScreen(
                 Column(Modifier.padding(horizontal = 20.dp).padding(top = 16.dp)) {
                     if (timelineViewModel.refreshFailed || appState.overtimeEnabled && overtimeViewModel.loadFailed) {
                         val nothing = !loaded && (!appState.overtimeEnabled || overtimeViewModel.entries.isEmpty())
-                        Column(Modifier.padding(bottom = 12.dp)) {
-                            Notice(
-                                Icons.Outlined.Warning, colors.destructive,
-                                if (nothing) "Your time couldn't be loaded." else "Couldn't refresh. These figures may be out of date."
-                            ) {
-                                TimewButton("Try again", onClick = {
-                                    timerViewModel.refreshActiveState()
-                                    timelineViewModel.refreshIntervals()
-                                    overtimeViewModel.refresh()
-                                })
-                            }
+                        StaleNotice(
+                            Modifier.padding(bottom = 12.dp),
+                            if (nothing) "Your time couldn't be loaded." else "Couldn't refresh. These figures may be out of date."
+                        ) {
+                            timerViewModel.refreshActiveState()
+                            timelineViewModel.refreshIntervals()
+                            overtimeViewModel.refresh()
                         }
                     }
                     if (appState.overtimeEnabled) {

@@ -29,10 +29,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.semantics.CollectionInfo
 import androidx.compose.ui.semantics.CollectionItemInfo
 import androidx.compose.ui.semantics.Role
@@ -53,6 +56,7 @@ import com.timewgui.ui.components.TimewCard
 import com.timewgui.ui.components.TimewDialog
 import com.timewgui.ui.components.TimewIconButton
 import com.timewgui.ui.components.focusRing
+import com.timewgui.ui.components.requestSoon
 import com.timewgui.ui.components.shortName
 import com.timewgui.ui.theme.LocalTimewColors
 import com.timewgui.ui.theme.TimewDimensions
@@ -60,6 +64,7 @@ import com.timewgui.ui.theme.TimewTypography
 import com.timewgui.viewmodel.AppState
 import com.timewgui.viewmodel.OvertimeViewModel
 import kotlin.time.Clock
+import kotlinx.coroutines.launch
 import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
@@ -195,14 +200,22 @@ internal fun DaysOffCard(appState: AppState, overtimeViewModel: OvertimeViewMode
     val colors = LocalTimewColors.current
     val ranges = remember(appState.excludedDateRanges) { appState.excludedDateRanges.sortedByDescending { it.start } }
     var removing by remember { mutableStateOf<ExcludedDateRange?>(null) }
+    var added by remember { mutableStateOf<String?>(null) }
+    // Takes the focus when the row or button that was used is gone or disabled
+    val formFocus = remember { FocusRequester() }
+    val scope = rememberCoroutineScope()
 
     TimewCard(title = "Days off") {
         SettingHint("Vacation, holidays and sick days. They have no target, so nothing is missing on them.")
         // Above the list, which may become long
-        DaysOffForm(ranges) { range ->
+        DaysOffForm(ranges, formFocus) { range ->
             appState.addExcludedDateRange(range)
             overtimeViewModel.refresh()
+            added = "Added ${formatDays(range)}."
+            formFocus.requestFocus()
         }
+        // The list below may be out of view
+        added?.let { SettingHint(it, Modifier.padding(top = 8.dp)) }
         Column(
             Modifier.padding(top = 16.dp).semantics { collectionInfo = CollectionInfo(rowCount = ranges.size, columnCount = 1) }
         ) {
@@ -229,6 +242,8 @@ internal fun DaysOffCard(appState: AppState, overtimeViewModel: OvertimeViewMode
                 appState.removeExcludedDateRange(range)
                 overtimeViewModel.refresh()
                 removing = null
+                added = null
+                scope.launch { formFocus.requestSoon() }
             },
             onDismiss = { removing = null }
         ) {
@@ -278,7 +293,7 @@ private fun DaysOffRow(range: ExcludedDateRange, onRemove: () -> Unit, modifier:
 
 /** Adds days off. The texts stay when something is wrong with them. */
 @Composable
-private fun DaysOffForm(existing: List<ExcludedDateRange>, onAdd: (ExcludedDateRange) -> Unit) {
+private fun DaysOffForm(existing: List<ExcludedDateRange>, focus: FocusRequester, onAdd: (ExcludedDateRange) -> Unit) {
     var first by remember { mutableStateOf("") }
     var last by remember { mutableStateOf("") }
     var label by remember { mutableStateOf("") }
@@ -299,7 +314,7 @@ private fun DaysOffForm(existing: List<ExcludedDateRange>, onAdd: (ExcludedDateR
 
     Column(Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         SettingRow("First day") {
-            DayInput(first, { first = it; errors = null }, "First day off", "e.g. 24 Nov 2026", errors?.firstError, onEnter = { add() })
+            DayInput(first, { first = it; errors = null }, "First day off", "e.g. 24 Nov 2026", errors?.firstError, onEnter = { add() }, modifier = Modifier.focusRequester(focus))
         }
         SettingRow("Last day") {
             DayInput(last, { last = it; errors = null }, "Last day off", "Same day", errors?.lastError, onEnter = { add() })
@@ -327,7 +342,8 @@ private fun DayInput(
     label: String,
     placeholder: String,
     error: String?,
-    onEnter: () -> Unit
+    onEnter: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     // Only complains once the user has left the field
     var leaveError by remember { mutableStateOf<String?>(null) }
@@ -347,7 +363,7 @@ private fun DayInput(
                 }
             },
             onEnter = onEnter,
-            modifier = Modifier.width(DateFieldWidth)
+            modifier = modifier.width(DateFieldWidth)
         )
         DatePickerButton("Pick ${label.lowercase()}", parsed?.value, onPick = { leaveError = null; onChange(formatDayInput(it)) })
     }

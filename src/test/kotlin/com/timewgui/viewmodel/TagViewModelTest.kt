@@ -43,7 +43,7 @@ class TagViewModelTest {
     fun `only intervals with an unknown tag load the tags again`() = runTest(testDispatcher) {
         var loads = 0
         stubCli.onExport = { loads++ }
-        val vm = TagViewModel(stubCli)
+        val vm = TagViewModel(stubCli, testDispatcher)
         advanceUntilIdle()
         vm.noticeTags(sampleIntervals)
         advanceUntilIdle()
@@ -59,7 +59,7 @@ class TagViewModelTest {
 
     @Test
     fun `archiveTag and unarchiveTag toggle`() = runTest(testDispatcher) {
-        val vm = TagViewModel(stubCli)
+        val vm = TagViewModel(stubCli, testDispatcher)
         advanceUntilIdle()
 
         vm.archiveTag("meeting")
@@ -76,26 +76,26 @@ class TagViewModelTest {
     @Test
     fun `an archived tag with a comma is still archived after a restart`() = runTest(testDispatcher) {
         val tag = "Meier, Schmidt & Co"
-        TagViewModel(stubCli).archiveTag(tag)
+        TagViewModel(stubCli, testDispatcher).archiveTag(tag)
 
-        val restarted = TagViewModel(stubCli)
+        val restarted = TagViewModel(stubCli, testDispatcher)
         assertTrue(restarted.isTagArchived(tag))
         assertFalse(restarted.isTagArchived("Meier"))
         restarted.unarchiveTag(tag)
-        assertFalse(TagViewModel(stubCli).isTagArchived(tag))
+        assertFalse(TagViewModel(stubCli, testDispatcher).isTagArchived(tag))
     }
 
     @Test
     fun `archived tags stored by earlier versions are read`() {
-        assertEquals(setOf("docs", "design system"), decodeArchivedTags("docs,design system"))
-        assertEquals(emptySet(), decodeArchivedTags(""))
+        assertEquals(listOf("docs", "design system"), decodeTags("docs,design system"))
+        assertEquals(emptyList(), decodeTags(""))
     }
 
     @Test
     fun `a failed load is told apart from having no tags`() = runTest(testDispatcher) {
         stubCli.exportResult = Result.failure(Exception("broken"))
         val errors = mutableListOf<String>()
-        val vm = TagViewModel(stubCli) { errors += it }
+        val vm = TagViewModel(stubCli, testDispatcher) { errors += it }
         advanceUntilIdle()
 
         assertTrue(vm.loadFailed)

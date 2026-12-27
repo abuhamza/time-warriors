@@ -1,6 +1,5 @@
 package com.timewgui.ui.theme
 
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -27,7 +26,7 @@ object TimewDimensions {
 @Composable
 fun TimewGuiTheme(
     theme: AppTheme = AppTheme.DEFAULT,
-    darkTheme: Boolean = isSystemInDarkTheme(),
+    darkTheme: Boolean,
     content: @Composable () -> Unit,
 ) {
     val timewColors = theme.colors(darkTheme)

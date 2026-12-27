@@ -111,11 +111,7 @@ fun buildReport(
     now: Instant,
     tz: TimeZone
 ): Report {
-    val entries = intervals.sortedBy { it.start }
-        .flatMap { it.pieces(period, now, tz) }
-        .groupBy({ it.first }, { it.second })
-        .toSortedMap()
-        .flatMap { (_, ofDay) -> ofDay.withWholeMinutes() }
+    val entries = intervals.entriesPerDay(period.start, period.end, now, tz)
     val workedOn = entries.groupBy { it.date }.mapValues { (_, ofDay) -> ofDay.sumDurations { it.worked } }
 
     val days = generateSequence(period.start) { it.nextDay() }
@@ -131,12 +127,20 @@ fun buildReport(
     return Report(period, today, rules.balanceStart, total, spans, entries, tagShares(entries, total.worked), rules.weekTarget(period))
 }
 
-/** The parts of this interval on each day of [period], with their exact duration. */
-private fun Interval.pieces(period: ReportPeriod, now: Instant, tz: TimeZone): List<Pair<LocalDate, ReportEntry>> {
+/** What was tracked from [first] to [lastDay], cut at midnight, in whole minutes that add up to each day's total. */
+internal fun List<Interval>.entriesPerDay(first: LocalDate, lastDay: LocalDate, now: Instant, tz: TimeZone): List<ReportEntry> =
+    sortedBy { it.start }
+        .flatMap { it.pieces(first, lastDay, now, tz) }
+        .groupBy({ it.first }, { it.second })
+        .toSortedMap()
+        .flatMap { (_, ofDay) -> ofDay.withWholeMinutes() }
+
+/** The parts of this interval on each day from [first] to [lastDay], with their exact duration. */
+private fun Interval.pieces(first: LocalDate, lastDay: LocalDate, now: Instant, tz: TimeZone): List<Pair<LocalDate, ReportEntry>> {
     val last = end ?: maxOf(now, start)
     val pieces = mutableListOf<Pair<LocalDate, ReportEntry>>()
-    var date = maxOf(start.toLocalDateTime(tz).date, period.start)
-    while (date <= period.end) {
+    var date = maxOf(start.toLocalDateTime(tz).date, first)
+    while (date <= lastDay) {
         val dayStart = date.atStartOfDayIn(tz)
         val dayEnd = date.nextDay().atStartOfDayIn(tz)
         val startsHere = start >= dayStart

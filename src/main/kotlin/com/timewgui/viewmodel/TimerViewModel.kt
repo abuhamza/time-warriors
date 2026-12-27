@@ -20,6 +20,8 @@ import kotlinx.coroutines.launch
 
 class TimerViewModel(
     private val timewCli: TimewCli,
+    /** For what goes wrong while something is loaded that the user didn't ask for. */
+    private val onLoadError: ((String) -> Unit)? = null,
     private val onError: (String) -> Unit = {}
 ) {
     var activeInterval: Interval? by mutableStateOf(null)
@@ -34,6 +36,10 @@ class TimerViewModel(
 
     /** True while timew can't be asked. Then [activeInterval] may be out of date, and null doesn't mean that none runs. */
     var loadFailed: Boolean by mutableStateOf(false)
+        private set
+
+    /** False until timew has answered for the first time, or failed to. */
+    var hasAnswered: Boolean by mutableStateOf(false)
         private set
 
     var isStopping: Boolean by mutableStateOf(false)
@@ -102,9 +108,10 @@ class TimerViewModel(
             }
             .onFailure { e ->
                 // Once is enough when every poll fails
-                if (!loadFailed) onError(e.message ?: "Failed to get active state")
+                if (!loadFailed) (onLoadError ?: onError)(e.message ?: "Failed to get active state")
                 loadFailed = true
             }
+        hasAnswered = true
     }
 
     fun cancel() = job.cancel()

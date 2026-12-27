@@ -5,22 +5,29 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.timewgui.domain.RecurrenceEngine
 import com.timewgui.domain.cli.TimewCli
-import com.timewgui.domain.timeByTask
 import com.timewgui.domain.model.RecurrenceRule
 import com.timewgui.domain.model.Task
 import com.timewgui.domain.model.TaskStatus
 import com.timewgui.domain.repository.TaskRepository
+import com.timewgui.domain.timeByTask
+import java.io.File
 import java.time.LocalDate
+import kotlin.time.Clock
+import kotlin.time.Duration
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
-import kotlin.time.Clock
-import kotlin.time.Duration
+import kotlinx.coroutines.withContext
 
 class TaskViewModel(
     private val taskRepository: TaskRepository,
     private val timewCli: TimewCli,
+    /** Where all entries are added up. */
+    private val worker: CoroutineDispatcher = Dispatchers.Default,
+    /** For what goes wrong while something is loaded that the user didn't ask for. */
+    private val onLoadError: ((String) -> Unit)? = null,
     private val onError: (String) -> Unit = {}
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -31,6 +38,15 @@ class TaskViewModel(
     var timePerTask: Map<String, Duration> by mutableStateOf(emptyMap())
         private set
 
+    /** True when the last load failed, so that [timePerTask] is missing or out of date. */
+    var timesFailed: Boolean by mutableStateOf(false)
+        private set
+
+    /** Where the stored tasks are, if they can't be read. */
+    val unreadableFile: File? get() = taskRepository.unreadableFile
+
+    private val refresher = Refresher(scope, ::loadTimes)
+    private var isStarting = false
     private var lastStartedTaskId: String? by mutableStateOf(null)
 
     init {
@@ -40,7 +56,7 @@ class TaskViewModel(
 
     private fun loadTasks() {
         tasks = taskRepository.load()
-        taskRepository.unreadableFile?.let { onError("Your tasks could not be read. The file was kept as $it") }
+        taskRepository.unreadableFile?.let { (onLoadError ?: onError)("Your tasks could not be read. The file was kept as $it") }
     }
 
     fun generateInstancesForToday() {
@@ -117,6 +133,8 @@ class TaskViewModel(
     }
 
     fun startTimerForTask(task: Task, timerViewModel: TimerViewModel) {
+        if (isStarting) return
+        isStarting = true
         scope.launch {
             timewCli.start(tags = (task.contextTags + task.tag).distinct())
                 .onSuccess {
@@ -127,6 +145,7 @@ class TaskViewModel(
                 .onFailure { e ->
                     onError(e.message ?: "Failed to start timer for task")
                 }
+            isStarting = false
         }
     }
 
@@ -143,11 +162,19 @@ class TaskViewModel(
     }
 
     fun refreshTimeAggregation() {
-        scope.launch {
-            timewCli.exportIntervals()
-                .onSuccess { intervals -> timePerTask = timeByTask(tasks, intervals, Clock.System.now()) }
-                .onFailure { e -> onError(e.message ?: "Failed to load time aggregation") }
-        }
+        refresher.request()
+    }
+
+    private suspend fun loadTimes() {
+        val result = timewCli.exportIntervals()
+        result
+            .onSuccess { intervals ->
+                val current = tasks
+                timePerTask = withContext(worker) { timeByTask(current, intervals, Clock.System.now()) }
+            }
+            // Once is enough when every refresh fails
+            .onFailure { e -> if (!timesFailed) (onLoadError ?: onError)(e.message ?: "Failed to load the time of your tasks") }
+        timesFailed = result.isFailure
     }
 
     /** Time is counted by tag, so two tasks with the same title need different ones. */

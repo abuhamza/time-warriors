@@ -13,24 +13,28 @@ import com.timewgui.ui.theme.AppTheme
 import com.timewgui.ui.theme.TAG_COLOR_SLOTS
 import java.util.UUID
 import java.util.prefs.Preferences
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 
 private const val ARCHIVED_TAGS_KEY = "archived_tags"
 
 /** Tags may contain any character, so they are stored as JSON. */
-internal fun encodeArchivedTags(tags: Set<String>): String = Json.encodeToString(tags)
+internal fun encodeTags(tags: Collection<String>): String = Json.encodeToString(tags)
 
 /** Also reads the comma-separated list that versions up to 1.3 stored. */
-internal fun decodeArchivedTags(stored: String): Set<String> =
-    runCatching { Json.decodeFromString<Set<String>>(stored) }
-        .getOrElse { stored.split(",").filter { it.isNotBlank() }.toSet() }
+internal fun decodeTags(stored: String): List<String> =
+    runCatching { Json.decodeFromString<List<String>>(stored) }
+        .getOrElse { stored.split(",").filter { it.isNotBlank() } }
 
 class TagViewModel(
     private val timewCli: TimewCli,
+    /** Where all entries are added up. */
+    private val worker: CoroutineDispatcher = Dispatchers.Default,
     private val onError: (String) -> Unit = {}
 ) {
     /** Every tag that was ever used, with what was tracked. Null until it was loaded once. */
@@ -76,7 +80,7 @@ class TagViewModel(
     private suspend fun load() {
         timewCli.exportIntervals(range = null, tags = emptyList())
             .onSuccess { intervals ->
-                usage = tagUsage(intervals)
+                usage = withContext(worker) { tagUsage(intervals) }
                 loadFailed = false
                 assignSlots(availableTags)
             }
@@ -131,12 +135,12 @@ class TagViewModel(
 
     private fun persistArchivedTags() {
         val prefs = Preferences.userNodeForPackage(TagViewModel::class.java)
-        prefs.put(ARCHIVED_TAGS_KEY, encodeArchivedTags(archivedTags))
+        prefs.put(ARCHIVED_TAGS_KEY, encodeTags(archivedTags))
         runCatching { prefs.flush() } // Java tries again later
     }
 
     private fun loadArchivedTags(): Set<String> {
         val prefs = Preferences.userNodeForPackage(TagViewModel::class.java)
-        return decodeArchivedTags(prefs.get(ARCHIVED_TAGS_KEY, ""))
+        return decodeTags(prefs.get(ARCHIVED_TAGS_KEY, "")).toSet()
     }
 }

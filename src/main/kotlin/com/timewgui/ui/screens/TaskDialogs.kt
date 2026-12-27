@@ -114,6 +114,8 @@ internal fun TaskDialog(
         }
     }
 
+    LaunchedEffect(title, tags, pendingTag, note, status, repeats, repeat) { failure = null }
+
     val rule = if (repeats) repeat.toRule() else null
     val valid = title.isNotBlank() && (!repeats || rule != null)
 

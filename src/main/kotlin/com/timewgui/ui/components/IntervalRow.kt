@@ -21,6 +21,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -31,13 +32,13 @@ import androidx.compose.ui.unit.dp
 import com.timewgui.domain.model.Interval
 import com.timewgui.ui.theme.LocalTimewColors
 import com.timewgui.ui.theme.TimewTypography
-import kotlinx.datetime.TimeZone
-import kotlinx.datetime.toLocalDateTime
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Instant
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.toLocalDateTime
 
-/** Below this width the table drops its note column. */
+/** Below this width the note goes under the tags. */
 private val WideTable = 640.dp
 
 /**
@@ -82,7 +83,7 @@ fun IntervalRow(
             note = interval.annotation,
             color = colors.textOnCardPrimary,
             action = action
-        ) {
+        ) { wide ->
             Row(verticalAlignment = Alignment.CenterVertically) {
                 TagSwatch(interval.tags.firstOrNull()?.let(getTagColor))
                 Spacer(Modifier.width(9.dp))
@@ -94,6 +95,15 @@ fun IntervalRow(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
+                    if (!wide && !interval.annotation.isNullOrBlank()) {
+                        Text(
+                            interval.annotation,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.textOnCardSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                     if (outside.isNotEmpty()) {
                         Text(
                             outside,
@@ -122,7 +132,11 @@ fun GapRow(start: Instant, end: Instant, onFill: (() -> Unit)?, modifier: Modifi
         modifier = modifier,
         action = {
             if (onFill != null) {
-                TimewButton("Fill", onClick = onFill, modifier = Modifier.height(30.dp), kind = ButtonKind.SECONDARY)
+                TimewButton(
+                    "Fill", onClick = onFill, kind = ButtonKind.SECONDARY,
+                    modifier = Modifier.height(30.dp)
+                        .semantics { contentDescription = "Fill ${formatInstantToTime(start)} to ${formatInstantToTime(end)}" }
+                )
             }
         }
     ) {
@@ -140,7 +154,8 @@ private fun TableRow(
     color: Color,
     modifier: Modifier = Modifier,
     action: @Composable () -> Unit,
-    what: @Composable () -> Unit
+    /** Gets whether the note has its own column. */
+    what: @Composable (wide: Boolean) -> Unit
 ) {
     BoxWithConstraints(modifier.fillMaxWidth()) {
         val wide = maxWidth >= WideTable
@@ -150,7 +165,7 @@ private fun TableRow(
         ) {
             TimeCell(start, if (wide) 84.dp else 56.dp, color)
             TimeCell(end, if (wide) 84.dp else 56.dp, color)
-            Box(Modifier.weight(1f).padding(end = 12.dp)) { what() }
+            Box(Modifier.weight(1f).padding(end = 12.dp)) { what(wide) }
             if (wide) {
                 Text(
                     text = note.orEmpty(),

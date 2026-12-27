@@ -39,7 +39,8 @@ class StaleIntervalTest {
     private fun changes(current: List<Interval>, action: TimelineViewModel.() -> Unit): List<String> {
         val timew = ScriptedTimew(dir, intervals = current)
         val vm = TimelineViewModel(timew.cli()) { errors += it }
-        timew.awaitCalls(1) // the initial refresh
+        vm.refreshIntervals()
+        timew.awaitCalls(1) // the first load
         vm.action()
         return timew.changesAfterExports()
     }
@@ -58,7 +59,8 @@ class StaleIntervalTest {
     fun `delete from a list loaded before the ids shifted targets the selected row`() {
         val timew = ScriptedTimew(dir, intervals = listOf(shown, other))
         val vm = TimelineViewModel(timew.cli()) { errors += it }
-        timew.awaitCalls(1) // the initial refresh
+        vm.refreshIntervals()
+        timew.awaitCalls(1) // the first load
         timew.setIntervals(afterTimerStart)
         vm.deleteInterval(vm.intervals.first { it.tags == listOf("a") })
         assertEquals(listOf("delete @3"), timew.changesAfterExports())
