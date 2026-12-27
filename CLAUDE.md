@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 TimewGUI is a Compose Multiplatform desktop GUI for the [Timewarrior](https://timewarrior.net/) CLI (`timew`). It provides visual time tracking while preserving full CLI data compatibility. The sidebar branding is "TimeTrackAI".
 
-- **Kotlin 2.1.20** / **Compose Multiplatform 1.10.1** (Desktop) / **JDK 21**
+- **Kotlin 2.5.0** / **Compose Multiplatform 1.13.0** (Desktop) / **JDK 21**
 - Root package: `com.timewgui`, entry point: `Main.kt`
 
 ## Build & Run Commands
@@ -119,8 +119,7 @@ The app has two themes, each light and dark: **Tide** (default) and **African Sa
 
 ## Known Gotchas
 
-- `kotlinx.datetime.Instant` is deprecated — use `kotlin.time.Instant` for new code
-- `Icons.Outlined.Label` is deprecated — use `Icons.AutoMirrored.Outlined.Label`
+- `kotlinx.datetime.Instant` no longer compiles — use `kotlin.time.Instant`
 - First macOS launch after full rebuild may crash with MetalRedrawer error — just run again
 - `timew` must be installed and on PATH
 - `timew` reads words such as `week`, `5min` or `@2` as dates or options, never as tags or annotations, and has no escape. Commands that store user text go through `executeStoring` in `TimewCli.kt`, which refuses them
