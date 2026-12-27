@@ -31,7 +31,7 @@
 ## Theme Architecture
 - `TimewColors` data class extends beyond Material3 with custom tokens: `bgPrimary/Secondary/Tertiary`, `accent`, `success`, `destructive`, `warning`, `cardSurface`, `textOnCardPrimary/Secondary/Tertiary`, `borderOnCard`
 - `TagColorPair` holds light/dark variants for each of the 8 tag color slots
-- Accessed via `LocalTimewColors.current` or `TimewTheme.colors`
+- Accessed via `LocalTimewColors.current`
 - `TimewDimensions` holds layout constants: sidebar widths, border radii, banner height
 - `TimewSpacing` provides 4px base grid unit
 

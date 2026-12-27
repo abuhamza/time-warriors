@@ -119,6 +119,15 @@ class PdfReportExporterTest {
     }
 
     @Test
+    fun `annotations and the tag note are written`() = runTest {
+        val annotated = row(listOf("a")).copy(annotation = "first line\nsecond line")
+        val text = textOf(export(report(listOf(annotated), listOf(TagTotal("a", "1h"))).copy(tagNote = "Tags overlap.")))
+
+        assertContains(text, "Note: first line second line")
+        assertContains(text, "Tags overlap.")
+    }
+
+    @Test
     fun `creates missing folders and replaces an earlier export`() = runTest {
         val target = File(dir, "new/folder/report.pdf")
         val exporter = PdfReportExporter()

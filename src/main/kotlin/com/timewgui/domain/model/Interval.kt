@@ -108,20 +108,4 @@ data class Interval(
             val endInstant = end ?: Clock.System.now()
             return endInstant - start
         }
-
-    /**
-     * Human-readable formatted duration (e.g., "2h 15m").
-     */
-    val durationFormatted: String
-        get() = formatDuration(duration)
-
-    companion object {
-        private fun formatDuration(duration: Duration): String {
-            val totalMinutes = duration.inWholeMinutes
-            if (totalMinutes < 60) return "${totalMinutes}m"
-            val hours = totalMinutes / 60
-            val minutes = totalMinutes % 60
-            return if (minutes == 0L) "${hours}h" else "${hours}h ${minutes}m"
-        }
-    }
 }

@@ -77,6 +77,11 @@ private class ReportWriter(private val document: PDDocument, trueType: TrueTypeF
         y -= LEADING
         heading("Time by Tag", linesBelow = 1)
         report.tagTotals.forEach(::writeTagTotal)
+        wrap(listOfNotNull(report.tagNote), PAGE.width - 2 * MARGIN - INDENT).forEach { line ->
+            ensureRoom()
+            draw(MARGIN + INDENT, line)
+            y -= LEADING
+        }
 
         if (report.overtimeLines.isNotEmpty()) {
             y -= LEADING
@@ -93,8 +98,10 @@ private class ReportWriter(private val document: PDDocument, trueType: TrueTypeF
         writeTableHeader()
         var lastDate: String? = null
         for (row in rows) {
-            val tagLines = wrap(row.tags, X_DURATION - X_TAGS - COLUMN_GAP).ifEmpty { listOf("—") }
-            tagLines.forEachIndexed { index, tagLine ->
+            val columnWidth = X_DURATION - X_TAGS - COLUMN_GAP
+            val lines = wrap(row.tags, columnWidth).ifEmpty { listOf("—") } +
+                wrap(listOfNotNull(row.annotation?.let { "Note: " + it.replace(Regex("\\s+"), " ") }), columnWidth)
+            lines.forEachIndexed { index, line ->
                 if (ensureRoom()) {
                     writeTableHeader()
                     lastDate = null
@@ -106,7 +113,7 @@ private class ReportWriter(private val document: PDDocument, trueType: TrueTypeF
                     draw(X_DURATION, row.duration)
                     lastDate = row.date
                 }
-                draw(X_TAGS, tagLine)
+                draw(X_TAGS, line)
                 y -= LEADING
             }
         }

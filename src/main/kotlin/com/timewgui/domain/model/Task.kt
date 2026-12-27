@@ -23,4 +23,5 @@ data class Task(
     val recurrenceRule: RecurrenceRule? = null,       // non-null → this IS a template
     val recurrenceTemplateId: String? = null,         // non-null → this IS an instance
     val scheduledDate: Long? = null,                  // start-of-day epoch millis for instance
+    val lastGeneratedDate: Long? = null,              // template: day of its latest instance, which may be deleted
 )

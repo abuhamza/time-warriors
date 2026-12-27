@@ -6,7 +6,10 @@ import androidx.compose.runtime.setValue
 import com.timewgui.domain.cli.TimewCli
 import com.timewgui.domain.model.ExcludedDateRange
 import com.timewgui.domain.model.ExclusionSource
+import com.timewgui.domain.model.TargetRules
+import com.timewgui.domain.model.mergedPerLabel
 import com.timewgui.ui.navigation.Screen
+import com.timewgui.ui.theme.AppTheme
 import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
@@ -14,6 +17,10 @@ import kotlinx.datetime.todayIn
 import kotlinx.serialization.json.Json
 import java.util.prefs.Preferences
 import kotlin.time.Clock
+import kotlin.time.Duration.Companion.hours
+
+/** Something that went wrong. A message that [answersAction] stays until it is dismissed. */
+data class Message(val text: String, val answersAction: Boolean)
 
 class AppState {
     private val prefs = Preferences.userNodeForPackage(AppState::class.java)
@@ -27,20 +34,32 @@ class AppState {
     var currentScreen: Screen by mutableStateOf(Screen.DASHBOARD)
         private set
 
-    var sidebarExpanded: Boolean by mutableStateOf(true)
+    var sidebarExpanded: Boolean by mutableStateOf(prefs.getBoolean(PREF_SIDEBAR_EXPANDED, true))
         private set
 
-    var isDarkTheme: Boolean? by mutableStateOf(null)
+    var theme: AppTheme by mutableStateOf(AppTheme.fromId(prefs.get(PREF_THEME, null)))
         private set
 
-    var errorMessage: String? by mutableStateOf(null)
+    /** Null follows the system. */
+    var isDarkTheme: Boolean? by mutableStateOf(prefs.get(PREF_DARK_MODE, null)?.toBooleanStrictOrNull())
         private set
+
+    /** Whether the savanna landscape matches the time of day or always shows the sunset. */
+    var landscapeFollowsClock: Boolean by mutableStateOf(prefs.getBoolean(PREF_LANDSCAPE_FOLLOWS_CLOCK, true))
+        private set
+
+    /** Whether the desktop is dark, or null if it doesn't tell. */
+    var systemIsDark: Boolean? by mutableStateOf(null)
+
+    val isDark: Boolean get() = isDarkTheme ?: systemIsDark ?: false
+
+    /** Shown one after the other. */
+    private var messages: List<Message> by mutableStateOf(emptyList())
+    val message: Message? get() = messages.firstOrNull()
 
     var idleDetectionEnabled: Boolean by mutableStateOf(prefs.getBoolean(PREF_IDLE_ENABLED, true))
 
     var idleThresholdMinutes: Int by mutableStateOf(prefs.getInt(PREF_IDLE_THRESHOLD, 5))
-
-    var launchAtLogin: Boolean by mutableStateOf(prefs.getBoolean(PREF_LAUNCH_AT_LOGIN, false))
 
     var pdfReportDir: String by mutableStateOf(prefs.get(PREF_PDF_REPORT_DIR, ""))
 
@@ -50,7 +69,12 @@ class AppState {
 
     var overtimeEnabled: Boolean by mutableStateOf(prefs.getBoolean(PREF_OVERTIME_ENABLED, false))
 
-    var overtimeStartDate: LocalDate by mutableStateOf(loadOvertimeStartDate())
+    /** Today as long as none is stored, so the balance would start over every day; see [overtimeStartDateMissing]. */
+    var overtimeStartDate: LocalDate by mutableStateOf(loadOvertimeStartDate() ?: Clock.System.todayIn(TimeZone.currentSystemDefault()))
+
+    /** Overtime was turned on by a version that didn't store the start date. The user has to say which day it should be. */
+    var overtimeStartDateMissing: Boolean by mutableStateOf(overtimeEnabled && loadOvertimeStartDate() == null)
+        private set
 
     var workdays: Set<DayOfWeek> by mutableStateOf(loadWorkdays())
 
@@ -65,24 +89,58 @@ class AppState {
 
     val timewCli: TimewCli = TimewCli()
 
+    /** Day the timeline opens with, null for today. */
+    var timelineDate: LocalDate? = null
+        private set
+
+    /** Whether the settings were opened to set up the overtime balance. */
+    var settingUpOvertime: Boolean = false
+        private set
+
     fun navigateTo(screen: Screen) {
+        timelineDate = null
+        settingUpOvertime = false
         currentScreen = screen
+    }
+
+    fun setUpOvertime() {
+        navigateTo(Screen.SETTINGS)
+        settingUpOvertime = true
+    }
+
+    fun openTimeline(date: LocalDate) {
+        navigateTo(Screen.TIMELINE)
+        timelineDate = date
+    }
+
+    fun updateLandscapeFollowsClock(follows: Boolean) {
+        landscapeFollowsClock = follows
+        prefs.putBoolean(PREF_LANDSCAPE_FOLLOWS_CLOCK, follows)
     }
 
     fun toggleSidebar() {
         sidebarExpanded = !sidebarExpanded
+        prefs.putBoolean(PREF_SIDEBAR_EXPANDED, sidebarExpanded)
     }
 
-    fun updateSidebarExpanded(expanded: Boolean) {
-        sidebarExpanded = expanded
+    /** Width and height the window had last. */
+    val windowSize: Pair<Int, Int>
+        get() = prefs.getInt(PREF_WINDOW_WIDTH, 1200) to prefs.getInt(PREF_WINDOW_HEIGHT, 800)
+
+    fun saveWindowSize(width: Int, height: Int) {
+        prefs.putInt(PREF_WINDOW_WIDTH, width)
+        prefs.putInt(PREF_WINDOW_HEIGHT, height)
     }
 
-    fun updateDarkTheme(followSystem: Boolean? = null) {
-        isDarkTheme = followSystem
+    fun updateTheme(newTheme: AppTheme) {
+        theme = newTheme
+        prefs.put(PREF_THEME, newTheme.id)
     }
 
-    fun setDarkThemeOverride(dark: Boolean) {
+    /** Null follows the system. */
+    fun updateDarkTheme(dark: Boolean?) {
         isDarkTheme = dark
+        if (dark == null) prefs.remove(PREF_DARK_MODE) else prefs.put(PREF_DARK_MODE, dark.toString())
     }
 
     fun updatePdfReportDir(path: String) {
@@ -100,11 +158,6 @@ class AppState {
         prefs.putInt(PREF_IDLE_THRESHOLD, idleThresholdMinutes)
     }
 
-    fun updateLaunchAtLogin(enabled: Boolean) {
-        launchAtLogin = enabled
-        prefs.putBoolean(PREF_LAUNCH_AT_LOGIN, enabled)
-    }
-
     fun updateDailyTargetHours(hours: Double) {
         dailyTargetHours = hours.coerceIn(0.0, 24.0)
         prefs.putDouble(PREF_DAILY_TARGET, dailyTargetHours)
@@ -118,10 +171,14 @@ class AppState {
     fun updateOvertimeEnabled(enabled: Boolean) {
         overtimeEnabled = enabled
         prefs.putBoolean(PREF_OVERTIME_ENABLED, enabled)
+        if (enabled && loadOvertimeStartDate() == null) {
+            updateOvertimeStartDate(Clock.System.todayIn(TimeZone.currentSystemDefault()))
+        }
     }
 
     fun updateOvertimeStartDate(date: LocalDate) {
         overtimeStartDate = date
+        overtimeStartDateMissing = false
         prefs.put(PREF_OVERTIME_START_DATE, date.toString())
     }
 
@@ -132,13 +189,18 @@ class AppState {
 
     fun updateDefaultContextTags(tags: List<String>) {
         defaultContextTags = tags
-        prefs.put(PREF_DEFAULT_CONTEXT_TAGS, tags.joinToString(","))
-        prefs.flush()
+        prefs.put(PREF_DEFAULT_CONTEXT_TAGS, encodeTags(tags))
+        runCatching { prefs.flush() } // Java tries again later
     }
 
     fun addExcludedDateRange(range: ExcludedDateRange) {
         excludedDateRanges = excludedDateRanges + range
         persistExcludedDateRanges()
+    }
+
+    /** Adds many days off at once. Neighbouring days with the same label become one range. */
+    fun addExcludedDates(dates: List<LocalDate>, label: String) {
+        updateExcludedDateRanges((excludedDateRanges + dates.map { ExcludedDateRange(it, it, label) }).mergedPerLabel())
     }
 
     fun removeExcludedDateRange(range: ExcludedDateRange) {
@@ -171,19 +233,13 @@ class AppState {
         prefs.put(PREF_ABSENCE_IO_LAST_SYNC, timestamp)
     }
 
-    private fun loadOvertimeStartDate(): LocalDate {
-        val raw = prefs.get(PREF_OVERTIME_START_DATE, "")
-        return if (raw.isBlank()) {
-            Clock.System.todayIn(TimeZone.currentSystemDefault())
-        } else {
-            runCatching { LocalDate.parse(raw) }
-                .getOrElse { Clock.System.todayIn(TimeZone.currentSystemDefault()) }
-        }
-    }
+    private fun loadOvertimeStartDate(): LocalDate? =
+        runCatching { LocalDate.parse(prefs.get(PREF_OVERTIME_START_DATE, "")) }.getOrNull()
 
     private fun loadWorkdays(): Set<DayOfWeek> {
-        val raw = prefs.get(PREF_WORKDAYS, "")
-        return if (raw.isBlank()) {
+        val raw = prefs.get(PREF_WORKDAYS, null)
+        // Empty means that the user has no fixed workdays
+        return if (raw == null) {
             setOf(DayOfWeek.MONDAY, DayOfWeek.TUESDAY, DayOfWeek.WEDNESDAY, DayOfWeek.THURSDAY, DayOfWeek.FRIDAY)
         } else {
             raw.split(",").mapNotNull { s ->
@@ -193,13 +249,10 @@ class AppState {
         }
     }
 
-    private fun loadDefaultContextTags(): List<String> {
-        val raw = prefs.get(PREF_DEFAULT_CONTEXT_TAGS, "")
-        return if (raw.isBlank()) emptyList() else raw.split(",")
-    }
+    private fun loadDefaultContextTags(): List<String> = decodeTags(prefs.get(PREF_DEFAULT_CONTEXT_TAGS, ""))
 
     private fun loadExcludedDateRanges(): List<ExcludedDateRange> {
-        val raw = prefs.get(PREF_EXCLUDED_DATE_RANGES, "")
+        val raw = prefs.getLongText(PREF_EXCLUDED_DATE_RANGES)
         if (raw.isBlank()) return emptyList()
         return runCatching {
             json.decodeFromString<List<ExcludedDateRange>>(raw)
@@ -208,21 +261,38 @@ class AppState {
 
     private fun persistExcludedDateRanges() {
         val encoded = json.encodeToString(kotlinx.serialization.builtins.ListSerializer(ExcludedDateRange.serializer()), excludedDateRanges)
-        prefs.put(PREF_EXCLUDED_DATE_RANGES, encoded)
+        prefs.putLongText(PREF_EXCLUDED_DATE_RANGES, encoded)
     }
 
-    fun showError(message: String?) {
-        errorMessage = message
+    /** The hours to reach, and since when. */
+    fun targetRules() = TargetRules(
+        daily = dailyTargetHours.hours,
+        weekly = weeklyTargetHours.hours,
+        workdays = workdays,
+        daysOff = excludedDateRanges,
+        balanceStart = overtimeStartDate.takeIf { overtimeEnabled }
+    )
+
+    /** [answersAction] if something failed that the user has just asked for. That doesn't wait for other messages. */
+    fun showError(text: String, answersAction: Boolean = true) {
+        val (same, others) = messages.partition { it.text == text }
+        val answers = answersAction || same.any { it.answersAction }
+        messages = (others + Message(text, answers)).sortedByDescending { it.answersAction }
     }
 
-    fun clearError() {
-        errorMessage = null
+    fun clear(message: Message) {
+        messages = messages - message
     }
 
     companion object {
+        private const val PREF_THEME = "theme"
+        private const val PREF_DARK_MODE = "dark_mode"
+        private const val PREF_SIDEBAR_EXPANDED = "sidebar_expanded"
+        private const val PREF_WINDOW_WIDTH = "window_width"
+        private const val PREF_WINDOW_HEIGHT = "window_height"
+        private const val PREF_LANDSCAPE_FOLLOWS_CLOCK = "landscape_follows_clock"
         private const val PREF_IDLE_ENABLED = "idle_detection_enabled"
         private const val PREF_IDLE_THRESHOLD = "idle_threshold_minutes"
-        private const val PREF_LAUNCH_AT_LOGIN = "launch_at_login"
         private const val PREF_DAILY_TARGET = "daily_target_hours"
         private const val PREF_WEEKLY_TARGET = "weekly_target_hours"
         private const val PREF_DEFAULT_CONTEXT_TAGS = "default_context_tags"
@@ -237,3 +307,24 @@ class AppState {
         private const val PREF_ABSENCE_IO_LAST_SYNC = "absence_io_last_sync"
     }
 }
+
+/** Reads a text of any length. Older versions stored it in [key] alone, which is the same as a single part. */
+private fun Preferences.getLongText(key: String): String =
+    generateSequence(0) { it + 1 }.map { get(partKey(key, it), null) }.takeWhile { it != null }.joinToString("")
+
+/** Splits [text], because one preference value may only have 8,192 characters. */
+private fun Preferences.putLongText(key: String, text: String) {
+    val parts = mutableListOf<String>()
+    var start = 0
+    while (start < text.length || parts.isEmpty()) {
+        var end = minOf(start + Preferences.MAX_VALUE_LENGTH, text.length)
+        // Half of a surrogate pair can't be stored
+        if (end < text.length && text[end - 1].isHighSurrogate()) end--
+        parts += text.substring(start, end)
+        start = end
+    }
+    parts.forEachIndexed { index, part -> put(partKey(key, index), part) }
+    generateSequence(parts.size) { it + 1 }.takeWhile { get(partKey(key, it), null) != null }.forEach { remove(partKey(key, it)) }
+}
+
+private fun partKey(key: String, index: Int) = if (index == 0) key else "${key}_$index"

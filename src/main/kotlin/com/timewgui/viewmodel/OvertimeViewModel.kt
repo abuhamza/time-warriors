@@ -4,24 +4,25 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.timewgui.domain.api.AbsenceIoClient
+import com.timewgui.domain.api.absenceErrorText
 import com.timewgui.domain.cli.TimewCli
 import com.timewgui.domain.model.DailyOvertimeEntry
 import com.timewgui.domain.model.ExcludedDateRange
 import com.timewgui.domain.model.ExclusionSource
+import com.timewgui.domain.model.overtimeEntries
+import kotlin.time.Clock
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.hours
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.datetime.DatePeriod
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
-import kotlinx.datetime.atStartOfDayIn
 import kotlinx.datetime.plus
 import kotlinx.datetime.todayIn
-import kotlin.time.Clock
-import kotlin.time.Duration
-import kotlin.time.Duration.Companion.hours
-import kotlin.time.Duration.Companion.milliseconds
 
 class OvertimeViewModel(
     private val timewCli: TimewCli,
@@ -31,19 +32,11 @@ class OvertimeViewModel(
     var netBalance: Duration by mutableStateOf(Duration.ZERO)
         private set
 
-    var totalOvertime: Duration by mutableStateOf(Duration.ZERO)
-        private set
-
-    var totalDeficit: Duration by mutableStateOf(Duration.ZERO)
-        private set
-
-    var todayBalance: Duration by mutableStateOf(Duration.ZERO)
-        private set
-
     var entries: List<DailyOvertimeEntry> by mutableStateOf(emptyList())
         private set
 
-    var isLoading: Boolean by mutableStateOf(false)
+    /** True when the last load failed, so that the figures are missing or out of date. */
+    var loadFailed: Boolean by mutableStateOf(false)
         private set
 
     var unreviewedDays: List<LocalDate> by mutableStateOf(emptyList())
@@ -56,6 +49,7 @@ class OvertimeViewModel(
         private set
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val refresher = Refresher(scope, ::load)
 
     private fun buildExcludedDatesSet(): Set<LocalDate> {
         val set = mutableSetOf<LocalDate>()
@@ -70,83 +64,35 @@ class OvertimeViewModel(
     }
 
     fun refresh() {
-        if (!appState.overtimeEnabled) return
-        scope.launch {
-            isLoading = true
-            val tz = TimeZone.currentSystemDefault()
-            val today = Clock.System.todayIn(tz)
-            val startDate = appState.overtimeStartDate
-            val tomorrow = today.plus(DatePeriod(days = 1))
-            val dailyTarget = appState.dailyTargetHours.hours
-            val workdays = appState.workdays
-            val excludedDates = buildExcludedDatesSet()
+        if (appState.overtimeEnabled) refresher.request()
+    }
 
-            timewCli.exportIntervals(range = "$startDate - $tomorrow")
-                .onSuccess { intervals ->
-                    val result = mutableListOf<DailyOvertimeEntry>()
-                    val unreviewed = mutableListOf<LocalDate>()
-                    var date = startDate
-                    while (date <= today) {
-                        val dayStart = date.atStartOfDayIn(tz)
-                        val dayEnd = date.plus(DatePeriod(days = 1)).atStartOfDayIn(tz)
-                        val now = Clock.System.now()
+    private suspend fun load() {
+        val tz = TimeZone.currentSystemDefault()
+        val today = Clock.System.todayIn(tz)
+        val startDate = appState.overtimeStartDate
+        val tomorrow = today.plus(DatePeriod(days = 1))
 
-                        val worked = intervals
-                            .filter { interval ->
-                                val intervalEnd = interval.end ?: now
-                                interval.start < dayEnd && intervalEnd > dayStart
-                            }
-                            .fold(Duration.ZERO) { acc, interval ->
-                                val effectiveStart = maxOf(interval.start, dayStart)
-                                val effectiveEnd = interval.end?.let { minOf(it, dayEnd) }
-                                    ?: minOf(now, dayEnd)
-                                val ms = (effectiveEnd.toEpochMilliseconds() - effectiveStart.toEpochMilliseconds())
-                                    .coerceAtLeast(0)
-                                acc + ms.milliseconds
-                            }
-
-                        val isExcluded = date in excludedDates
-                        val isWorkday = date.dayOfWeek in workdays && !isExcluded
-                        val target = if (isWorkday) dailyTarget else Duration.ZERO
-                        val overtime = if (worked > target) worked - target else Duration.ZERO
-                        val deficit = if (isWorkday && target > worked) target - worked else Duration.ZERO
-
-                        result.add(
-                            DailyOvertimeEntry(
-                                date = date,
-                                worked = worked,
-                                target = target,
-                                isWorkday = isWorkday,
-                                overtime = overtime,
-                                deficit = deficit,
-                                isExcluded = isExcluded,
-                            )
-                        )
-
-                        if (date.dayOfWeek in appState.workdays && !isExcluded &&
-                            worked == Duration.ZERO && date < today
-                        ) {
-                            unreviewed.add(date)
-                        }
-
-                        date = date.plus(DatePeriod(days = 1))
-                    }
-
-                    entries = result
-                    unreviewedDays = unreviewed
-                    totalOvertime = result.fold(Duration.ZERO) { acc, e -> acc + e.overtime }
-                    totalDeficit = result.fold(Duration.ZERO) { acc, e -> acc + e.deficit }
-                    netBalance = totalOvertime - totalDeficit
-                    todayBalance = result.lastOrNull()?.let { it.overtime - it.deficit } ?: Duration.ZERO
+        val result = timewCli.exportIntervals(range = "$startDate - $tomorrow")
+        result
+            .onSuccess { intervals ->
+                val target = appState.dailyTargetHours.hours
+                val workdays = appState.workdays
+                val excluded = buildExcludedDatesSet()
+                // Years of days are too much for the thread that draws the window
+                entries = withContext(Dispatchers.Default) {
+                    overtimeEntries(intervals, startDate, target, workdays, excluded, Clock.System.now(), tz)
                 }
-                .onFailure { e -> onError(e.message ?: "Failed to calculate overtime") }
-
-            isLoading = false
-        }
+                unreviewedDays = entries.filter { it.isMissing(today) }.map { it.date }
+                netBalance = entries.fold(Duration.ZERO) { sum, entry -> sum + entry.overtime - entry.deficit }
+            }
+            // Once is enough when every refresh fails
+            .onFailure { e -> if (!loadFailed) onError(e.message ?: "Failed to calculate overtime") }
+        loadFailed = result.isFailure
     }
 
     fun syncAbsences() {
-        if (!appState.absenceIoEnabled) return
+        if (!appState.absenceIoEnabled || isSyncing) return
         if (appState.absenceIoKeyId.isBlank() || appState.absenceIoKeySecret.isBlank()) return
         scope.launch {
             isSyncing = true
@@ -178,8 +124,9 @@ class OvertimeViewModel(
                         refresh()
                     }
                     .onFailure { e ->
-                        syncError = e.message ?: "Sync failed"
-                        onError("absence.io sync failed: ${e.message}")
+                        val reason = absenceErrorText(e)
+                        syncError = reason
+                        onError("Absences weren\u2019t synced. $reason")
                     }
             } finally {
                 isSyncing = false
