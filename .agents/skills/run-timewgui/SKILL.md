@@ -47,7 +47,7 @@ Screenshots are in `.dev/driver/shots/`, the output of the app is in `.dev/drive
 
 | Command | |
 |---|---|
-| `start` | `--seed`, `--dark`, `--theme savanna`, `--size 800x600`, `--pref KEY=VALUE` (keys: `PREF_*` in `AppState.kt`), `--keep` (data and settings of the last run; ignores the other options except `--size`) |
+| `start` | `--seed`, `--dark`, `--theme savanna`, `--size 800x600`, `--pref KEY=VALUE` (keys: `PREF_*` in `AppState.kt`), `--keep` (data and settings of the last run; only `--size` and `--pref` still count) |
 | `tree [FILTER]` | role, name, value, `[x, y, width, height]` and state of what is on the screen |
 | `shot [NAME]` | screenshot |
 | `click NAME` | exact name first, then part of a name. Waits up to 5 s for it and scrolls to it. `--role "push button"`, `--nth 1`, `--double`, or `--at X Y` |

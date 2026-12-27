@@ -16,6 +16,7 @@ import sys
 import tempfile
 import time
 from pathlib import Path
+from xml.etree import ElementTree
 from xml.sax.saxutils import quoteattr
 
 SKILL = Path(__file__).resolve().parent
@@ -93,11 +94,19 @@ def stop(_=None):
     STATE.unlink()
 
 
+PREFS = RUN / "prefs" / ".java" / ".userPrefs" / "com" / "timewgui" / "viewmodel" / "prefs.xml"
+
+
+def read_prefs():
+    if not PREFS.exists():
+        return {}
+    return {e.get("key"): e.get("value") for e in ElementTree.parse(PREFS).iter("entry")}
+
+
 def write_prefs(prefs):
-    folder = RUN / "prefs" / ".java" / ".userPrefs" / "com" / "timewgui" / "viewmodel"
-    folder.mkdir(parents=True, exist_ok=True)
+    PREFS.parent.mkdir(parents=True, exist_ok=True)
     entries = "".join(f"<entry key={quoteattr(k)} value={quoteattr(v)}/>" for k, v in prefs.items())
-    (folder / "prefs.xml").write_text(
+    PREFS.write_text(
         '<?xml version="1.0" encoding="UTF-8" standalone="no"?>'
         '<!DOCTYPE map SYSTEM "http://java.sun.com/dtd/preferences.dtd">'
         f'<map MAP_XML_VERSION="1.0">{entries}</map>'
@@ -149,15 +158,17 @@ def start(args):
             entry = str(RUN / "classes" / str(i))
         entries.append(entry)
 
-    width, height = map(int, args.size.split("x"))
-    if not args.keep:
+    prefs = read_prefs()
+    if not prefs:
         # Fixed, as the app would otherwise ask the desktop whether it is dark, and find nobody at the keyboard
-        prefs = {"dark_mode": str(args.dark).lower(), "theme": args.theme, "idle_detection_enabled": "false",
-                 "window_width": str(width), "window_height": str(height)}
-        prefs.update(p.split("=", 1) for p in args.pref)
-        write_prefs(prefs)
+        prefs = {"dark_mode": str(args.dark).lower(), "theme": args.theme, "idle_detection_enabled": "false"}
         if args.seed:
             seed()
+    # The window takes its size from the settings, and there is no window manager to fit it to the display
+    width, height = map(int, args.size.split("x"))
+    prefs.update(window_width=str(width), window_height=str(height))
+    prefs.update(p.split("=", 1) for p in args.pref)
+    write_prefs(prefs)
 
     read, write = os.pipe()
     xvfb = subprocess.Popen(
@@ -425,7 +436,7 @@ def main():
 
     p = command("start", start, "build and start with fresh data; stops the one that runs")
     p.add_argument("--seed", action="store_true", help="two weeks of sample intervals")
-    p.add_argument("--keep", action="store_true", help="keep data and settings of the last run")
+    p.add_argument("--keep", action="store_true", help="keep data and settings of the last run, except for --size and --pref")
     p.add_argument("--dark", action="store_true")
     p.add_argument("--theme", default="tide", choices=["tide", "savanna"])
     p.add_argument("--size", default="1200x800", help="WIDTHxHEIGHT of the window")
