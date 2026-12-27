@@ -4,6 +4,7 @@ TimewGUI is a desktop GUI for the [Timewarrior](https://timewarrior.net/) CLI (`
 
 - `PRODUCT.md`: users, principles, constraints and terminology. Read it before adding or changing a feature.
 - `DESIGN.md`: the design system. Read it before changing how something looks or adding a component.
+- `.agents/rules/`: read `ui.md` before changing UI code and `tests.md` before changing tests, unless your tool has already loaded them.
 - `.github/RELEASING.md`: read it when a release, the release PR or the cask PR is stuck.
 
 ## Commands
