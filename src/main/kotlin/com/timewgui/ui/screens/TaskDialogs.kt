@@ -1,0 +1,358 @@
+package com.timewgui.ui.screens
+
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CheckboxDefaults
+import androidx.compose.material3.LocalMinimumInteractiveComponentSize
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isShiftPressed
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.unit.dp
+import com.timewgui.domain.model.RecurrenceEndType
+import com.timewgui.domain.model.RecurrenceFrequency
+import com.timewgui.domain.model.RecurrenceRule
+import com.timewgui.domain.model.Task
+import com.timewgui.domain.model.TaskStatus
+import com.timewgui.ui.components.DatePickerButton
+import com.timewgui.ui.components.ButtonKind
+import com.timewgui.ui.components.SegmentedChoice
+import com.timewgui.ui.components.TagSelector
+import com.timewgui.ui.components.TimewDialog
+import com.timewgui.ui.components.formatDay
+import com.timewgui.ui.components.formatDurationCompact
+import com.timewgui.ui.components.timewFieldColors
+import com.timewgui.ui.theme.LocalTimewColors
+import com.timewgui.ui.theme.TimewDimensions
+import java.time.DayOfWeek
+import java.time.format.TextStyle
+import java.util.Locale
+import kotlin.time.Duration
+
+/** What the task form was filled with. [status] is null for a repeating task, [rule] for one that doesn't repeat. */
+internal data class TaskInput(
+    val title: String,
+    val contextTags: List<String>,
+    val note: String,
+    val status: TaskStatus?,
+    val rule: RecurrenceRule?,
+)
+
+/** Creates a task, or changes [task] if one is given. */
+@Composable
+internal fun TaskDialog(
+    task: Task?,
+    defaultTags: List<String>,
+    suggestedTags: List<String>,
+    onSave: (TaskInput) -> Unit,
+    onDismiss: () -> Unit
+) {
+    var title by remember { mutableStateOf(task?.title.orEmpty()) }
+    var tags by remember { mutableStateOf(task?.contextTags ?: defaultTags) }
+    var pendingTag by remember { mutableStateOf("") }
+    var note by remember { mutableStateOf(task?.note.orEmpty()) }
+    var status by remember { mutableStateOf(task?.status ?: TaskStatus.TODO) }
+    var repeats by remember { mutableStateOf(task?.recurrenceRule != null) }
+    var repeat by remember { mutableStateOf(task?.recurrenceRule?.let(::RepeatInput) ?: RepeatInput()) }
+    val titleFocus = remember { FocusRequester() }
+    val scrollState = rememberScrollState()
+    LaunchedEffect(Unit) { titleFocus.requestFocus() }
+    LaunchedEffect(repeats, repeat.frequency, repeat.endType) {
+        // In a small window the fields that just appeared would be out of sight
+        if (repeats && task == null) {
+            withFrameNanos {}
+            scrollState.animateScrollTo(scrollState.maxValue)
+        }
+    }
+
+    val rule = if (repeats) repeat.toRule() else null
+    val valid = title.isNotBlank() && (!repeats || rule != null)
+
+    fun save() {
+        if (!valid) return
+        // A tag that was typed but not confirmed with Enter counts too
+        val allTags = (tags + pendingTag.trim()).filter { it.isNotEmpty() }.distinct()
+        onSave(TaskInput(title.trim(), allTags, note, status.takeIf { !repeats }, rule))
+    }
+
+    TimewDialog(
+        title = when {
+            task == null -> "New task"
+            task.recurrenceRule != null -> "Edit repeating task"
+            else -> "Edit task"
+        },
+        confirmText = if (task == null) "Create" else "Save",
+        confirmEnabled = valid,
+        onConfirm = ::save,
+        onDismiss = onDismiss,
+    ) {
+        Column(Modifier.verticalScroll(scrollState), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            OutlinedTextField(
+                value = title,
+                onValueChange = { title = it },
+                label = { Text("Title") },
+                isError = task != null && title.isBlank(),
+                supportingText = if (task != null && title.isBlank()) ({ Text("A task needs a title") }) else null,
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { save() }),
+                modifier = Modifier.fillMaxWidth().focusRequester(titleFocus),
+                colors = timewFieldColors(onCard = false),
+            )
+            Labelled("Tags added to its timer" + task?.let { ", besides ${it.tag}" }.orEmpty()) {
+                TagSelector(
+                    selectedTags = tags,
+                    availableTags = suggestedTags,
+                    onTagAdded = { tags = tags + it },
+                    onTagRemoved = { tags = tags - it },
+                    onPendingTextChange = { pendingTag = it },
+                    onSubmit = ::save,
+                )
+            }
+            if (task != null && !repeats) {
+                Labelled("State") {
+                    SegmentedChoice(TaskStatus.entries, status, onSelect = { status = it }, label = { it.label })
+                }
+            }
+            NoteField(note, onChange = { note = it })
+            if (task == null) CheckRow("Repeating task", repeats) { repeats = it }
+            if (repeats) RepeatFields(repeat, onChange = { repeat = it }, onSubmit = ::save)
+        }
+    }
+}
+
+@Composable
+private fun Labelled(label: String, content: @Composable () -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(label, style = MaterialTheme.typography.labelMedium, color = LocalTimewColors.current.textSecondary)
+        content()
+    }
+}
+
+@Composable
+private fun NoteField(note: String, onChange: (String) -> Unit) {
+    val focusManager = LocalFocusManager.current
+    OutlinedTextField(
+        value = note,
+        onValueChange = onChange,
+        label = { Text("Note") },
+        minLines = 2,
+        maxLines = 5,
+        modifier = Modifier.fillMaxWidth().onPreviewKeyEvent {
+            // A field of several lines would take Tab as text and never let go of the focus
+            if (it.key != Key.Tab) return@onPreviewKeyEvent false
+            if (it.type == KeyEventType.KeyDown) {
+                focusManager.moveFocus(if (it.isShiftPressed) FocusDirection.Previous else FocusDirection.Next)
+            }
+            true
+        },
+        colors = timewFieldColors(onCard = false),
+    )
+}
+
+@Composable
+private fun RepeatFields(repeat: RepeatInput, onChange: (RepeatInput) -> Unit, onSubmit: () -> Unit) {
+    val colors = LocalTimewColors.current
+    Labelled("Repeats") {
+        SegmentedChoice(
+            options = RecurrenceFrequency.entries,
+            selected = repeat.frequency,
+            onSelect = { onChange(repeat.copy(frequency = it)) },
+            label = {
+                when (it) {
+                    RecurrenceFrequency.DAILY -> "Every day"
+                    RecurrenceFrequency.WEEKDAYS -> "Weekdays"
+                    RecurrenceFrequency.WEEKLY -> "Certain days"
+                }
+            },
+        )
+    }
+    if (repeat.frequency == RecurrenceFrequency.WEEKLY) {
+        WeekdayPicker(repeat.days, onChange = { onChange(repeat.copy(days = it)) })
+        if (repeat.daysMissing) {
+            Text("Pick at least one day", style = MaterialTheme.typography.bodyMedium, color = colors.destructive)
+        }
+    }
+    Labelled("Ends") {
+        SegmentedChoice(
+            options = RecurrenceEndType.entries,
+            selected = repeat.endType,
+            onSelect = { onChange(repeat.copy(endType = it)) },
+            label = {
+                when (it) {
+                    RecurrenceEndType.FOREVER -> "Never"
+                    RecurrenceEndType.UNTIL_DATE -> "On a date"
+                    RecurrenceEndType.AFTER_OCCURRENCES -> "After a number of times"
+                }
+            },
+        )
+    }
+    val done = KeyboardActions(onDone = { onSubmit() })
+    val doneOptions = KeyboardOptions(imeAction = ImeAction.Done)
+    when (repeat.endType) {
+        RecurrenceEndType.FOREVER -> {}
+        RecurrenceEndType.UNTIL_DATE -> OutlinedTextField(
+            value = repeat.endDate,
+            onValueChange = { onChange(repeat.copy(endDate = it)) },
+            label = { Text("Last day") },
+            trailingIcon = {
+                DatePickerButton("Pick the last day", repeat.parsedEndDate, onPick = { onChange(repeat.copy(endDate = formatDayInput(it))) })
+            },
+            isError = repeat.endDateInvalid && repeat.endDate.isNotBlank(),
+            supportingText = {
+                Text((parseDay(repeat.endDate) as? Parsed.Invalid)?.reason ?: "The task repeats for the last time on this day or before.")
+            },
+            singleLine = true,
+            keyboardOptions = doneOptions,
+            keyboardActions = done,
+            modifier = Modifier.width(280.dp),
+            colors = timewFieldColors(onCard = false),
+        )
+        RecurrenceEndType.AFTER_OCCURRENCES -> OutlinedTextField(
+            value = repeat.count,
+            onValueChange = { text -> onChange(repeat.copy(count = text.filter { it.isDigit() })) },
+            label = { Text("Number of times") },
+            isError = repeat.countInvalid && repeat.count.isNotBlank(),
+            supportingText = if (repeat.countInvalid) ({ Text("Enter 1 or more") }) else null,
+            singleLine = true,
+            keyboardOptions = doneOptions,
+            keyboardActions = done,
+            modifier = Modifier.width(280.dp),
+            colors = timewFieldColors(onCard = false),
+        )
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun WeekdayPicker(days: Set<Int>, onChange: (Set<Int>) -> Unit) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        (1..7).forEach { day ->
+            DayToggle(day, day in days) { on -> onChange(if (on) days + day else days - day) }
+        }
+    }
+}
+
+@Composable
+private fun DayToggle(day: Int, checked: Boolean, onChange: (Boolean) -> Unit) {
+    val colors = LocalTimewColors.current
+    val interactionSource = remember { MutableInteractionSource() }
+    val focused by interactionSource.collectIsFocusedAsState()
+    val shape = RoundedCornerShape(TimewDimensions.borderRadiusControl)
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .clip(shape)
+            .background(if (checked) colors.selected else colors.bgTertiary)
+            .then(if (focused) Modifier.border(2.dp, colors.textPrimary, shape) else Modifier)
+            .toggleable(checked, interactionSource, LocalIndication.current, role = Role.Checkbox, onValueChange = onChange)
+            .semantics { contentDescription = DayOfWeek.of(day).getDisplayName(TextStyle.FULL, Locale.ENGLISH) }
+            .heightIn(min = TimewDimensions.controlHeight)
+            .width(52.dp)
+    ) {
+        Text(
+            weekdayName(day),
+            style = MaterialTheme.typography.labelLarge,
+            color = if (checked) colors.onSelected else colors.textPrimary
+        )
+    }
+}
+
+@Composable
+private fun CheckRow(text: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    val colors = LocalTimewColors.current
+    val interactionSource = remember { MutableInteractionSource() }
+    val focused by interactionSource.collectIsFocusedAsState()
+    val shape = RoundedCornerShape(TimewDimensions.borderRadiusControl)
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .clip(shape)
+            .then(if (focused) Modifier.border(2.dp, colors.textPrimary, shape) else Modifier)
+            .toggleable(checked, interactionSource, LocalIndication.current, role = Role.Checkbox, onValueChange = onChange)
+            .heightIn(min = TimewDimensions.controlHeight)
+            .padding(horizontal = 8.dp),
+    ) {
+        CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 0.dp) {
+            Checkbox(
+                checked = checked,
+                onCheckedChange = null,
+                colors = CheckboxDefaults.colors(
+                    checkedColor = colors.selected,
+                    checkmarkColor = colors.onSelected,
+                    uncheckedColor = colors.textSecondary,
+                ),
+            )
+        }
+        Text(text, Modifier.padding(start = 8.dp), style = MaterialTheme.typography.bodyMedium, color = colors.textPrimary)
+    }
+}
+
+/** Asks before [task] is deleted and says what goes with it. */
+@Composable
+internal fun DeleteTaskDialog(task: Task, tracked: Duration?, onConfirm: () -> Unit, onDismiss: () -> Unit) {
+    val repeating = task.recurrenceRule != null
+    TimewDialog(
+        title = if (repeating) "Delete repeating task?" else "Delete task?",
+        confirmText = "Delete",
+        confirmKind = ButtonKind.DESTRUCTIVE,
+        onConfirm = onConfirm,
+        onDismiss = onDismiss,
+    ) {
+        val colors = LocalTimewColors.current
+        Text("“${task.title}”", style = MaterialTheme.typography.titleMedium, color = colors.textPrimary)
+        Text(
+            text = when {
+                repeating -> "It stops repeating, and its task for today is deleted too. Those of earlier days stay."
+                task.note.isNotBlank() -> "The task and its note are deleted."
+                else -> "The task is deleted."
+            } + if (tracked == null) "" else " The ${formatDurationCompact(tracked)} tracked for it stays on your timeline.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = colors.textSecondary
+        )
+    }
+}

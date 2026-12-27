@@ -5,16 +5,16 @@ A modern desktop GUI for [Timewarrior](https://timewarrior.net/), built with Com
 ## Features
 
 - **Timer** — Start, stop, continue, and cancel intervals with tags and annotations
-- **Timeline** — Day and week views with canvas-based hourly visualization and color-coded blocks
-- **Reports** — Filter by today/week/month/year with time-by-tag bar charts, and export as PDF
-- **Tags** — Color-coded earth-tone palette, archive/unarchive, per-tag interval browsing
-- **Tasks** — Local task board (TODO/In Progress/Done/Archived) with timer integration and time aggregation
+- **Timeline** — Day and week views on a time axis; drag blocks to change their times
+- **Reports** — Day, week, month or year against your target, time per tag, and export as PDF
+- **Tags** — Color-coded table with search and sorting, archive/unarchive, all intervals of a tag
+- **Tasks** — Local task list (to do, in progress, done, archived, repeating) with timer integration and time aggregation
 - **Overtime Tracking** — Daily/cumulative balance vs. configurable targets, workday filtering, excluded date ranges
 - **Idle Detection** — Notices when you step away (macOS, Windows, and Linux on X11 or GNOME), with configurable threshold and pause/discard prompts
 - **Launch at Login** — Starts the installed app when you log in (macOS, Linux and Windows)
 - **absence.io Integration** — Sync approved absences to auto-exclude from overtime calculations
-- **Dark/Light Theme** — "African Savanna" warm earth-tone palette with system theme detection
-- **Dashboard** — Progress indicators, overtime cards, top tags, and a canvas-drawn savanna banner
+- **Themes** — Tide and African Savanna, each light and dark or following the system. The savanna landscape follows the time of day, if you like
+- **Home** — Overtime balance and its course, today on a time axis, and what is tracked and what isn't, with gaps to fill
 - **Interval Editing** — Modify start/end times, move, split, join, retag, and annotate intervals
 - **Settings** — Daily/weekly hour targets, default context tags, idle threshold, and more
 - **Full CLI Compatibility** — All data flows through `timew` commands; no direct file access
@@ -71,6 +71,7 @@ TimewGUI follows **MVVM with CLI-as-backend** — the GUI never reads or writes 
 AppState (owns TimewCli singleton, navigation, settings)
 ├── TimerViewModel     — active timer state, 1-second tick
 ├── TimelineViewModel  — interval CRUD, day/week navigation
+├── ReportViewModel    — period of the report and its intervals
 ├── TagViewModel       — tag colors, archive state
 ├── TaskViewModel      — file-based task persistence
 ├── IdleViewModel      — idle detection polling
@@ -87,9 +88,9 @@ AppState (owns TimewCli singleton, navigation, settings)
 | `domain/repository/` | File-based task persistence |
 | `domain/idle/` | Idle time on macOS (`ioreg`), Windows and X11 (JNA), and GNOME Wayland (`gdbus`) |
 | `domain/system/` | Launch at Login (macOS Launch Agent, XDG autostart entry, Windows `Run` key) |
-| `domain/` | `RecurrenceEngine` — recurring excluded-date expansion |
+| `domain/` | `RecurrenceEngine` — repeating tasks; `TaskTime` — tracked time per task |
 | `viewmodel/` | `AppState` + all ViewModels |
-| `ui/theme/` | African Savanna colors, typography, dimensions |
+| `ui/theme/` | Themes, typography, dimensions |
 | `ui/components/` | Reusable composables (Sidebar, TopBar, Timeline, etc.) |
 | `ui/screens/` | Dashboard, Timeline, Reports, Tags, Tasks, Settings |
 | `ui/navigation/` | Screen enum for routing |
@@ -107,7 +108,7 @@ AppState (owns TimewCli singleton, navigation, settings)
 
 Settings are persisted via `java.util.prefs.Preferences` and include:
 
-- Theme (System / Light / Dark)
+- Theme (Tide or African Savanna; System / Light / Dark) and whether the landscape follows the time of day
 - Idle detection toggle and threshold (1–120 minutes)
 - Daily and weekly hour targets
 - Overtime tracking start date and workday selection
@@ -164,7 +165,7 @@ Contributions are welcome! Here's how to get started:
 2. Follow existing patterns:
    - **MVVM** — UI logic lives in ViewModels, not composables
    - **CLI-as-backend** — all Timewarrior interaction goes through `TimewCli.kt`
-   - **African Savanna theme** — use `TimewTheme.colors` for custom color tokens, not `MaterialTheme.colorScheme`
+   - **Themes** — use `TimewTheme.colors` for custom color tokens, not `MaterialTheme.colorScheme` or fixed colors
 3. All `TimewCli` methods return `Result<T>` — handle both success and failure
 4. After any data mutation, call `refreshIntervals()` on `TimelineViewModel`
 5. Add tests for new logic in `src/test/kotlin/`

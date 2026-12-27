@@ -2,7 +2,6 @@ package com.timewgui.viewmodel
 
 import com.timewgui.domain.cli.ScriptedTimew
 import com.timewgui.domain.model.Interval
-import com.timewgui.ui.components.formatInstantToTime
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.resetMain
@@ -31,7 +30,7 @@ class StaleIntervalTest {
     private val afterTimerStart = listOf(shown.copy(id = 3), other.copy(id = 2), timer)
 
     @BeforeTest
-    fun setUp() = Dispatchers.setMain(Dispatchers.Unconfined)
+    fun setUp() = Dispatchers.setMain(DirectDispatcher)
 
     @AfterTest
     fun tearDown() = Dispatchers.resetMain()
@@ -83,7 +82,7 @@ class StaleIntervalTest {
     @Test
     fun `save targets the shown interval after a timer shifted the ids`() {
         val commands = changes(afterTimerStart) {
-            updateInterval(shown, formatInstantToTime(shown.start), formatInstantToTime(shown.end!!), listOf("c"), "note")
+            updateInterval(shown, shown.start, shown.end, listOf("c"), "note")
         }
         assertEquals(listOf("retag @3 c", "annotate @3 note"), commands)
     }

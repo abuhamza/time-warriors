@@ -1,199 +1,417 @@
 package com.timewgui.ui.screens
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Archive
-import androidx.compose.material.icons.outlined.Unarchive
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material.icons.outlined.ChevronRight
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.ExpandMore
+import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.timewgui.ui.components.IntervalList
+import com.timewgui.domain.model.Interval
+import com.timewgui.domain.model.TagUsage
+import com.timewgui.ui.components.EmptyState
+import com.timewgui.ui.components.ScreenHeader
+import com.timewgui.ui.components.SegmentedChoice
+import com.timewgui.ui.components.TableSheet
+import com.timewgui.ui.components.TagSwatch
+import com.timewgui.ui.components.TimewButton
+import com.timewgui.ui.components.TimewIconButton
+import com.timewgui.ui.components.formatDay
+import com.timewgui.ui.components.formatDurationCompact
+import com.timewgui.ui.components.formatInstantToTime
+import com.timewgui.ui.components.rowButton
 import com.timewgui.ui.theme.LocalTimewColors
 import com.timewgui.ui.theme.TimewDimensions
+import com.timewgui.ui.theme.TimewTypography
 import com.timewgui.viewmodel.TagViewModel
-import com.timewgui.viewmodel.TimelineViewModel
-import com.timewgui.viewmodel.ViewMode
+import com.timewgui.viewmodel.TimerViewModel
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.toLocalDateTime
 
+internal enum class TagSort(val label: String) { TIME("Most time"), LAST_USED("Last used"), NAME("Name") }
+
+/** The tags whose name contains [query], in the order of [sort]. */
+internal fun List<TagUsage>.arranged(query: String, sort: TagSort): List<TagUsage> {
+    val byName = compareBy(String.CASE_INSENSITIVE_ORDER, TagUsage::name)
+    return filter { it.name.contains(query.trim(), ignoreCase = true) }.sortedWith(
+        when (sort) {
+            TagSort.TIME -> compareByDescending<TagUsage> { it.total }.then(byName)
+            TagSort.LAST_USED -> compareByDescending<TagUsage> { it.latest.start }.then(byName)
+            TagSort.NAME -> byName
+        }
+    )
+}
+
+/** Intervals shown at first when a tag is opened. */
+private const val FIRST_INTERVALS = 20
+
+/** What the list shows besides its tags. */
+private class TagListState {
+    var openTag: String? by mutableStateOf(null)
+        private set
+    var showAll by mutableStateOf(false)
+
+    fun toggle(tag: String) {
+        openTag = if (openTag == tag) null else tag
+        showAll = false
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun TagsScreen(
     tagViewModel: TagViewModel,
-    timelineViewModel: TimelineViewModel,
+    timerViewModel: TimerViewModel,
     modifier: Modifier = Modifier
 ) {
     val colors = LocalTimewColors.current
-    val selectedTagState = remember { mutableStateOf<String?>(null) }
-    val selectedTag = selectedTagState.value
-    var showArchived by remember { mutableStateOf(false) }
+    val runningMinutes by remember { derivedStateOf { timerViewModel.elapsedTime.inWholeMinutes } }
+    var query by remember { mutableStateOf("") }
+    var sort by remember { mutableStateOf(TagSort.TIME) }
+    var archivedOpen by remember { mutableStateOf(false) }
+    val listState = remember { TagListState() }
 
-    LaunchedEffect(Unit) {
-        timelineViewModel.jumpToToday()
-        timelineViewModel.switchViewMode(ViewMode.WEEK)
+    LaunchedEffect(runningMinutes, timerViewModel.activeInterval) { tagViewModel.refreshTags() }
+
+    val usage = tagViewModel.usage
+    val (archived, active) = remember(usage, tagViewModel.archivedTags, query, sort) {
+        usage.orEmpty().arranged(query, sort).partition { tagViewModel.isTagArchived(it.name) }
     }
 
-    val filteredIntervals = remember(selectedTagState.value, timelineViewModel.intervals) {
-        selectedTagState.value?.let { tag ->
-            timelineViewModel.intervals.filter { tag in it.tags }
-        } ?: emptyList()
-    }
-
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .background(colors.bgPrimary)
-            .padding(TimewDimensions.sectionGap),
-        verticalArrangement = Arrangement.spacedBy(TimewDimensions.sectionGap)
+    LazyColumn(
+        modifier = modifier.fillMaxSize().background(colors.bgPrimary),
+        contentPadding = PaddingValues(bottom = 20.dp)
     ) {
-        Text(
-            text = "Tags",
-            style = MaterialTheme.typography.headlineMedium,
-            color = colors.textPrimary
-        )
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(TimewDimensions.sectionGap)
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = "All Tags",
-                    style = MaterialTheme.typography.titleMedium,
-                    color = colors.textPrimary,
-                    modifier = Modifier.padding(bottom = 8.dp)
-                )
-                Row(
-                    modifier = Modifier.padding(bottom = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+        item(key = "header") {
+            Column(Modifier.padding(horizontal = 20.dp).padding(top = 16.dp, bottom = 12.dp)) {
+                ScreenHeader("Tags", Modifier.padding(bottom = 8.dp))
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    FilterChip(
-                        selected = !showArchived,
-                        onClick = { showArchived = false },
-                        label = { Text("Active") },
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = colors.accent.copy(alpha = 0.15f),
-                            selectedLabelColor = colors.accent
-                        )
-                    )
-                    FilterChip(
-                        selected = showArchived,
-                        onClick = { showArchived = true },
-                        label = { Text("Archived") },
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = colors.accent.copy(alpha = 0.15f),
-                            selectedLabelColor = colors.accent
-                        )
-                    )
-                }
-                val displayedTags = if (showArchived) {
-                    tagViewModel.availableTags.filter { tagViewModel.isTagArchived(it) }
-                } else {
-                    tagViewModel.availableTags.filter { !tagViewModel.isTagArchived(it) }
-                }
-                LazyColumn(
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    items(displayedTags) { tag ->
-                        val isSelected = selectedTag == tag
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(
-                                    if (isSelected) lerp(colors.cardSurface, colors.accent, 0.15f)
-                                    else colors.cardSurface
-                                )
-                                .clickable { selectedTagState.value = if (isSelected) null else tag }
-                                .padding(12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(24.dp)
-                                    .clip(CircleShape)
-                                    .background(tagViewModel.getColorForTag(tag))
-                            )
-                            Text(
-                                text = tag,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = if (isSelected) colors.accent else colors.textOnCardPrimary
-                            )
-                            Spacer(modifier = Modifier.weight(1f))
-                            IconButton(
-                                onClick = {
-                                    if (tagViewModel.isTagArchived(tag)) tagViewModel.unarchiveTag(tag)
-                                    else tagViewModel.archiveTag(tag)
-                                },
-                                modifier = Modifier.size(32.dp)
-                            ) {
-                                Icon(
-                                    imageVector = if (tagViewModel.isTagArchived(tag)) Icons.Outlined.Unarchive else Icons.Outlined.Archive,
-                                    contentDescription = if (tagViewModel.isTagArchived(tag)) "Unarchive" else "Archive",
-                                    tint = colors.textOnCardSecondary,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
-                        }
-                    }
+                    SearchField(query, "Search tags", onChange = { query = it }, Modifier.width(240.dp))
+                    SegmentedChoice(TagSort.entries, sort, onSelect = { sort = it }, label = { it.label })
                 }
             }
+        }
+        when {
+            usage == null && tagViewModel.loadFailed -> message("The tags could not be loaded.") {
+                TimewButton("Try again", onClick = tagViewModel::refreshTags)
+            }
+            usage == null -> {}
+            usage.isEmpty() -> message("No tags yet. Give a timer a tag, and it shows up here with its time.")
+            active.isEmpty() && query.isNotBlank() -> message("No tag in use contains “${query.trim()}”.")
+            active.isEmpty() -> message("All tags are archived.")
+            else -> tagTable(active, "Archive", tagViewModel, listState, onAction = tagViewModel::archiveTag)
+        }
+        if (archived.isNotEmpty()) {
+            // A search looks everywhere, so its matches must not stay hidden
+            val open = archivedOpen || query.isNotBlank()
+            item(key = "archived") {
+                ArchivedHeader(archived.size, open, onClick = { archivedOpen = !archivedOpen })
+            }
+            if (open) tagTable(archived, "Unarchive", tagViewModel, listState, onAction = tagViewModel::unarchiveTag)
+        }
+    }
+}
 
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = selectedTag?.let { "Intervals with \"$it\"" } ?: "Select a tag",
-                    style = MaterialTheme.typography.titleMedium,
-                    color = colors.textPrimary,
-                    modifier = Modifier.padding(bottom = 8.dp)
+private fun LazyListScope.message(text: String, action: @Composable () -> Unit = {}) {
+    item(key = "message") { TableSheet(first = true, last = true) { EmptyState(text, action = action) } }
+}
+
+/** A table of [tags]; the opened one is followed by its intervals. */
+private fun LazyListScope.tagTable(
+    tags: List<TagUsage>,
+    actionText: String,
+    tagViewModel: TagViewModel,
+    state: TagListState,
+    onAction: (String) -> Unit
+) {
+    item(key = "columns-$actionText") { TableSheet(first = true, last = false) { ColumnTitles() } }
+    tags.forEachIndexed { index, tag ->
+        val open = state.openTag == tag.name
+        val lastTag = index == tags.lastIndex
+        item(key = "tag-${tag.name}") {
+            TableSheet(first = false, last = lastTag && !open) {
+                TagRow(
+                    tag = tag,
+                    color = tagViewModel.getColorForTag(tag.name),
+                    open = open,
+                    actionText = actionText,
+                    onClick = { state.toggle(tag.name) },
+                    onAction = { onAction(tag.name) }
                 )
-                if (selectedTag != null) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(TimewDimensions.borderRadiusCard))
-                            .background(colors.cardSurface)
-                    ) {
-                        IntervalList(
-                            intervals = filteredIntervals,
-                            getTagColor = tagViewModel::getColorForTag,
-                            onIntervalClicked = { }
+            }
+        }
+        if (open) {
+            val shown = if (state.showAll) tag.intervals else tag.intervals.take(FIRST_INTERVALS)
+            val more = shown.size < tag.intervals.size
+            items(shown.size) { i ->
+                TableSheet(first = false, last = lastTag && !more && i == shown.lastIndex) { IntervalRow(shown[i]) }
+            }
+            if (more) {
+                item {
+                    TableSheet(first = false, last = lastTag) {
+                        TimewButton(
+                            "Show all ${tag.intervals.size} intervals",
+                            onClick = { state.showAll = true },
+                            modifier = Modifier.padding(start = 65.dp, top = 6.dp, bottom = 6.dp)
                         )
                     }
-                } else {
-                    Text(
-                        text = "Click a tag to see its intervals.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = colors.textSecondary
-                    )
                 }
             }
         }
     }
+}
+
+/** The columns shared by the titles, the tags and the intervals: two leading marks, text, date, time and an action. */
+@Composable
+private fun TagTableRow(
+    modifier: Modifier = Modifier,
+    leading: @Composable () -> Unit = {},
+    date: @Composable (Modifier) -> Unit,
+    text: @Composable (Modifier) -> Unit,
+    time: @Composable (Modifier) -> Unit,
+    action: @Composable () -> Unit = {}
+) {
+    Row(
+        modifier = modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Row(Modifier.width(49.dp), verticalAlignment = Alignment.CenterVertically) { leading() }
+        text(Modifier.weight(1f).padding(end = 12.dp))
+        date(Modifier.width(124.dp))
+        time(Modifier.width(84.dp))
+        Box(Modifier.width(106.dp), contentAlignment = Alignment.CenterEnd) { action() }
+    }
+}
+
+@Composable
+private fun ColumnTitles() {
+    val style = MaterialTheme.typography.labelMedium
+    val color = LocalTimewColors.current.textOnCardSecondary
+    TagTableRow(
+        modifier = Modifier.heightIn(min = 32.dp),
+        text = { Text("Tag", it, color = color, style = style) },
+        date = { Text("Last used", it, color = color, style = style) },
+        time = { Text("Total", it, color = color, style = style, textAlign = TextAlign.End) }
+    )
+}
+
+@Composable
+private fun TagRow(
+    tag: TagUsage,
+    color: Color,
+    open: Boolean,
+    actionText: String,
+    onClick: () -> Unit,
+    onAction: () -> Unit
+) {
+    val colors = LocalTimewColors.current
+    TagTableRow(
+        modifier = Modifier
+            .heightIn(min = 42.dp)
+            .rowButton(colors.textOnCardPrimary, if (open) "Hide intervals" else "Show intervals", onClick)
+            .semantics { stateDescription = if (open) "Expanded" else "Collapsed" },
+        leading = {
+            Icon(
+                if (open) Icons.Outlined.ExpandMore else Icons.Outlined.ChevronRight,
+                contentDescription = null,
+                tint = colors.textOnCardSecondary,
+                modifier = Modifier.size(18.dp)
+            )
+            Spacer(Modifier.width(10.dp))
+            TagSwatch(color)
+        },
+        text = {
+            SingleLine(
+                tag.name,
+                MaterialTheme.typography.bodyMedium.copy(fontWeight = if (open) FontWeight.Bold else FontWeight.Normal),
+                colors.textOnCardPrimary,
+                it
+            )
+        },
+        date = {
+            SingleLine(
+                if (tag.latest.isActive) "Running now" else dayOf(tag.latest),
+                MaterialTheme.typography.bodyMedium,
+                if (tag.latest.isActive) colors.successOnCard else colors.textOnCardSecondary,
+                it
+            )
+        },
+        time = { DurationCell(formatDurationCompact(tag.total), it, FontWeight.Bold) },
+        action = { TimewButton(actionText, onClick = onAction, modifier = Modifier.height(30.dp)) }
+    )
+}
+
+@Composable
+private fun IntervalRow(interval: Interval) {
+    val colors = LocalTimewColors.current
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val dateWidth: Dp = if (maxWidth < 700.dp) 104.dp else 124.dp
+        Row(
+            modifier = Modifier.fillMaxWidth().heightIn(min = 32.dp).padding(horizontal = 16.dp, vertical = 2.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Spacer(Modifier.width(49.dp))
+            SingleLine(dayOf(interval), MaterialTheme.typography.bodyMedium, colors.textOnCardPrimary, Modifier.width(dateWidth))
+            SingleLine(
+                "${formatInstantToTime(interval.start)} – ${interval.end?.let(::formatInstantToTime) ?: "now"}",
+                TimewTypography.monospace,
+                colors.textOnCardPrimary,
+                Modifier.width(132.dp)
+            )
+            SingleLine(
+                interval.annotation.orEmpty(),
+                MaterialTheme.typography.bodyMedium,
+                colors.textOnCardSecondary,
+                Modifier.weight(1f).padding(end = 12.dp)
+            )
+            DurationCell(interval.durationFormatted, Modifier.width(76.dp))
+            Spacer(Modifier.width(106.dp))
+        }
+    }
+}
+
+@Composable
+private fun DurationCell(text: String, modifier: Modifier, weight: FontWeight = FontWeight.Medium) {
+    Text(
+        text,
+        modifier,
+        color = LocalTimewColors.current.textOnCardPrimary,
+        style = TimewTypography.monospace.copy(fontWeight = weight),
+        textAlign = TextAlign.End,
+        maxLines = 1
+    )
+}
+
+@Composable
+private fun SingleLine(text: String, style: TextStyle, color: Color, modifier: Modifier = Modifier) {
+    Text(text, modifier, color = color, style = style, maxLines = 1, overflow = TextOverflow.Ellipsis)
+}
+
+private fun dayOf(interval: Interval): String =
+    formatDay(interval.start.toLocalDateTime(TimeZone.currentSystemDefault()).date)
+
+@Composable
+private fun ArchivedHeader(count: Int, open: Boolean, onClick: () -> Unit) {
+    val colors = LocalTimewColors.current
+    Row(
+        modifier = Modifier
+            .padding(start = 12.dp, end = 20.dp, top = 16.dp, bottom = 4.dp)
+            .fillMaxWidth()
+            .rowButton(colors.textPrimary, if (open) "Hide archived tags" else "Show archived tags", onClick)
+            .semantics { stateDescription = if (open) "Expanded" else "Collapsed" }
+            .heightIn(min = TimewDimensions.controlHeight)
+            .padding(horizontal = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(
+            if (open) Icons.Outlined.ExpandMore else Icons.Outlined.ChevronRight,
+            contentDescription = null,
+            tint = colors.textSecondary,
+            modifier = Modifier.size(18.dp)
+        )
+        Text(
+            "Archived ($count)",
+            style = MaterialTheme.typography.titleMedium,
+            color = colors.textPrimary,
+            modifier = Modifier.padding(start = 8.dp, end = 12.dp).semantics { heading() }
+        )
+        Text(
+            "Not suggested when you add tags. Their time is kept.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = colors.textSecondary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+@Composable
+private fun SearchField(text: String, label: String, onChange: (String) -> Unit, modifier: Modifier = Modifier) {
+    val colors = LocalTimewColors.current
+    var focused by remember { mutableStateOf(false) }
+    val shape = RoundedCornerShape(TimewDimensions.borderRadiusInput)
+    BasicTextField(
+        value = text,
+        onValueChange = onChange,
+        singleLine = true,
+        textStyle = MaterialTheme.typography.bodyMedium.copy(color = colors.textPrimary),
+        cursorBrush = SolidColor(colors.textPrimary),
+        modifier = modifier
+            .onFocusChanged { focused = it.isFocused }
+            .semantics { contentDescription = label }
+            .onPreviewKeyEvent {
+                val clear = it.type == KeyEventType.KeyDown && it.key == Key.Escape && text.isNotEmpty()
+                if (clear) onChange("")
+                clear
+            },
+        decorationBox = { field ->
+            Row(
+                modifier = Modifier
+                    .height(TimewDimensions.controlHeight)
+                    .border(if (focused) 2.dp else 1.dp, if (focused) colors.accentText else colors.textTertiary, shape)
+                    .padding(start = 10.dp, end = 2.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(Icons.Outlined.Search, contentDescription = null, tint = colors.textSecondary, modifier = Modifier.size(18.dp))
+                Box(Modifier.weight(1f).padding(horizontal = 8.dp)) {
+                    if (text.isEmpty()) SingleLine(label, MaterialTheme.typography.bodyMedium, colors.textTertiary)
+                    field()
+                }
+                if (text.isNotEmpty()) TimewIconButton(Icons.Outlined.Close, "Clear search", onClick = { onChange("") })
+            }
+        }
+    )
 }

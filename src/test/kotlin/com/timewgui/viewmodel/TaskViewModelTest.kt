@@ -1,5 +1,8 @@
 package com.timewgui.viewmodel
 
+import com.timewgui.domain.RecurrenceEngine
+import com.timewgui.domain.model.RecurrenceFrequency
+import com.timewgui.domain.model.RecurrenceRule
 import com.timewgui.domain.model.Task
 import com.timewgui.domain.model.TaskStatus
 import com.timewgui.domain.repository.TaskRepository
@@ -11,6 +14,7 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import java.io.File
+import java.time.LocalDate
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -117,5 +121,53 @@ class TaskViewModelTest {
 
         assertEquals(1, vm.tasks.size)
         assertTrue(vm.tasks.none { it.id == taskToDelete })
+    }
+
+    @Test
+    fun `reopening a task clears completedAt`() = runTest(testDispatcher) {
+        val vm = TaskViewModel(taskRepository, stubCli)
+        vm.createTask("My Task", emptyList())
+        val taskId = vm.tasks.first().id
+
+        vm.updateStatus(taskId, TaskStatus.DONE)
+        vm.updateStatus(taskId, TaskStatus.TODO)
+
+        assertNull(vm.tasks.first().completedAt)
+    }
+
+    @Test
+    fun `tasks with the same title get different tags`() = runTest(testDispatcher) {
+        val vm = TaskViewModel(taskRepository, stubCli)
+        repeat(3) { vm.createTask("Fix bug", emptyList()) }
+
+        assertEquals(listOf("task:fix-bug", "task:fix-bug-2", "task:fix-bug-3"), vm.tasks.map { it.tag })
+    }
+
+    @Test
+    fun `a repeating task creates its task for today once, even if that is deleted`() = runTest(testDispatcher) {
+        val vm = TaskViewModel(taskRepository, stubCli)
+        vm.createTask("Standup", listOf("team"), rule = RecurrenceRule(RecurrenceFrequency.DAILY))
+        val instance = vm.tasks.single { it.recurrenceTemplateId != null }
+        assertEquals("task:standup", instance.tag)
+
+        vm.deleteTask(instance.id)
+        vm.generateInstancesForToday()
+        assertEquals(1, vm.tasks.size)
+        assertEquals(1, TaskViewModel(taskRepository, stubCli).tasks.size)
+    }
+
+    @Test
+    fun `the running task is the open one of the latest day`() = runTest(testDispatcher) {
+        val rule = RecurrenceRule(RecurrenceFrequency.DAILY)
+        val template = Task("t", "Standup", "task:standup", createdAt = 0, recurrenceRule = rule)
+        val yesterday = RecurrenceEngine.generateInstance(template, LocalDate.now().minusDays(1))
+        val today = RecurrenceEngine.generateInstance(template, LocalDate.now())
+        taskRepository.save(listOf(template, yesterday, today))
+        val vm = TaskViewModel(taskRepository, stubCli)
+
+        assertEquals(today.id, vm.runningTask(listOf("team", "task:standup"))?.id)
+        vm.updateStatus(today.id, TaskStatus.DONE)
+        assertEquals(yesterday.id, vm.runningTask(listOf("task:standup"))?.id)
+        assertNull(vm.runningTask(listOf("team")))
     }
 }

@@ -1,42 +1,44 @@
 package com.timewgui
 
 import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Icon
+import androidx.compose.material3.Snackbar
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Warning
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.painter.BitmapPainter
 import androidx.compose.ui.graphics.toComposeImageBitmap
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.window.Tray
 import androidx.compose.ui.window.Window
+import androidx.compose.ui.window.WindowPlacement
 import androidx.compose.ui.window.WindowPosition
 import androidx.compose.ui.window.application
+import androidx.compose.ui.window.isTraySupported
 import androidx.compose.ui.window.rememberWindowState
 import com.timewgui.domain.cli.TimewCli
+import com.timewgui.domain.repository.TaskRepository
 import com.timewgui.ui.components.IdleDialog
+import com.timewgui.ui.components.MissingTimewDialog
 import com.timewgui.ui.components.Sidebar
 import com.timewgui.ui.components.StartTimerDialog
 import com.timewgui.ui.components.TopBar
+import com.timewgui.ui.components.formatDurationCompact
 import com.timewgui.ui.navigation.Screen
 import com.timewgui.ui.screens.DashboardScreen
 import com.timewgui.ui.screens.ReportsScreen
@@ -44,16 +46,18 @@ import com.timewgui.ui.screens.SettingsScreen
 import com.timewgui.ui.screens.TagsScreen
 import com.timewgui.ui.screens.TasksScreen
 import com.timewgui.ui.screens.TimelineScreen
+import com.timewgui.ui.theme.LocalTimewColors
 import com.timewgui.ui.theme.TimewGuiTheme
-import com.timewgui.domain.repository.TaskRepository
 import com.timewgui.viewmodel.AppState
 import com.timewgui.viewmodel.IdleViewModel
 import com.timewgui.viewmodel.LaunchAtLoginViewModel
 import com.timewgui.viewmodel.OvertimeViewModel
+import com.timewgui.viewmodel.ReportViewModel
 import com.timewgui.viewmodel.TagViewModel
 import com.timewgui.viewmodel.TaskViewModel
 import com.timewgui.viewmodel.TimelineViewModel
 import com.timewgui.viewmodel.TimerViewModel
+import kotlinx.coroutines.delay
 
 fun main() {
     // Set macOS dock icon before any AWT/Swing initialization
@@ -81,7 +85,7 @@ fun main() {
     val timelineViewModel = remember {
         TimelineViewModel(appState.timewCli) { appState.showError(it) }
     }
-    val tagViewModel = remember { TagViewModel(appState.timewCli) }
+    val tagViewModel = remember { TagViewModel(appState.timewCli) { appState.showError(it) } }
     val taskRepository = remember { TaskRepository() }
     val taskViewModel = remember {
         TaskViewModel(taskRepository, appState.timewCli) { appState.showError(it) }
@@ -92,6 +96,7 @@ fun main() {
     val idleViewModel = remember {
         IdleViewModel(appState.timewCli, timerViewModel, appState) { appState.showError(it) }
     }
+    val reportViewModel = remember { ReportViewModel(appState.timewCli) }
     val launchAtLoginViewModel = remember {
         LaunchAtLoginViewModel { appState.showError(it) }
     }
@@ -119,6 +124,9 @@ fun main() {
         timelineViewModel.refreshIntervals()
     }
 
+    // New tags should be suggested right away
+    LaunchedEffect(timelineViewModel.intervals) { tagViewModel.refreshTags() }
+
     // Show the right elapsed time after the running interval's start was changed on the timeline
     val shownTimerStart = timelineViewModel.intervals.find { it.isActive }?.start
     LaunchedEffect(shownTimerStart) {
@@ -139,6 +147,7 @@ fun main() {
         appState.timewCli.exportIntervals(":week")
             .onSuccess { intervals ->
                 recentTagSets = intervals
+                    .sortedByDescending { it.start }
                     .map { it.tags.sorted() }
                     .filter { it.isNotEmpty() }
                     .distinct()
@@ -149,7 +158,7 @@ fun main() {
     // Dynamic tray icon — shows elapsed time as text when running
     val trayIcon = remember(timerViewModel.isRunning, timerViewModel.elapsedTime.inWholeMinutes) {
         if (timerViewModel.isRunning) {
-            createTimerTrayIcon(formatElapsed(timerViewModel.elapsedTime))
+            createTimerTrayIcon(formatDurationCompact(timerViewModel.elapsedTime))
         } else {
             appIcon
         }
@@ -169,7 +178,7 @@ fun main() {
                 position = WindowPosition.Aligned(Alignment.Center)
             )
         ) {
-            TimewGuiTheme(darkTheme = appState.isDarkTheme ?: isSystemInDarkTheme()) {
+            TimewGuiTheme(appState.theme, darkTheme = appState.isDarkTheme ?: isSystemInDarkTheme()) {
                 IdleDialog(
                     idleDurationMinutes = idleViewModel.idleDurationMinutes,
                     onKeepTracking = { idleViewModel.keepTracking() },
@@ -185,7 +194,7 @@ fun main() {
         Tray(
             icon = icon,
             tooltip = if (timerViewModel.isRunning) {
-                "TimewGUI \u2014 ${formatElapsed(timerViewModel.elapsedTime)}"
+                "TimewGUI \u2014 ${formatDurationCompact(timerViewModel.elapsedTime)}"
             } else {
                 "TimewGUI"
             },
@@ -193,7 +202,7 @@ fun main() {
             menu = {
                 if (timerViewModel.isRunning) {
                     Item(
-                        "\u25CF Tracking: ${formatElapsed(timerViewModel.elapsedTime)}",
+                        "\u25CF Tracking: ${formatDurationCompact(timerViewModel.elapsedTime)}",
                         enabled = false,
                         onClick = {}
                     )
@@ -235,37 +244,61 @@ fun main() {
         )
     }
 
+    val windowState = rememberWindowState(size = appState.windowSize.let { (width, height) -> DpSize(width.dp, height.dp) })
+    LaunchedEffect(windowState.size) {
+        delay(500)
+        if (windowState.placement == WindowPlacement.Floating) {
+            appState.saveWindowSize(windowState.size.width.value.toInt(), windowState.size.height.value.toInt())
+        }
+    }
+
     Window(
         visible = isWindowVisible,
-        onCloseRequest = { isWindowVisible = false },
+        // Without a tray nothing could bring a hidden window back. The timer runs on in timew either way.
+        onCloseRequest = { if (isTraySupported) isWindowVisible = false else exitApplication() },
         title = "TimewGUI",
         icon = appIcon,
-        state = rememberWindowState(width = 1200.dp, height = 800.dp)
+        state = windowState
     ) {
-        TimewGuiTheme(darkTheme = appState.isDarkTheme ?: isSystemInDarkTheme()) {
+        TimewGuiTheme(appState.theme, darkTheme = appState.isDarkTheme ?: isSystemInDarkTheme()) {
             val snackbarHostState = remember { SnackbarHostState() }
+            val tagPalette = LocalTimewColors.current.tagColors
+            SideEffect { tagViewModel.usePalette(tagPalette) }
+            LaunchedEffect(Unit) { window.minimumSize = java.awt.Dimension(720, 520) }
+
+            // Data may have been changed in the terminal meanwhile
+            val isFocused = LocalWindowInfo.current.isWindowFocused
+            LaunchedEffect(isFocused) {
+                if (isFocused) {
+                    timerViewModel.refreshActiveState()
+                    timelineViewModel.refreshIntervals()
+                }
+            }
 
             LaunchedEffect(appState.errorMessage) {
                 appState.errorMessage?.let { message ->
                     snackbarHostState.showSnackbar(
                         message = message,
-                        actionLabel = "Dismiss"
+                        withDismissAction = true,
+                        duration = SnackbarDuration.Long
                     )
                     appState.clearError()
                 }
             }
 
+            BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+            val roomForSidebar = maxWidth >= 900.dp
             Row(modifier = Modifier.fillMaxSize()) {
                 Sidebar(
                     currentScreen = appState.currentScreen,
-                    expanded = appState.sidebarExpanded,
+                    expanded = appState.sidebarExpanded && roomForSidebar,
                     onScreenSelected = { appState.navigateTo(it) },
-                    onToggleExpanded = { appState.toggleSidebar() }
+                    onToggleExpanded = if (roomForSidebar) appState::toggleSidebar else null
                 )
                 Column(modifier = Modifier.weight(1f)) {
                     TopBar(
                         isTimerRunning = timerViewModel.isRunning,
-                        elapsedTime = formatElapsed(timerViewModel.elapsedTime),
+                        elapsedTime = formatDurationCompact(timerViewModel.elapsedTime),
                         activeTags = timerViewModel.activeInterval?.tags ?: emptyList(),
                         onStartClick = { showStartTimerDialog = true },
                         onStopClick = { timerViewModel.stopTimer() }
@@ -288,6 +321,8 @@ fun main() {
                         Screen.TIMELINE -> TimelineScreen(
                             timelineViewModel = timelineViewModel,
                             tagViewModel = tagViewModel,
+                            rules = appState.targetRules(),
+                            initialDate = appState.timelineDate,
                             modifier = Modifier.weight(1f)
                         )
                         Screen.REPORTS -> ReportsScreen(
@@ -295,12 +330,12 @@ fun main() {
                             timelineViewModel = timelineViewModel,
                             timerViewModel = timerViewModel,
                             tagViewModel = tagViewModel,
-                            modifier = Modifier.weight(1f),
-                            overtimeViewModel = overtimeViewModel
+                            reportViewModel = reportViewModel,
+                            modifier = Modifier.weight(1f)
                         )
                         Screen.TAGS -> TagsScreen(
                             tagViewModel = tagViewModel,
-                            timelineViewModel = timelineViewModel,
+                            timerViewModel = timerViewModel,
                             modifier = Modifier.weight(1f)
                         )
                         Screen.TASKS -> TasksScreen(
@@ -324,73 +359,27 @@ fun main() {
 
             if (showStartTimerDialog) {
                 StartTimerDialog(
-                    availableTags = tagViewModel.availableTags,
-                    onStart = { tags ->
-                        timerViewModel.startTimer(tags)
-                        showStartTimerDialog = false
-                    },
+                    availableTags = tagViewModel.activeTags,
+                    onStart = timerViewModel::start,
                     onDismiss = { showStartTimerDialog = false }
                 )
             }
 
-            SnackbarHost(
-                hostState = snackbarHostState,
-                modifier = Modifier
-            )
-
-            if (!timewAvailable) {
-                val os = System.getProperty("os.name", "").lowercase()
-                val installCmd = when {
-                    os.contains("mac") -> "brew install timewarrior"
-                    os.contains("linux") -> "sudo apt install timewarrior"
-                    os.contains("win") -> "Download from timewarrior.net"
-                    else -> "See timewarrior.net for installation"
-                }
-                AlertDialog(
-                    onDismissRequest = {},
-                    icon = { Icon(Icons.Outlined.Warning, contentDescription = null) },
-                    title = { Text("Timewarrior not found") },
-                    text = {
-                        Column {
-                            Text("TimewGUI requires the Timewarrior CLI (timew) to be installed.")
-                            Spacer(Modifier.height(8.dp))
-                            Text("Install it with:")
-                            Spacer(Modifier.height(4.dp))
-                            Text(
-                                installCmd,
-                                fontFamily = com.timewgui.ui.theme.TimewTypography.monospace.fontFamily
-                            )
-                            Spacer(Modifier.height(8.dp))
-                            Text("Then restart TimewGUI.")
-                        }
-                    },
-                    confirmButton = {
-                        TextButton(onClick = { exitApplication() }) {
-                            Text("Quit")
-                        }
-                    },
-                    dismissButton = {
-                        TextButton(onClick = {
-                            java.awt.Desktop.getDesktop().browse(
-                                java.net.URI("https://timewarrior.net/docs/install/")
-                            )
-                        }) {
-                            Text("Open Install Guide")
-                        }
-                    }
+            SnackbarHost(snackbarHostState, Modifier.align(Alignment.BottomCenter)) { data ->
+                val colors = LocalTimewColors.current
+                Snackbar(
+                    snackbarData = data,
+                    containerColor = colors.textPrimary,
+                    contentColor = colors.bgPrimary,
+                    dismissActionContentColor = colors.bgPrimary
                 )
             }
+            }
+
+            if (!timewAvailable) MissingTimewDialog(onQuit = ::exitApplication)
         }
     }
     }
-}
-
-private fun formatElapsed(duration: kotlin.time.Duration): String {
-    val totalMinutes = duration.inWholeMinutes
-    if (totalMinutes < 60) return "${totalMinutes}m"
-    val hours = totalMinutes / 60
-    val minutes = totalMinutes % 60
-    return if (minutes == 0L) "${hours}h" else "${hours}h ${minutes}m"
 }
 
 /** Renders the elapsed time string as a menu-bar-sized image for the system tray icon. */

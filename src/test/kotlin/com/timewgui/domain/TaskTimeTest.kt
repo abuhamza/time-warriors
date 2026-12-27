@@ -1,0 +1,50 @@
+package com.timewgui.domain
+
+import com.timewgui.domain.model.Interval
+import com.timewgui.domain.model.RecurrenceFrequency
+import com.timewgui.domain.model.RecurrenceRule
+import com.timewgui.domain.model.Task
+import java.time.LocalDate
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.time.Duration.Companion.hours
+import kotlin.time.Instant
+
+class TaskTimeTest {
+
+    private val monday = LocalDate.of(2026, 3, 2)
+
+    private fun at(date: LocalDate, hour: Int): Instant =
+        Instant.fromEpochMilliseconds(RecurrenceEngine.startOfDay(date)) + hour.hours
+
+    private fun worked(id: Int, date: LocalDate, from: Int, to: Int?, tag: String) =
+        Interval(id, at(date, from), to?.let { at(date, it) }, listOf(tag))
+
+    @Test
+    fun `each day of a repeating task gets the time from its day until the next one`() {
+        val template = Task("t", "Standup", "task:standup", createdAt = 0, recurrenceRule = RecurrenceRule(RecurrenceFrequency.DAILY))
+        val first = RecurrenceEngine.generateInstance(template, monday)
+        val second = RecurrenceEngine.generateInstance(template, monday.plusDays(2))
+
+        val time = timeByTask(
+            tasks = listOf(template, first, second),
+            intervals = listOf(
+                worked(3, monday, 9, 10, "task:standup"),
+                worked(2, monday.plusDays(1), 9, 11, "task:standup"),
+                worked(1, monday.plusDays(2), 9, 13, "task:standup"),
+            ),
+            now = at(monday.plusDays(3), 0)
+        )
+
+        assertEquals(mapOf("t" to 7.hours, first.id to 3.hours, second.id to 4.hours), time)
+    }
+
+    @Test
+    fun `a running timer counts until now and other tags don't count`() {
+        val task = Task("a", "Docs", "task:docs", createdAt = 0)
+        val idle = Task("b", "Idle", "task:idle", createdAt = 0)
+        val intervals = listOf(worked(2, monday, 8, 9, "docs"), worked(1, monday, 9, null, "task:docs"))
+
+        assertEquals(mapOf("a" to 3.hours), timeByTask(listOf(task, idle), intervals, now = at(monday, 12)))
+    }
+}

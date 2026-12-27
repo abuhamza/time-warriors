@@ -4,8 +4,14 @@ import com.timewgui.domain.model.Task
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import java.io.File
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption.REPLACE_EXISTING
 
 open class TaskRepository {
+
+    /** Where [load] put a file that it could not read, so that the next [save] does not overwrite it. */
+    var unreadableFile: File? = null
+        private set
 
     private val json = Json {
         ignoreUnknownKeys = true
@@ -21,6 +27,9 @@ open class TaskRepository {
         return try {
             json.decodeFromString<List<Task>>(file.readText())
         } catch (_: Exception) {
+            val copy = File(file.parentFile, "tasks-unreadable-${System.currentTimeMillis()}.json")
+            Files.copy(file.toPath(), copy.toPath())
+            unreadableFile = copy
             emptyList()
         }
     }
@@ -31,7 +40,8 @@ open class TaskRepository {
         val tempFile = File(file.parentFile, "${file.name}.tmp")
         try {
             tempFile.writeText(json.encodeToString(tasks))
-            tempFile.renameTo(file)
+            // Not File.renameTo: on Windows it fails without an error when the target exists
+            Files.move(tempFile.toPath(), file.toPath(), REPLACE_EXISTING)
         } catch (e: Exception) {
             tempFile.delete()
             throw e
