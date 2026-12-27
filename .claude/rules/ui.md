@@ -16,7 +16,7 @@ paths:
 
 A UI change is done when you have looked at a screenshot of each affected screen, in light and dark if colors changed.
 
-**macOS:** `TIMEWARRIORDB=<throwaway directory> make dev-feedback`, then read `screenshots/latest.png`. It needs the Screen Recording permission. The app may crash with a MetalRedrawer error on the first launch after a full rebuild; run it again.
+**macOS:** create `$D/db` as in the recipe below, run `TIMEWARRIORDB=$D/db make dev-feedback`, then read `screenshots/latest.png`. Only the time records are isolated: settings and tasks are still the user's own, so don't change them. It needs the Screen Recording permission. The app may crash with a MetalRedrawer error on the first launch after a full rebuild; run it again.
 
 **Linux:** `make screenshot`, `wait-window` and `dev-feedback` don't work here. Use a virtual display, with its own database, settings and tasks:
 
