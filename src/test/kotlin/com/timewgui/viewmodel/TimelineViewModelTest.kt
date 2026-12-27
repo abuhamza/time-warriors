@@ -1,6 +1,7 @@
 package com.timewgui.viewmodel
 
 import com.timewgui.domain.model.Interval
+import kotlin.time.Instant
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -10,7 +11,6 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import kotlinx.datetime.DatePeriod
 import kotlinx.datetime.LocalDate
-import kotlinx.datetime.Instant
 import kotlinx.datetime.plus
 import kotlinx.datetime.minus
 import kotlin.test.AfterTest
