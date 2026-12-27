@@ -103,5 +103,5 @@ export JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64
 - **`Cannot create Linux GL context` and `Tray is not supported` in `app.log`**: normal, it draws in software.
 - **`N match 'x'; add --role or --nth`**: the list below it shows the numbers for `--nth`.
 - **`TimerViewModelTest` fails when run alone, but passes with all tests**: a race in the test. `failing to stop a
-  running timer is reported` cancels the view model as soon as the last `timew` call begins.
+  running timer is reported` cancels the view model before it has parsed the last answer of `timew`.
 - **`the app has ended`**: the end of `app.log` follows; run `start` again.
