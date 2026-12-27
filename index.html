@@ -3,29 +3,324 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>TimewGUI APT Repository</title>
-  <style>
-    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; max-width: 700px; margin: 60px auto; padding: 0 20px; color: #333; line-height: 1.6; }
-    h1 { color: #8B4513; }
-    pre { background: #1e1e1e; color: #d4d4d4; padding: 16px; border-radius: 8px; overflow-x: auto; font-size: 14px; }
-    code { font-family: "SF Mono", "Fira Code", monospace; }
-    a { color: #8B4513; }
-  </style>
+  <title>TimewGUI: a desktop app for Timewarrior that counts your overtime</title>
+  <meta name="description" content="TimewGUI is a desktop app for Timewarrior on macOS, Linux and Windows. It compares your tracked time with your set hours and shows every step of the sum.">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#e3f1f5" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#08222b" media="(prefers-color-scheme: dark)">
+  <link rel="canonical" href="https://abuhamza.github.io/time-warriors/">
+  <link rel="icon" href="assets/img/icon-48.png" type="image/png" sizes="48x48">
+  <link rel="apple-touch-icon" href="assets/img/icon-180.png">
+  <link rel="preload" href="assets/fonts/atkinson-hyperlegible-next.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="assets/style.css">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="TimewGUI">
+  <meta property="og:title" content="Are you ahead or behind?">
+  <meta property="og:description" content="TimewGUI is a desktop app for Timewarrior. It compares your tracked time with your set hours and shows every step of the sum.">
+  <meta property="og:url" content="https://abuhamza.github.io/time-warriors/">
+  <meta property="og:image" content="https://abuhamza.github.io/time-warriors/assets/img/social.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Are you ahead or behind? A balance curve that ends at −5h 10m.">
+  <meta name="twitter:card" content="summary_large_image">
 </head>
 <body>
-  <h1>TimewGUI APT Repository</h1>
-  <p>Install <a href="https://github.com/abuhamza/time-warriors">TimewGUI</a> on Debian/Ubuntu via apt:</p>
-  <pre><code># Add the signing key
-curl -fsSL https://abuhamza.github.io/time-warriors/public.key \
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="top">
+    <a class="name" href="./">TimewGUI</a>
+    <nav aria-label="Main">
+      <a href="#sum">The sum</a>
+      <a href="#install">Install</a>
+      <a href="https://github.com/abuhamza/time-warriors">Source</a>
+    </nav>
+  </header>
+
+  <main id="main">
+    <section class="hero" aria-labelledby="question">
+      <h1 id="question">Are you ahead or&nbsp;behind?</h1>
+      <div class="offer">
+        <p>TimewGUI is a desktop app for <a href="https://timewarrior.net/">Timewarrior</a>, made for people with set working hours. It compares the time you tracked with the time you owe, and shows every step of the sum.</p>
+        <p class="get" id="get">Install for</p>
+        <ul class="systems" aria-labelledby="get">
+          <li><a href="#macos">macOS</a></li>
+          <li><a href="#linux">Linux</a></li>
+          <li><a href="#windows">Windows</a></li>
+        </ul>
+      </div>
+      <div class="answer">
+        <p class="figure" role="status"><strong><span class="a">−5h 10m</span><span class="b">+2h 50m</span></strong> <span class="a">Behind</span><span class="b">Ahead</span></p>
+        <p class="since">Counted since Mon 16 Nov. Example data.</p>
+        <fieldset>
+          <legend>Thu 3 Dec is a workday with nothing tracked.</legend>
+          <div class="choice">
+            <label><input type="radio" name="day" id="missing" checked autocomplete="off"><span>Count it as missing</span></label>
+            <label><input type="radio" name="day" id="off" autocomplete="off"><span>It was a day off</span></label>
+          </div>
+        </fieldset>
+      </div>
+
+      <div class="tide">
+        <div class="chart" aria-hidden="true">
+          <span class="side ahead">Ahead</span><span class="side behind">Behind</span>
+          <svg class="days" viewBox="0 0 2600 1000" preserveAspectRatio="none">
+            <clipPath id="up"><rect width="2600" height="467.2"/></clipPath>
+            <clipPath id="down"><rect y="467.2" width="2600" height="532.8"/></clipPath>
+            <g class="shape-a"><path class="above area" clip-path="url(#up)" d="M0 467.2C25 467.2 25 459.9 50 459.9C100 459.9 100 518.2 150 518.2C200 518.2 200 554.7 250 554.7C300 554.7 300 489.1 350 489.1C400 489.1 400 452.6 450 452.6C500 452.6 500 452.6 550 452.6C600 452.6 600 452.6 650 452.6C700 452.6 700 350.6 750 350.6C800 350.6 800 277.8 850 277.8C900 277.8 900 255.9 950 255.9C1000 255.9 1000 255.9 1050 255.9C1100 255.9 1100 255.9 1150 255.9C1200 255.9 1200 124.7 1250 124.7C1300 124.7 1300 124.7 1350 124.7C1400 124.7 1400 146.6 1450 146.6C1500 146.6 1500 102.9 1550 102.9C1600 102.9 1600 73.7 1650 73.7C1700 73.7 1700 773.3 1750 773.3C1800 773.3 1800 846.1 1850 846.1C1900 846.1 1900 846.1 1950 846.1C2000 846.1 2000 846.1 2050 846.1C2100 846.1 2100 897.1 2150 897.1C2200 897.1 2200 838.8 2250 838.8C2300 838.8 2300 882.6 2350 882.6C2400 882.6 2400 919.0 2450 919.0C2500 919.0 2500 919.0 2550 919.0L2600 919.0L2600 467.2L0 467.2Z"/><path class="below area" clip-path="url(#down)" d="M0 467.2C25 467.2 25 459.9 50 459.9C100 459.9 100 518.2 150 518.2C200 518.2 200 554.7 250 554.7C300 554.7 300 489.1 350 489.1C400 489.1 400 452.6 450 452.6C500 452.6 500 452.6 550 452.6C600 452.6 600 452.6 650 452.6C700 452.6 700 350.6 750 350.6C800 350.6 800 277.8 850 277.8C900 277.8 900 255.9 950 255.9C1000 255.9 1000 255.9 1050 255.9C1100 255.9 1100 255.9 1150 255.9C1200 255.9 1200 124.7 1250 124.7C1300 124.7 1300 124.7 1350 124.7C1400 124.7 1400 146.6 1450 146.6C1500 146.6 1500 102.9 1550 102.9C1600 102.9 1600 73.7 1650 73.7C1700 73.7 1700 773.3 1750 773.3C1800 773.3 1800 846.1 1850 846.1C1900 846.1 1900 846.1 1950 846.1C2000 846.1 2000 846.1 2050 846.1C2100 846.1 2100 897.1 2150 897.1C2200 897.1 2200 838.8 2250 838.8C2300 838.8 2300 882.6 2350 882.6C2400 882.6 2400 919.0 2450 919.0C2500 919.0 2500 919.0 2550 919.0L2600 919.0L2600 467.2L0 467.2Z"/><path class="line" d="M0 467.2C25 467.2 25 459.9 50 459.9C100 459.9 100 518.2 150 518.2C200 518.2 200 554.7 250 554.7C300 554.7 300 489.1 350 489.1C400 489.1 400 452.6 450 452.6C500 452.6 500 452.6 550 452.6C600 452.6 600 452.6 650 452.6C700 452.6 700 350.6 750 350.6C800 350.6 800 277.8 850 277.8C900 277.8 900 255.9 950 255.9C1000 255.9 1000 255.9 1050 255.9C1100 255.9 1100 255.9 1150 255.9C1200 255.9 1200 124.7 1250 124.7C1300 124.7 1300 124.7 1350 124.7C1400 124.7 1400 146.6 1450 146.6C1500 146.6 1500 102.9 1550 102.9C1600 102.9 1600 73.7 1650 73.7C1700 73.7 1700 773.3 1750 773.3C1800 773.3 1800 846.1 1850 846.1C1900 846.1 1900 846.1 1950 846.1C2000 846.1 2000 846.1 2050 846.1C2100 846.1 2100 897.1 2150 897.1C2200 897.1 2200 838.8 2250 838.8C2300 838.8 2300 882.6 2350 882.6C2400 882.6 2400 919.0 2450 919.0C2500 919.0 2500 919.0 2550 919.0L2600 919.0"/></g>
+            <g class="shape-b"><path class="above" clip-path="url(#up)" d="M0 467.2C25 467.2 25 459.9 50 459.9C100 459.9 100 518.2 150 518.2C200 518.2 200 554.7 250 554.7C300 554.7 300 489.1 350 489.1C400 489.1 400 452.6 450 452.6C500 452.6 500 452.6 550 452.6C600 452.6 600 452.6 650 452.6C700 452.6 700 350.6 750 350.6C800 350.6 800 277.8 850 277.8C900 277.8 900 255.9 950 255.9C1000 255.9 1000 255.9 1050 255.9C1100 255.9 1100 255.9 1150 255.9C1200 255.9 1200 124.7 1250 124.7C1300 124.7 1300 124.7 1350 124.7C1400 124.7 1400 146.6 1450 146.6C1500 146.6 1500 102.9 1550 102.9C1600 102.9 1600 73.7 1650 73.7C1700 73.7 1700 73.7 1750 73.7C1800 73.7 1800 146.6 1850 146.6C1900 146.6 1900 146.6 1950 146.6C2000 146.6 2000 146.6 2050 146.6C2100 146.6 2100 197.6 2150 197.6C2200 197.6 2200 139.3 2250 139.3C2300 139.3 2300 183.0 2350 183.0C2400 183.0 2400 219.5 2450 219.5C2500 219.5 2500 219.5 2550 219.5L2600 219.5L2600 467.2L0 467.2Z"/><path class="line" d="M0 467.2C25 467.2 25 459.9 50 459.9C100 459.9 100 518.2 150 518.2C200 518.2 200 554.7 250 554.7C300 554.7 300 489.1 350 489.1C400 489.1 400 452.6 450 452.6C500 452.6 500 452.6 550 452.6C600 452.6 600 452.6 650 452.6C700 452.6 700 350.6 750 350.6C800 350.6 800 277.8 850 277.8C900 277.8 900 255.9 950 255.9C1000 255.9 1000 255.9 1050 255.9C1100 255.9 1100 255.9 1150 255.9C1200 255.9 1200 124.7 1250 124.7C1300 124.7 1300 124.7 1350 124.7C1400 124.7 1400 146.6 1450 146.6C1500 146.6 1500 102.9 1550 102.9C1600 102.9 1600 73.7 1650 73.7C1700 73.7 1700 73.7 1750 73.7C1800 73.7 1800 146.6 1850 146.6C1900 146.6 1900 146.6 1950 146.6C2000 146.6 2000 146.6 2050 146.6C2100 146.6 2100 197.6 2150 197.6C2200 197.6 2200 139.3 2250 139.3C2300 139.3 2300 183.0 2350 183.0C2400 183.0 2400 219.5 2450 219.5C2500 219.5 2500 219.5 2550 219.5L2600 219.5"/></g>
+          </svg>
+          <svg class="tail" viewBox="0 0 100 1000" preserveAspectRatio="none">
+            <g class="shape-a"><path class="above area" clip-path="url(#up)" d="M0 919.0L100 919.0L100 467.2L0 467.2Z"/><path class="below area" clip-path="url(#down)" d="M0 919.0L100 919.0L100 467.2L0 467.2Z"/><path class="line" d="M0 919.0L100 919.0"/></g>
+            <g class="shape-b"><path class="above" clip-path="url(#up)" d="M0 219.5L100 219.5L100 467.2L0 467.2Z"/><path class="line" d="M0 219.5L100 219.5"/></g>
+          </svg>
+          <div class="marks"><i class="hatch"></i><i class="dot"></i></div>
+        </div>
+        <table role="table">
+          <caption class="hidden">Example: time tracked per day against a target of 8h per workday, and the running balance</caption>
+          <thead role="rowgroup"><tr role="row"><th role="columnheader" scope="col">Day</th><th role="columnheader" scope="col">Tracked</th><th role="columnheader" scope="col">Against 8h</th><th role="columnheader" scope="col">Balance</th></tr></thead>
+          <tbody role="rowgroup">
+          <tr role="row" class="month"><th role="rowheader" scope="row"><time datetime="2026-11-16">Mon <b>16</b> <span>Nov</span></time></th><td role="cell"><span>8h</span> <span>5m</span></td><td role="cell"><span>+5m</span></td><td role="cell"><span>+5m</span></td></tr>
+          <tr role="row"><th role="rowheader" scope="row"><time datetime="2026-11-17">Tue <b>17</b> <span>Nov</span></time></th><td role="cell"><span>7h</span> <span>20m</span></td><td role="cell"><span>−40m</span></td><td role="cell"><span>−35m</span></td></tr>
+          <tr role="row"><th role="rowheader" scope="row"><time datetime="2026-11-18">Wed <b>18</b> <span>Nov</span></time></th><td role="cell"><span>7h</span> <span>35m</span></td><td role="cell"><span>−25m</span></td><td role="cell"><span>−1h</span></td></tr>
+          <tr role="row"><th role="rowheader" scope="row"><time datetime="2026-11-19">Thu <b>19</b> <span>Nov</span></time></th><td role="cell"><span>8h</span> <span>45m</span></td><td role="cell"><span>+45m</span></td><td role="cell"><span>−15m</span></td></tr>
+          <tr role="row"><th role="rowheader" scope="row"><time datetime="2026-11-20">Fri <b>20</b> <span>Nov</span></time></th><td role="cell"><span>8h</span> <span>25m</span></td><td role="cell"><span>+25m</span></td><td role="cell"><span>+10m</span></td></tr>
+          <tr role="row" class="rest"><th role="rowheader" scope="row"><time datetime="2026-11-21">Sat <b>21</b> <span>Nov</span></time></th><td role="cell">–</td><td role="cell">–</td><td role="cell"><span>+10m</span></td></tr>
+          <tr role="row" class="rest"><th role="rowheader" scope="row"><time datetime="2026-11-22">Sun <b>22</b> <span>Nov</span></time></th><td role="cell">–</td><td role="cell">–</td><td role="cell"><span>+10m</span></td></tr>
+          <tr role="row"><th role="rowheader" scope="row"><time datetime="2026-11-23">Mon <b>23</b> <span>Nov</span></time></th><td role="cell"><span>9h</span> <span>10m</span></td><td role="cell"><span>+1h</span> <span>10m</span></td><td role="cell"><span>+1h</span> <span>20m</span></td></tr>
+          <tr role="row"><th role="rowheader" scope="row"><time datetime="2026-11-24">Tue <b>24</b> <span>Nov</span></time></th><td role="cell"><span>8h</span> <span>50m</span></td><td role="cell"><span>+50m</span></td><td role="cell"><span>+2h</span> <span>10m</span></td></tr>
+          <tr role="row"><th role="rowheader" scope="row"><time datetime="2026-11-25">Wed <b>25</b> <span>Nov</span></time></th><td role="cell"><span>8h</span> <span>15m</span></td><td role="cell"><span>+15m</span></td><td role="cell"><span>+2h</span> <span>25m</span></td></tr>
+          <tr role="row" class="excluded"><th role="rowheader" scope="row"><time datetime="2026-11-26">Thu <b>26</b> <span>Nov</span></time></th><td role="cell">–</td><td role="cell">off</td><td role="cell"><span>+2h</span> <span>25m</span></td></tr>
+          <tr role="row" class="excluded"><th role="rowheader" scope="row"><time datetime="2026-11-27">Fri <b>27</b> <span>Nov</span></time></th><td role="cell">–</td><td role="cell">off</td><td role="cell"><span>+2h</span> <span>25m</span></td></tr>
+          <tr role="row"><th role="rowheader" scope="row"><time datetime="2026-11-28">Sat <b>28</b> <span>Nov</span></time></th><td role="cell"><span>1h</span> <span>30m</span></td><td role="cell"><span>+1h</span> <span>30m</span></td><td role="cell"><span>+3h</span> <span>55m</span></td></tr>
+          <tr role="row" class="rest"><th role="rowheader" scope="row"><time datetime="2026-11-29">Sun <b>29</b> <span>Nov</span></time></th><td role="cell">–</td><td role="cell">–</td><td role="cell"><span>+3h</span> <span>55m</span></td></tr>
+          <tr role="row"><th role="rowheader" scope="row"><time datetime="2026-11-30">Mon <b>30</b> <span>Nov</span></time></th><td role="cell"><span>7h</span> <span>45m</span></td><td role="cell"><span>−15m</span></td><td role="cell"><span>+3h</span> <span>40m</span></td></tr>
+          <tr role="row" class="month"><th role="rowheader" scope="row"><time datetime="2026-12-01">Tue <b>1</b> <span>Dec</span></time></th><td role="cell"><span>8h</span> <span>30m</span></td><td role="cell"><span>+30m</span></td><td role="cell"><span>+4h</span> <span>10m</span></td></tr>
+          <tr role="row"><th role="rowheader" scope="row"><time datetime="2026-12-02">Wed <b>2</b> <span>Dec</span></time></th><td role="cell"><span>8h</span> <span>20m</span></td><td role="cell"><span>+20m</span></td><td role="cell"><span>+4h</span> <span>30m</span></td></tr>
+          <tr role="row" class="missing"><th role="rowheader" scope="row"><time datetime="2026-12-03">Thu <b>3</b> <span>Dec</span></time></th><td role="cell"><span>0m</span></td><td role="cell"><span class="a"><span>−8h</span></span><span class="b">off</span></td><td role="cell"><span class="a"><span>−3h</span> <span>30m</span></span><span class="b"><span>+4h</span> <span>30m</span></span></td></tr>
+          <tr role="row"><th role="rowheader" scope="row"><time datetime="2026-12-04">Fri <b>4</b> <span>Dec</span></time></th><td role="cell"><span>7h</span> <span>10m</span></td><td role="cell"><span>−50m</span></td><td role="cell"><span class="a"><span>−4h</span> <span>20m</span></span><span class="b"><span>+3h</span> <span>40m</span></span></td></tr>
+          <tr role="row" class="rest"><th role="rowheader" scope="row"><time datetime="2026-12-05">Sat <b>5</b> <span>Dec</span></time></th><td role="cell">–</td><td role="cell">–</td><td role="cell"><span class="a"><span>−4h</span> <span>20m</span></span><span class="b"><span>+3h</span> <span>40m</span></span></td></tr>
+          <tr role="row" class="rest"><th role="rowheader" scope="row"><time datetime="2026-12-06">Sun <b>6</b> <span>Dec</span></time></th><td role="cell">–</td><td role="cell">–</td><td role="cell"><span class="a"><span>−4h</span> <span>20m</span></span><span class="b"><span>+3h</span> <span>40m</span></span></td></tr>
+          <tr role="row"><th role="rowheader" scope="row"><time datetime="2026-12-07">Mon <b>7</b> <span>Dec</span></time></th><td role="cell"><span>7h</span> <span>25m</span></td><td role="cell"><span>−35m</span></td><td role="cell"><span class="a"><span>−4h</span> <span>55m</span></span><span class="b"><span>+3h</span> <span>5m</span></span></td></tr>
+          <tr role="row"><th role="rowheader" scope="row"><time datetime="2026-12-08">Tue <b>8</b> <span>Dec</span></time></th><td role="cell"><span>8h</span> <span>40m</span></td><td role="cell"><span>+40m</span></td><td role="cell"><span class="a"><span>−4h</span> <span>15m</span></span><span class="b"><span>+3h</span> <span>45m</span></span></td></tr>
+          <tr role="row"><th role="rowheader" scope="row"><time datetime="2026-12-09">Wed <b>9</b> <span>Dec</span></time></th><td role="cell"><span>7h</span> <span>30m</span></td><td role="cell"><span>−30m</span></td><td role="cell"><span class="a"><span>−4h</span> <span>45m</span></span><span class="b"><span>+3h</span> <span>15m</span></span></td></tr>
+          <tr role="row"><th role="rowheader" scope="row"><time datetime="2026-12-10">Thu <b>10</b> <span>Dec</span></time></th><td role="cell"><span>7h</span> <span>35m</span></td><td role="cell"><span>−25m</span></td><td role="cell"><span class="a"><span>−5h</span> <span>10m</span></span><span class="b"><span>+2h</span> <span>50m</span></span></td></tr>
+          <tr role="row" class="today"><th role="rowheader" scope="row"><time datetime="2026-12-11">Fri <b>11</b> <span>Dec</span></time></th><td role="cell"><span>5h</span> <span>50m</span></td><td role="cell">open</td><td role="cell"><span class="a"><span>−5h</span> <span>10m</span></span><span class="b"><span>+2h</span> <span>50m</span></span></td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="sum" id="sum" aria-labelledby="sum-title">
+      <div class="intro">
+        <h2 id="sum-title">The sum, line by line</h2>
+        <p>This is how TimewGUI counts. The figures come from the days above, so you can add them up yourself.</p>
+      </div>
+      <table class="ledger">
+        <caption class="hidden">How the example balance is made up</caption>
+        <thead class="hidden"><tr><th scope="col">Item</th><th scope="col">Rule</th><th scope="col">Time</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">Tracked on workdays</th><td>16 days, read from Timewarrior.</td><td>129h 20m</td></tr>
+          <tr><th scope="row">Tracked on a day off</th><td>Sat 28 Nov. A day off has no target, so all of it counts.</td><td>+1h 30m</td></tr>
+          <tr><th scope="row">Target</th><td>16 workdays of 8h. You choose which weekdays count and how many hours, decimals included.</td><td>−128h</td></tr>
+          <tr class="doubt"><th scope="row">Nothing tracked</th><td>Thu 3 Dec. <span class="a">It counts as a full missing day, and the app points it out until you track time or exclude it.</span><span class="b">You excluded it, so it has no target.</span></td><td><span class="a">−8h</span><span class="b">0m</span></td></tr>
+          <tr><th scope="row">Excluded dates</th><td>Thu 26 and Fri 27 Nov, on leave. Enter dates yourself, or let the app fetch your approved absences from absence.io.</td><td>0m</td></tr>
+          <tr><th scope="row">Today</th><td>Fri 11 Dec, 5h 50m so far. Hours still to go only count as missing once the day is over.</td><td>0m</td></tr>
+        </tbody>
+        <tfoot><tr><th scope="row">Balance</th><td><span class="a">Behind</span><span class="b">Ahead</span></td><td><span class="a">−5h 10m</span><span class="b">+2h 50m</span></td></tr></tfoot>
+      </table>
+    </section>
+
+    <section class="deep" aria-labelledby="app-title">
+      <div class="intro">
+        <h2 id="app-title">The same four weeks in the app</h2>
+        <p>The home screen starts with the balance and points out the day that is in doubt. Below the curve comes today, gaps included. Point at any day to read its figures, or click it to open that day.<span class="b"> In this picture, Thu 3 Dec still counts as missing.</span></p>
+      </div>
+      <figure class="shot">
+        <picture>
+          <source type="image/avif" media="(prefers-color-scheme: dark) and (max-width: 40rem)" srcset="assets/img/home-dark-phone.avif" width="1328" height="1560">
+          <source type="image/avif" media="(prefers-color-scheme: dark)" srcset="assets/img/home-dark-1200.avif 1200w, assets/img/home-dark-2400.avif 2400w" sizes="(min-width: 86.5rem) 84rem, 94vw">
+          <source type="image/webp" media="(prefers-color-scheme: dark) and (max-width: 40rem)" srcset="assets/img/home-dark-phone.webp" width="1328" height="1560">
+          <source type="image/webp" media="(prefers-color-scheme: dark)" srcset="assets/img/home-dark-1200.webp 1200w, assets/img/home-dark-2400.webp 2400w" sizes="(min-width: 86.5rem) 84rem, 94vw">
+          <source type="image/avif" media="(max-width: 40rem)" srcset="assets/img/home-light-phone.avif" width="1328" height="1560">
+          <source type="image/avif" srcset="assets/img/home-light-1200.avif 1200w, assets/img/home-light-2400.avif 2400w" sizes="(min-width: 86.5rem) 84rem, 94vw">
+          <source type="image/webp" media="(max-width: 40rem)" srcset="assets/img/home-light-phone.webp" width="1328" height="1560">
+          <source type="image/webp" srcset="assets/img/home-light-1200.webp 1200w, assets/img/home-light-2400.webp 2400w" sizes="(min-width: 86.5rem) 84rem, 94vw">
+          <img src="assets/img/home-light-1200.webp" width="1200" height="800" alt="TimewGUI’s home screen: overtime balance −5h 10m since Mon 16 Nov, a notice that Thu 3 Dec has no tracked time, the balance curve, and today’s intervals with two untracked gaps." loading="lazy" decoding="async">
+        </picture>
+      </figure>
+    </section>
+
+    <section class="fix" aria-labelledby="fix-title">
+      <div class="intro">
+        <h2 id="fix-title">Forgot to press start? Correct it.</h2>
+        <p>On the timeline you drag a block to move it, or its edge to change when you started or stopped. Click a gap to fill it. Times, tags and the note can also be typed in.</p>
+      </div>
+      <figure class="shot">
+        <picture>
+          <source type="image/avif" media="(prefers-color-scheme: dark) and (max-width: 40rem)" srcset="assets/img/timeline-dark-phone.avif" width="1328" height="1080">
+          <source type="image/avif" media="(prefers-color-scheme: dark)" srcset="assets/img/timeline-dark-1200.avif 1200w, assets/img/timeline-dark-2400.avif 2400w" sizes="(min-width: 86.5rem) 84rem, 94vw">
+          <source type="image/webp" media="(prefers-color-scheme: dark) and (max-width: 40rem)" srcset="assets/img/timeline-dark-phone.webp" width="1328" height="1080">
+          <source type="image/webp" media="(prefers-color-scheme: dark)" srcset="assets/img/timeline-dark-1200.webp 1200w, assets/img/timeline-dark-2400.webp 2400w" sizes="(min-width: 86.5rem) 84rem, 94vw">
+          <source type="image/avif" media="(max-width: 40rem)" srcset="assets/img/timeline-light-phone.avif" width="1328" height="1080">
+          <source type="image/avif" srcset="assets/img/timeline-light-1200.avif 1200w, assets/img/timeline-light-2400.avif 2400w" sizes="(min-width: 86.5rem) 84rem, 94vw">
+          <source type="image/webp" media="(max-width: 40rem)" srcset="assets/img/timeline-light-phone.webp" width="1328" height="1080">
+          <source type="image/webp" srcset="assets/img/timeline-light-1200.webp 1200w, assets/img/timeline-light-2400.webp 2400w" sizes="(min-width: 86.5rem) 84rem, 94vw">
+          <img src="assets/img/timeline-light-1200.webp" width="1200" height="800" alt="The timeline of Fri 11 Dec: four tracked intervals and two gaps with a Fill button." loading="lazy" decoding="async">
+        </picture>
+      </figure>
+    </section>
+
+    <section class="runs deep" aria-labelledby="runs-title">
+      <div class="intro">
+        <h2 id="runs-title">Each change is a <code>timew</code> command</h2>
+        <p>Timewarrior stays the only store of your time. The app never opens its data files: it runs the same commands you would type. You can go on using the terminal next to it. Only settings and tasks are kept by the app, on your computer.</p>
+      </div>
+      <table class="commands">
+        <caption class="hidden">What the app runs</caption>
+        <thead><tr><th scope="col">In the app</th><th scope="col">What it runs</th></tr></thead>
+        <tbody>
+          <tr><td>Start a timer</td><td><code>timew start api review</code></td></tr>
+          <tr><td>Drag the end of a block</td><td><code>timew modify end @2 20261211T140000Z</code></td></tr>
+          <tr><td>Move a block</td><td><code>timew move @2 20261211T122000Z</code></td></tr>
+          <tr><td>Fill a gap</td><td><code>timew track 20261211T135000Z - 20261211T142200Z</code></td></tr>
+          <tr><td>Change the tags</td><td><code>timew retag @2 docs release</code></td></tr>
+          <tr><td>Split in half</td><td><code>timew split @2</code></td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section class="report" aria-labelledby="report-title">
+      <div class="lead">
+      <div class="intro">
+        <h2 id="report-title">Hand it in as a PDF</h2>
+        <p>Reports cover a day, week, month or year, the current one or an earlier one. They set the time you tracked against the target and add it up per tag. The PDF goes to a folder you choose.</p>
+      </div>
+      <figure class="shot">
+        <picture>
+          <source type="image/avif" media="(prefers-color-scheme: dark) and (max-width: 40rem)" srcset="assets/img/reports-dark-phone.avif" width="1328" height="1560">
+          <source type="image/avif" media="(prefers-color-scheme: dark)" srcset="assets/img/reports-dark-1200.avif 1200w, assets/img/reports-dark-2400.avif 2400w" sizes="(min-width: 70rem) 65vw, 94vw">
+          <source type="image/webp" media="(prefers-color-scheme: dark) and (max-width: 40rem)" srcset="assets/img/reports-dark-phone.webp" width="1328" height="1560">
+          <source type="image/webp" media="(prefers-color-scheme: dark)" srcset="assets/img/reports-dark-1200.webp 1200w, assets/img/reports-dark-2400.webp 2400w" sizes="(min-width: 70rem) 65vw, 94vw">
+          <source type="image/avif" media="(max-width: 40rem)" srcset="assets/img/reports-light-phone.avif" width="1328" height="1560">
+          <source type="image/avif" srcset="assets/img/reports-light-1200.avif 1200w, assets/img/reports-light-2400.avif 2400w" sizes="(min-width: 70rem) 65vw, 94vw">
+          <source type="image/webp" media="(max-width: 40rem)" srcset="assets/img/reports-light-phone.webp" width="1328" height="1560">
+          <source type="image/webp" srcset="assets/img/reports-light-1200.webp 1200w, assets/img/reports-light-2400.webp 2400w" sizes="(min-width: 70rem) 65vw, 94vw">
+          <img src="assets/img/reports-light-1200.webp" width="1200" height="800" alt="The report for this week: 37h tracked, each day as a bar against its target of 8h, and the time per tag. A button exports it as a PDF." loading="lazy" decoding="async">
+        </picture>
+      </figure>
+      </div>
+      <div class="also">
+        <h2>Also in the app</h2>
+        <dl>
+          <div><dt>Tasks</dt><dd>A local list of tasks, repeating ones too. Start the timer from a task and its time adds up there.</dd></div>
+          <div><dt>Time away</dt><dd>If you leave while the timer runs, the app asks whether to keep that time or take it out. Works on macOS, on Windows, and on Linux with X11 or GNOME.</dd></div>
+          <div><dt>System tray</dt><dd>If your desktop has one, it shows the running time and lets you start and stop without opening the window.</dd></div>
+          <div><dt>Start at login</dt><dd>On all three systems, if you turn it on.</dd></div>
+        </dl>
+      </div>
+    </section>
+
+    <section class="looks" aria-labelledby="looks-title">
+      <div class="intro">
+        <h2 id="looks-title">Two themes, light and dark</h2>
+        <p>Tide has the colors of this page. African Savanna has a landscape that follows the time of day, unless you switch that off.</p>
+      </div>
+      <ul class="strips">
+        <li><time datetime="06:50">06:50</time><picture><source type="image/avif" srcset="assets/img/savanna-morning.avif"><img src="assets/img/savanna-morning.webp" width="2000" height="260" alt="The sun rises behind an acacia." loading="lazy" decoding="async"></picture></li>
+        <li><time datetime="12:20">12:20</time><picture><source type="image/avif" srcset="assets/img/savanna-noon.avif"><img src="assets/img/savanna-noon.webp" width="2000" height="260" alt="The sun stands high in a blue sky." loading="lazy" decoding="async"></picture></li>
+        <li><time datetime="18:35">18:35</time><picture><source type="image/avif" srcset="assets/img/savanna-evening.avif"><img src="assets/img/savanna-evening.webp" width="2000" height="260" alt="The sun sets in an orange sky." loading="lazy" decoding="async"></picture></li>
+        <li><time datetime="21:40">21:40</time><picture><source type="image/avif" srcset="assets/img/savanna-night.avif"><img src="assets/img/savanna-night.webp" width="2000" height="260" alt="A crescent moon and stars." loading="lazy" decoding="async"></picture></li>
+      </ul>
+      <div class="pair">
+        <figure><picture>
+          <source type="image/avif" media="(prefers-color-scheme: dark)" srcset="assets/img/home-light-1200.avif 1200w, assets/img/home-light-2400.avif 2400w" sizes="(min-width: 60rem) 36rem, 94vw">
+          <source type="image/webp" media="(prefers-color-scheme: dark)" srcset="assets/img/home-light-1200.webp 1200w, assets/img/home-light-2400.webp 2400w" sizes="(min-width: 60rem) 36rem, 94vw">
+          <source type="image/avif" srcset="assets/img/home-dark-1200.avif 1200w, assets/img/home-dark-2400.avif 2400w" sizes="(min-width: 60rem) 36rem, 94vw">
+          <source type="image/webp" srcset="assets/img/home-dark-1200.webp 1200w, assets/img/home-dark-2400.webp 2400w" sizes="(min-width: 60rem) 36rem, 94vw">
+          <img src="assets/img/home-dark-1200.webp" width="1200" height="800" alt="The home screen in Tide, in the other brightness than the pictures above." loading="lazy" decoding="async">
+        </picture><figcaption>Tide, <span class="for-light">dark</span><span class="for-dark">light</span></figcaption></figure>
+        <figure><picture>
+          <source type="image/avif" srcset="assets/img/home-savanna-1200.avif 1200w, assets/img/home-savanna-2400.avif 2400w" sizes="(min-width: 60rem) 36rem, 94vw">
+          <source type="image/webp" srcset="assets/img/home-savanna-1200.webp 1200w, assets/img/home-savanna-2400.webp 2400w" sizes="(min-width: 60rem) 36rem, 94vw">
+          <img src="assets/img/home-savanna-1200.webp" width="1200" height="800" alt="The home screen in African Savanna, light, with the landscape in the early afternoon." loading="lazy" decoding="async">
+        </picture><figcaption>African Savanna, light</figcaption></figure>
+      </div>
+    </section>
+
+    <section class="install" id="install" aria-labelledby="install-title">
+      <div class="intro">
+        <h2 id="install-title">Install</h2>
+        <p>TimewGUI works through Timewarrior’s <code>timew</code> command, so Timewarrior has to be installed too. There is no account to create.</p>
+      </div>
+
+      <article id="macos" aria-labelledby="macos-title">
+        <h3 id="macos-title">macOS</h3>
+        <div>
+          <p>With Homebrew, which installs Timewarrior too. For Macs with Apple silicon.</p>
+          <pre tabindex="0" role="group" aria-label="Commands for macOS"><code>brew tap abuhamza/time-warriors https://github.com/abuhamza/time-warriors
+brew install --cask timewgui</code></pre>
+          <p>Or download the <a href="https://github.com/abuhamza/time-warriors/releases/latest">.dmg from the latest release</a> and run <code>brew install timewarrior</code>.</p>
+          <p>The app is not notarized by Apple. If macOS refuses to open it, allow it under System Settings, Privacy &amp; Security.</p>
+        </div>
+      </article>
+
+      <article id="linux" aria-labelledby="linux-title">
+        <h3 id="linux-title">Linux</h3>
+        <div>
+          <p>With apt on Debian and Ubuntu, 64-bit Intel or AMD. This adds the signing key and the repository, then installs TimewGUI and Timewarrior. Updates arrive with your other packages.</p>
+          <pre tabindex="0" role="group" aria-label="Commands for Debian and Ubuntu"><code>curl -fsSL https://abuhamza.github.io/time-warriors/public.key \
   | sudo gpg --dearmor -o /usr/share/keyrings/timewgui.gpg
 
-# Add the repository
 echo "deb [signed-by=/usr/share/keyrings/timewgui.gpg arch=amd64] \
   https://abuhamza.github.io/time-warriors stable main" \
   | sudo tee /etc/apt/sources.list.d/timewgui.list
 
-# Install
 sudo apt update &amp;&amp; sudo apt install timewgui</code></pre>
-  <p><strong>Requires:</strong> <code>timewarrior</code> (installed automatically as a dependency).</p>
+          <p>Or download the <a href="https://github.com/abuhamza/time-warriors/releases/latest">.deb from the latest release</a> and install it with apt. On other distributions, <a href="https://github.com/abuhamza/time-warriors#build-from-source">build it from source</a>.</p>
+        </div>
+      </article>
+
+      <article id="windows" aria-labelledby="windows-title">
+        <h3 id="windows-title">Windows</h3>
+        <div>
+          <p>Download the <a href="https://github.com/abuhamza/time-warriors/releases/latest">.msi from the latest release</a>.</p>
+          <p>Timewarrior is not included, and its <a href="https://timewarrior.net/docs/install/">install page</a> lists no package for Windows. You need a <code>timew.exe</code> of your own on the PATH. A <code>timew</code> inside WSL does not count. Without one, TimewGUI only tells you that Timewarrior is missing.</p>
+          <p>If you work in WSL, you can install the Linux package there, with the apt commands above.</p>
+          <p>The installer is not signed, so Windows may warn you before it runs.</p>
+        </div>
+      </article>
+    </section>
+  </main>
+
+  <footer class="deep">
+    <p class="name">TimewGUI</p>
+    <ul>
+      <li><a href="https://github.com/abuhamza/time-warriors">Source</a></li>
+      <li><a href="https://github.com/abuhamza/time-warriors/releases">Releases</a></li>
+      <li><a href="https://github.com/abuhamza/time-warriors/issues">Report a problem</a></li>
+      <li><a href="https://timewarrior.net/">Timewarrior</a></li>
+    </ul>
+    <p>This page sets no cookies and loads nothing from other sites. Its font is Atkinson Hyperlegible, under the <a href="assets/fonts/OFL.txt">SIL Open Font License</a>.</p>
+  </footer>
+
+  <script>
+    // Adds a copy button to each block of commands. Without JavaScript, one click selects the block.
+    document.documentElement.classList.add("js");
+    if (navigator.clipboard) for (const pre of document.querySelectorAll("pre")) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "copy";
+      button.innerHTML = '<span aria-live="polite">Copy</span>';
+      const text = button.firstChild;
+      button.addEventListener("click", async () => {
+        try { await navigator.clipboard.writeText(pre.textContent); text.textContent = "Copied"; }
+        catch { getSelection().selectAllChildren(pre); text.textContent = "Selected"; }
+        setTimeout(() => { text.textContent = "Copy"; }, 2000);
+      });
+      const box = document.createElement("div");
+      box.className = "block";
+      pre.replaceWith(box);
+      box.append(pre, button);
+    }
+  </script>
 </body>
 </html>
