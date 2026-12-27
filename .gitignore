@@ -17,13 +17,16 @@ screenshots/history/*
 # IDE
 .idea/
 *.iml
-.cursor/skills/
 
 # Docs (local development plans)
 docs/
 
 # Worktrees
 .worktrees/
+.claude/worktrees/
+
+# Claude Code (personal settings)
+.claude/settings.local.json
 
 # OS
 .DS_Store

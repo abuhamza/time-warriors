@@ -77,7 +77,6 @@ A local desktop app that combines three things:
 - Public repository and releases: https://github.com/abuhamza/time-warriors, with `.dmg`, `.deb` and `.msi` packages.
 - App icon: `src/main/resources/icon.png`, `icon.icns`, `icon.ico`.
 - Feature history: `CHANGELOG.md`. Original requirements: `PRD.md`, partly out of date.
-- `memory-bank/` describes an early state of the app; do not treat it as current.
 - There are no testimonials, case studies, user research, usage numbers or press. Do not invent any.
 
 ## Product Principles
