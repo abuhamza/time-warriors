@@ -92,6 +92,7 @@ class TimelineViewModelTest {
         val vm = TimelineViewModel(stubCli)
         val loading = mutableListOf<Boolean>()
         stubCli.onExport = { loading += vm.isLoading }
+        vm.refreshIntervals()
         advanceUntilIdle()
         vm.refreshIntervals()
         advanceUntilIdle()
@@ -99,6 +100,24 @@ class TimelineViewModelTest {
         advanceUntilIdle()
         assertEquals(listOf(true, false, true), loading)
         assertEquals(false, vm.isLoading)
+    }
+
+    @Test
+    fun `a day that could not be loaded is not taken for an empty one`() = runTest(testDispatcher) {
+        val vm = TimelineViewModel(stubCli)
+        vm.refreshIntervals()
+        advanceUntilIdle()
+        stubCli.exportResult = Result.failure(Exception("broken"))
+        vm.refreshIntervals()
+        advanceUntilIdle()
+        assertEquals(false, vm.loadFailed, "the shown day is still there")
+        vm.navigateNext()
+        advanceUntilIdle()
+        assertEquals(true to false, vm.loadFailed to vm.isLoading)
+        stubCli.exportResult = Result.success(emptyList())
+        vm.refreshIntervals()
+        advanceUntilIdle()
+        assertEquals(false, vm.loadFailed)
     }
 
     @Test

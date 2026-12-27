@@ -1,0 +1,94 @@
+package com.timewgui.ui.screens
+
+import com.timewgui.domain.RecurrenceEngine
+import com.timewgui.domain.model.RecurrenceEndType
+import com.timewgui.domain.model.RecurrenceFrequency
+import com.timewgui.domain.model.RecurrenceRule
+import com.timewgui.domain.model.Task
+import com.timewgui.domain.model.TaskStatus
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.toJavaLocalDate
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+
+class TaskListTest {
+
+    private val today = LocalDate(2026, 12, 26)
+    private val thursday = LocalDate(2026, 12, 24)
+
+    private fun millis(date: LocalDate) = RecurrenceEngine.startOfDay(date.toJavaLocalDate())
+
+    private fun task(id: String, status: TaskStatus = TaskStatus.TODO, scheduled: LocalDate? = null, completed: LocalDate? = null) =
+        Task(id, id, "task:$id", status = status, createdAt = 0, scheduledDate = scheduled?.let(::millis), completedAt = completed?.let(::millis))
+
+    private val template = Task("daily", "daily", "task:daily", createdAt = 0, recurrenceRule = RecurrenceRule(RecurrenceFrequency.DAILY))
+
+    private fun ids(tasks: List<Task>, filter: TaskFilter, runningId: String? = null) =
+        taskSections(tasks, filter, today, runningId).associate { section -> section.filter to section.tasks.map { it.id } }
+
+    @Test
+    fun `all shows the states in order without empty, archived and repeating ones`() {
+        val tasks = listOf(task("a"), task("b", TaskStatus.ARCHIVED), task("c", TaskStatus.DONE), template)
+
+        assertEquals(mapOf(TaskFilter.TODO to listOf("a"), TaskFilter.DONE to listOf("c")), ids(tasks, TaskFilter.ALL))
+        assertEquals(mapOf(TaskFilter.ARCHIVED to listOf("b")), ids(tasks, TaskFilter.ARCHIVED))
+        assertEquals(mapOf(TaskFilter.REPEATING to listOf("daily")), ids(tasks, TaskFilter.REPEATING))
+        assertEquals(emptyMap(), ids(tasks, TaskFilter.IN_PROGRESS))
+    }
+
+    @Test
+    fun `the running task and then overdue ones come first`() {
+        val tasks = listOf(task("a"), task("late", scheduled = thursday), task("running"))
+
+        assertEquals(listOf("running", "late", "a"), ids(tasks, TaskFilter.TODO, runningId = "running")[TaskFilter.TODO])
+    }
+
+    @Test
+    fun `done tasks show the latest first`() {
+        val tasks = listOf(task("old", TaskStatus.DONE, completed = thursday), task("new", TaskStatus.DONE, completed = today))
+
+        assertEquals(listOf("new", "old"), ids(tasks, TaskFilter.DONE)[TaskFilter.DONE])
+    }
+
+    @Test
+    fun `overdue is said in words and only for open tasks`() {
+        assertEquals("Overdue, Thu 24 Dec", task("a", scheduled = thursday).dateText(today))
+        assertEquals("Today", task("a", scheduled = today).dateText(today))
+        assertEquals("Sat 26 Dec", task("a", TaskStatus.DONE, scheduled = thursday, completed = today).dateText(today))
+        assertEquals("Thu 24 Dec", task("a", TaskStatus.ARCHIVED, scheduled = thursday).dateText(today))
+        assertEquals("", task("a").dateText(today))
+    }
+
+    @Test
+    fun `incomplete repeat rules are refused`() {
+        assertNull(RepeatInput(frequency = RecurrenceFrequency.WEEKLY).toRule())
+        assertNull(RepeatInput(endType = RecurrenceEndType.UNTIL_DATE, endDate = "31/12/2026").toRule())
+        assertNull(RepeatInput(endType = RecurrenceEndType.AFTER_OCCURRENCES).toRule())
+        assertNull(RepeatInput(endType = RecurrenceEndType.AFTER_OCCURRENCES, count = "0").toRule())
+    }
+
+    @Test
+    fun `a rule survives editing unchanged`() {
+        val rule = RecurrenceRule(RecurrenceFrequency.WEEKLY, setOf(1, 3), RecurrenceEndType.UNTIL_DATE, endDate = millis(today))
+
+        assertEquals(rule, RepeatInput(rule).toRule())
+    }
+
+    @Test
+    fun `values of options that aren't picked are left out`() {
+        val rule = assertNotNull(RepeatInput(days = setOf(1), endDate = "2026-12-31", count = "5").toRule())
+
+        assertEquals(RecurrenceRule(RecurrenceFrequency.DAILY), rule)
+    }
+
+    @Test
+    fun `rules are described in words`() {
+        assertEquals("Every day", ruleDescription(RecurrenceRule(RecurrenceFrequency.DAILY)))
+        assertEquals(
+            "Every Mon, Fri, 3 times",
+            ruleDescription(RecurrenceRule(RecurrenceFrequency.WEEKLY, setOf(5, 1), RecurrenceEndType.AFTER_OCCURRENCES, maxOccurrences = 3))
+        )
+    }
+}

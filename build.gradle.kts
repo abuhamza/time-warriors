@@ -71,7 +71,8 @@ compose.desktop {
         }
 
         nativeDistributions {
-            modules("java.net.http")
+            // jdk.accessibility lets Windows screen readers read the app
+            modules("java.net.http", "jdk.accessibility")
             targetFormats(TargetFormat.Dmg, TargetFormat.Msi, TargetFormat.Deb)
             packageName = "TimewGUI"
             packageVersion = project.findProperty("appVersion") as String
