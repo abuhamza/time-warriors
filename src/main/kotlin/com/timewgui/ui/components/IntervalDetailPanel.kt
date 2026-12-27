@@ -44,14 +44,15 @@ import androidx.compose.ui.unit.dp
 import com.timewgui.domain.model.Interval
 import com.timewgui.ui.theme.LocalTimewColors
 import com.timewgui.ui.theme.TimewTypography
+import kotlin.time.Clock
+import kotlin.time.Instant
 import kotlinx.coroutines.launch
-import kotlinx.datetime.Instant
 import kotlinx.datetime.LocalDateTime
+import kotlinx.datetime.LocalTime
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.format.FormatStringsInDatetimeFormats
 import kotlinx.datetime.format.byUnicodePattern
 import kotlinx.datetime.toLocalDateTime
-import kotlin.time.Clock
 
 private val PanelWidth = 320.dp
 
@@ -250,3 +251,10 @@ private fun DeleteIntervalDialog(interval: Interval, onConfirm: () -> Unit, onDi
         }
     }
 }
+
+/** Time at which something that began at [start] ended. Midnight is the end of that day, so "24:00", but only to the second. */
+internal fun endOfDay(end: Instant, start: Instant, tz: TimeZone): String =
+    if (end > start && end.toLocalDateTime(tz).time == LocalTime(0, 0)) "24:00" else timeOfDay(end, tz)
+
+internal fun timeOfDay(instant: Instant, tz: TimeZone): String =
+    instant.toLocalDateTime(tz).let { "%02d:%02d".format(it.hour, it.minute) }

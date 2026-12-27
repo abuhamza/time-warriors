@@ -95,11 +95,13 @@ import com.timewgui.ui.components.TagSwatch
 import com.timewgui.ui.components.TimewButton
 import com.timewgui.ui.components.TimewCard
 import com.timewgui.ui.components.TimewIconButton
+import com.timewgui.ui.components.endOfDay
 import com.timewgui.ui.components.focusRing
 import com.timewgui.ui.components.formatDay
 import com.timewgui.ui.components.formatDurationCompact
 import com.timewgui.ui.components.formatSignedDuration
 import com.timewgui.ui.components.rowButton
+import com.timewgui.ui.components.timeOfDay
 import com.timewgui.ui.theme.LocalTimewColors
 import com.timewgui.ui.theme.TimewDimensions
 import com.timewgui.ui.theme.TimewTypography

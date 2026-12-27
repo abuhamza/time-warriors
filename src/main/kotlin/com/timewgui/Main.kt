@@ -139,6 +139,7 @@ fun main() {
     LaunchedEffect(Unit) {
         snapshotFlow { timerViewModel.activeInterval to timelineViewModel.changes }.drop(1).collect { tagViewModel.refreshTags() }
     }
+    LaunchedEffect(timelineViewModel.intervals) { tagViewModel.noticeTags(timelineViewModel.intervals) }
 
     // Show the right elapsed time after the running interval's start was changed on the timeline
     val shownTimerStart = timelineViewModel.intervals.find { it.isActive }?.start

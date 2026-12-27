@@ -40,6 +40,24 @@ class TagViewModelTest {
     }
 
     @Test
+    fun `only intervals with an unknown tag load the tags again`() = runTest(testDispatcher) {
+        var loads = 0
+        stubCli.onExport = { loads++ }
+        val vm = TagViewModel(stubCli)
+        advanceUntilIdle()
+        vm.noticeTags(sampleIntervals)
+        advanceUntilIdle()
+        assertEquals(1, loads)
+
+        val added = sampleIntervals + sampleIntervals[0].copy(id = 4, tags = listOf("new"))
+        stubCli.exportResult = Result.success(added)
+        vm.noticeTags(added)
+        advanceUntilIdle()
+        assertEquals(2, loads)
+        assertTrue("new" in vm.activeTags)
+    }
+
+    @Test
     fun `archiveTag and unarchiveTag toggle`() = runTest(testDispatcher) {
         val vm = TagViewModel(stubCli)
         advanceUntilIdle()

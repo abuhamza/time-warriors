@@ -6,6 +6,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import com.timewgui.domain.cli.TimewCli
+import com.timewgui.domain.model.Interval
 import com.timewgui.domain.model.TagUsage
 import com.timewgui.domain.model.tagUsage
 import com.timewgui.ui.theme.AppTheme
@@ -63,6 +64,13 @@ class TagViewModel(
 
     fun refreshTags() {
         refresher.request()
+    }
+
+    /** Loads the tags again if [intervals] have one that isn't known yet, for example added in the terminal. */
+    fun noticeTags(intervals: List<Interval>) {
+        if (usage == null && !loadFailed) return // the first load brings them
+        val known = availableTags.toSet()
+        if (intervals.any { interval -> interval.tags.any { it !in known } }) refreshTags()
     }
 
     private suspend fun load() {
