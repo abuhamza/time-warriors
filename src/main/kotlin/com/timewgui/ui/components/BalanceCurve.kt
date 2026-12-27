@@ -127,6 +127,7 @@ fun BalanceCurve(
         ) {
             drawTide(points, today, colors, picked)
             if (picked == null) drawExtremes(points, textMeasurer, colors)
+            drawDot(points, picked ?: points.lastIndex, colors) // last, so that no label covers it
             if (focused) drawRect(colors.balanceLine, style = Stroke(2.dp.toPx()))
         }
         // Dates, or the figures of the day that is pointed at
@@ -197,8 +198,8 @@ private fun DrawScope.drawExtremes(points: List<BalancePoint>, measurer: TextMea
         val gap = 2.dp.toPx()
         val y = scale.y(balance)
         val corner = Offset(x, if (above) y - text.size.height - gap else y + gap)
-        // Keeps the figure readable where a doubtful day next to it is hatched. The last day has the dot there instead.
-        if (index != points.lastIndex) drawRect(colors.bgPrimary, corner, Size(text.size.width.toFloat(), text.size.height.toFloat()))
+        // Keeps the figure readable where a doubtful day next to it is hatched
+        drawRect(colors.bgPrimary, corner, Size(text.size.width.toFloat(), text.size.height.toFloat()))
         drawText(text, topLeft = corner)
     }
     val highest = points.indices.maxBy { points[it].balance }
@@ -251,7 +252,12 @@ private fun DrawScope.drawTide(points: List<BalancePoint>, today: LocalDate, col
     if (marked != null) {
         drawRect(colors.balanceLine, Offset(x(marked) - 0.5.dp.toPx(), 0f), Size(1.dp.toPx(), size.height))
     }
-    val dot = marked ?: points.lastIndex
+}
+
+/** Marks today, or the day that is pointed at. */
+private fun DrawScope.drawDot(points: List<BalancePoint>, day: Int, colors: TimewColors) {
+    val point = points.getOrNull(day) ?: return
     val radius = 5.dp.toPx()
-    drawCircle(colors.accent, radius, Offset(x(dot).coerceIn(radius, size.width - radius), y(dot)))
+    val x = day * size.width / (points.size - 1)
+    drawCircle(colors.accent, radius, Offset(x.coerceIn(radius, size.width - radius), tideScale(points).y(point.balance)))
 }
