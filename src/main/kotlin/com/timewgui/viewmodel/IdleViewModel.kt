@@ -4,6 +4,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.timewgui.domain.cli.TimewCli
+import com.timewgui.domain.cli.TimewException
 import com.timewgui.domain.idle.IdleDetector
 import com.timewgui.domain.model.Interval
 import java.time.ZoneId
@@ -84,7 +85,15 @@ class IdleViewModel(
     private fun endWhenIdleBegan(then: suspend (Interval) -> Unit = {}) {
         val interval = timerViewModel.activeInterval?.takeIf { it.start == idleInterval?.start } ?: idleInterval ?: return keepTracking()
         scope.launch {
-            timewCli.onInterval(interval) { timewCli.stop().map { } }
+            timewCli.onInterval(interval) {
+                // It is also found when it has ended, and stopping would then hit the timer that runs now
+                val running = timewCli.getActiveInterval()
+                when {
+                    running.isFailure -> running.map { }
+                    running.getOrNull()?.start == interval.start -> timewCli.stop().map { }
+                    else -> Result.failure(TimewException("The timer that ran when you left has already ended."))
+                }
+            }
                 .onSuccess {
                     timewCli.modifyEnd(1, formatEpochForTimew(idleStartEpochMs))
                         .onFailure { e -> onError("Failed to adjust interval: ${e.message}") }

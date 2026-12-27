@@ -115,6 +115,14 @@ class IdleViewModelTest {
         assertEquals(emptyList(), discardWhile(listOf(running.copy(start = running.start + 5.minutes, tags = listOf("b")))))
 
     @Test
+    fun `discarding idle time leaves a later timer alone when the first one was stopped`() {
+        val stopped = running.copy(id = 2, end = running.start + 5.minutes)
+        val later = running.copy(start = running.start + 5.minutes, tags = listOf("b"))
+        assertEquals(emptyList(), discardWhile(listOf(later, stopped)))
+        assertEquals(emptyList(), discardWhile(listOf(stopped.copy(id = 1))))
+    }
+
+    @Test
     fun `the duration grows until the user is back`() = runTest(UnconfinedTestDispatcher()) {
         Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
         val timer = mockk<TimerViewModel> {
