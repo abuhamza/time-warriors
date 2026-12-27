@@ -16,8 +16,8 @@ WORKTREE_DIR="$REPO_ROOT/.worktrees"
 # Files/directories to copy into each worktree (relative to repo root).
 # These are untracked configs that Claude and other tools need.
 COPY_CONFIGS=(
-    .claude           # Claude Code settings (settings.json, settings.local.json)
-    .cursor/rules     # Cursor AI rules
+    .claude/settings.json        # Claude Code settings
+    .claude/settings.local.json  # Personal Claude Code settings
     .env              # Environment variables (if present)
     .env.local        # Local env overrides (if present)
     local.properties  # Gradle local properties (if present)
