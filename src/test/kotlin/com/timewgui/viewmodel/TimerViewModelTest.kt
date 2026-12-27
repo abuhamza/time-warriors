@@ -35,12 +35,17 @@ class TimerViewModelTest {
     @AfterTest
     fun tearDown() = Dispatchers.resetMain()
 
+    /** Waits for the view model, not for timew: it reads the last answer after the command is through. */
+    private fun stopAndWait(vm: TimerViewModel) {
+        await { vm.hasAnswered }
+        vm.stopTimer()
+        await { !vm.isStopping }
+    }
+
     private fun stopWhenTimewRefuses(export: String) {
         val timew = ScriptedTimew(dir, "[ \"$1\" = stop ] && echo 'refused' && exit 255\necho '$export'")
         val vm = TimerViewModel(timew.cli()) { errors += it }
-        timew.awaitCalls(1)
-        vm.stopTimer()
-        timew.awaitCalls(3) // initial export, stop, refresh
+        stopAndWait(vm)
         vm.cancel()
     }
 
@@ -60,9 +65,7 @@ class TimerViewModelTest {
     fun `failing to stop is reported when timew can't say whether the timer runs`() {
         val timew = ScriptedTimew(dir, "echo broken && exit 255")
         val vm = TimerViewModel(timew.cli()) { errors += it }
-        timew.awaitCalls(1)
-        vm.stopTimer()
-        timew.awaitCalls(3)
+        stopAndWait(vm)
         vm.cancel()
         assertEquals("The timer wasn't stopped: timew stop failed: broken", errors.last())
         assertEquals(true to false, vm.loadFailed to vm.isRunning)

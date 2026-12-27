@@ -41,13 +41,16 @@ class ScriptedTimew(dir: File, body: String = "", intervals: List<Interval>? = n
 
     fun calls(): List<String> = log.readLines().filterNot { it == "start $DRAIN" }
 
-    /** Waits for the view model's background work to have issued [count] calls, and to have finished with them. */
+    /**
+     * Waits until the view model's background work has issued [count] calls and timew is through with them. The view
+     * model may still be reading the last answer: to check its state or errors, wait for its own state instead.
+     */
     fun awaitCalls(count: Int): List<String> = awaitCalls { it.size >= count }
 
     fun awaitCalls(done: (List<String>) -> Boolean): List<String> {
         val deadline = System.nanoTime() + 10.seconds.inWholeNanoseconds
         while (!done(calls()) && System.nanoTime() < deadline) Thread.sleep(10)
-        // Commands run one at a time, so once this one is through, the view model has handled the ones before it.
+        // Commands run one at a time, so once this one is through, the ones before it are too.
         // Without this a test could end first, and the leftover work would fail whichever test runs next.
         runBlocking { clis.forEach { it.start(listOf(DRAIN)) } }
         return calls()
