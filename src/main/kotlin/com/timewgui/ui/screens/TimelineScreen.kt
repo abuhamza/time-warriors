@@ -29,7 +29,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -71,6 +70,7 @@ import com.timewgui.ui.components.formatDay
 import com.timewgui.ui.components.formatDayMonth
 import com.timewgui.ui.components.formatDurationCompact
 import com.timewgui.ui.components.rememberNow
+import com.timewgui.ui.components.rememberIsSlow
 import com.timewgui.ui.components.requestSoon
 import com.timewgui.ui.theme.LocalTimewColors
 import com.timewgui.ui.theme.TimewTypography
@@ -81,7 +81,6 @@ import kotlin.time.Clock
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.datetime.DatePeriod
 import kotlinx.datetime.LocalDate
@@ -133,13 +132,7 @@ fun TimelineScreen(
         )
     }
     val shown = lastShown[0]
-    val isSlow by produceState(false, timelineViewModel.isLoading) {
-        value = false
-        if (timelineViewModel.isLoading) {
-            delay(400)
-            value = true
-        }
-    }
+    val isSlow = rememberIsSlow(timelineViewModel.isLoading)
 
     fun edit(interval: Interval, fromList: Boolean) {
         editing = interval

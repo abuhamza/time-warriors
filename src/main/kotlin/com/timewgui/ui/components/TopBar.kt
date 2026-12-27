@@ -16,15 +16,12 @@ import androidx.compose.material.icons.outlined.Stop
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.timewgui.ui.theme.LocalTimewColors
 import com.timewgui.ui.theme.TimewDimensions
-import kotlinx.coroutines.delay
 
 /** The running timer and the one button that starts or stops it, on every screen. */
 @Composable
@@ -37,20 +34,16 @@ fun TopBar(
     /** Whether the state of the timer can't be read, so that it may be another one than shown. */
     loadFailed: Boolean,
     isStopping: Boolean,
+    /** Whether timew hasn't said yet if a timer is running. */
+    isLoading: Boolean,
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
     buttonModifier: Modifier = Modifier
 ) {
     val colors = LocalTimewColors.current
     val unknown = loadFailed && !isTimerRunning
-    // Usually too short to be worth telling
-    val showStopping by produceState(false, isStopping) {
-        value = false
-        if (isStopping) {
-            delay(400)
-            value = true
-        }
-    }
+    val showStopping = rememberIsSlow(isStopping)
+    val showLoading = rememberIsSlow(isLoading)
 
     Row(
         modifier = modifier
@@ -67,6 +60,7 @@ fun TopBar(
         }
         Text(
             text = when {
+                isLoading -> if (showLoading) "Loading…" else ""
                 unknown -> "The timer couldn't be loaded"
                 !isTimerRunning -> "No timer running"
                 else -> activeTags.joinToString(", ").ifEmpty { "No tags" } + if (loadFailed) " (may be out of date)" else ""
@@ -88,6 +82,8 @@ fun TopBar(
             onClick = if (unknown) onRetry else if (isTimerRunning) onStopClick else onStartClick,
             modifier = buttonModifier,
             kind = ButtonKind.PRIMARY,
+            // A timer started now would end one that is running
+            enabled = !isLoading,
             icon = if (unknown) Icons.Outlined.Refresh else if (isTimerRunning) Icons.Outlined.Stop else Icons.Outlined.PlayArrow
         )
     }

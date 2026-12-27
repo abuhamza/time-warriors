@@ -1,7 +1,7 @@
 package com.timewgui.ui.screens
 
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.foundation.background
-import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
@@ -25,14 +25,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.input.key.KeyEventType
-import androidx.compose.ui.input.key.isAltPressed
-import androidx.compose.ui.input.key.isCtrlPressed
-import androidx.compose.ui.input.key.isMetaPressed
 import androidx.compose.ui.input.key.key
-import androidx.compose.ui.input.key.onKeyEvent
-import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -75,19 +68,29 @@ fun TasksScreen(
     timerViewModel: TimerViewModel,
     tagViewModel: TagViewModel,
     appState: AppState,
+    /** True after the shortcut for a new task, until [onCreateShown]. */
+    createRequested: Boolean,
+    onCreateShown: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val colors = LocalTimewColors.current
     var filter by remember { mutableStateOf(TaskFilter.ALL) }
     var dialog by remember { mutableStateOf<OpenDialog?>(null) }
-    val focusRequester = remember { FocusRequester() }
+    // Take the focus from a row that is gone: the menu of the row next to it, or else the button above the list
+    var focusNext by remember { mutableStateOf<String?>(null) }
+    val nextFocus = remember { FocusRequester() }
+    val createFocus = remember { FocusRequester() }
     // Also what was changed in the terminal
     val minute by rememberMinute(timerViewModel)
     val isFocused = LocalWindowInfo.current.isWindowFocused
     val scope = rememberCoroutineScope()
     val today = rememberToday()
 
-    LaunchedEffect(Unit) { focusRequester.requestFocus() }
+    LaunchedEffect(createRequested) {
+        if (!createRequested) return@LaunchedEffect
+        if (dialog == null) dialog = OpenDialog.Create
+        onCreateShown()
+    }
     LaunchedEffect(today) { taskViewModel.generateInstancesForToday() }
     LaunchedEffect(timerViewModel.activeInterval, minute, isFocused, taskViewModel.tasks) { taskViewModel.refreshTimeAggregation() }
 
@@ -95,14 +98,19 @@ fun TasksScreen(
     val sections = remember(taskViewModel.tasks, filter, today, runningTask?.id) {
         taskSections(taskViewModel.tasks, filter, today, runningTask?.id)
     }
+    val rows by rememberUpdatedState(sections.flatMap { it.tasks })
+    fun focusNextTo(task: Task) {
+        val index = rows.indexOfFirst { it.id == task.id }
+        focusNext = (rows.getOrNull(index + 1) ?: rows.getOrNull(index - 1))?.id
+        scope.launch { if (focusNext == null || !nextFocus.requestSoon()) createFocus.requestSoon() }
+    }
     val actions = remember(taskViewModel, timerViewModel) {
         TaskActions(
             onEdit = { dialog = OpenDialog.Edit(it) },
             onDelete = { dialog = OpenDialog.Delete(it) },
             onMove = { task, status ->
+                if (status == TaskStatus.ARCHIVED || filter != TaskFilter.ALL) focusNextTo(task)
                 taskViewModel.updateStatus(task.id, status)
-                // The focused row is gone then
-                if (status == TaskStatus.ARCHIVED || filter != TaskFilter.ALL) scope.launch { focusRequester.requestSoon() }
             },
             onStart = { taskViewModel.startTimerForTask(it, timerViewModel) },
             onStop = timerViewModel::stopTimer
@@ -112,21 +120,13 @@ fun TasksScreen(
     LazyColumn(
         modifier = modifier
             .fillMaxSize()
-            .background(colors.bgPrimary)
-            .focusRequester(focusRequester)
-            .onKeyEvent {
-                val isShortcut = it.type == KeyEventType.KeyDown && it.key == Key.N &&
-                    !it.isCtrlPressed && !it.isAltPressed && !it.isMetaPressed
-                if (isShortcut) dialog = OpenDialog.Create
-                isShortcut
-            }
-            .focusable(),
+            .background(colors.bgPrimary),
         contentPadding = PaddingValues(bottom = 20.dp)
     ) {
         item(key = "header") {
             Column(Modifier.padding(horizontal = 20.dp).padding(top = 16.dp, bottom = 4.dp)) {
                 ScreenHeader("Tasks", Modifier.padding(bottom = 8.dp)) {
-                    TimewButton("New task", { dialog = OpenDialog.Create }, kind = ButtonKind.PRIMARY, icon = Icons.Outlined.Add)
+                    TimewButton("New task", { dialog = OpenDialog.Create }, Modifier.focusRequester(createFocus), kind = ButtonKind.PRIMARY, icon = Icons.Outlined.Add)
                 }
                 taskViewModel.unreadableFile?.let {
                     Column(Modifier.padding(bottom = 12.dp)) {
@@ -165,7 +165,8 @@ fun TasksScreen(
                         tracked = taskViewModel.timePerTask[task.id],
                         running = task.id == runningTask?.id,
                         tagColor = tagViewModel::getColorForTag,
-                        actions = actions
+                        actions = actions,
+                        menuModifier = if (task.id == focusNext) Modifier.focusRequester(nextFocus) else Modifier
                     )
                 }
             }
@@ -199,11 +200,10 @@ fun TasksScreen(
             task = open.task,
             tracked = taskViewModel.timePerTask[open.task.id],
             onConfirm = {
+                focusNextTo(open.task)
                 if (open.task.recurrenceRule != null) taskViewModel.deleteTemplate(open.task.id)
                 else taskViewModel.deleteTask(open.task.id)
                 dialog = null
-                // The focused row is gone, and shortcuts need the focus on this screen
-                focusRequester.requestFocus()
             },
             onDismiss = { dialog = null }
         )

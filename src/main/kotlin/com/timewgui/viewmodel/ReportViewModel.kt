@@ -29,6 +29,9 @@ class ReportViewModel(private val timewCli: TimewCli) {
     var error: String? by mutableStateOf(null)
         private set
 
+    /** What [error] is about. */
+    private var failed: ReportPeriod? = null
+
     fun period(today: LocalDate) = ReportPeriod.containing(kind, date ?: today)
 
     fun show(period: ReportPeriod, today: LocalDate) {
@@ -42,9 +45,16 @@ class ReportViewModel(private val timewCli: TimewCli) {
     }
 
     suspend fun load(period: ReportPeriod) {
-        error = null
+        // The same period keeps its error until it is loaded, or the notice would flicker with every refresh
+        if (period != failed) error = null
         timewCli.exportIntervals("${period.start} - ${period.end.plus(DatePeriod(days = 1))}")
-            .onSuccess { loaded = Loaded(period, it) }
-            .onFailure { error = it.message ?: "timew gave no reason" }
+            .onSuccess {
+                loaded = Loaded(period, it)
+                error = null
+            }
+            .onFailure {
+                error = it.message ?: "timew gave no reason"
+                failed = period
+            }
     }
 }

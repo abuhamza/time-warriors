@@ -1,5 +1,6 @@
 package com.timewgui.ui.screens
 
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -116,12 +117,17 @@ private fun HoursField(value: Double, max: Int, label: String, unit: String, onS
 
 @Composable
 internal fun OvertimeCard(appState: AppState, overtimeViewModel: OvertimeViewModel) {
+    val switchFocus = remember { FocusRequester() }
+    val startDateFocus = remember { FocusRequester() }
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(Unit) { if (appState.settingUpOvertime) switchFocus.requestSoon() }
     TimewCard(title = "Overtime") {
         SettingSwitch(
             title = "Overtime tracking",
             description = "Adds the hours beyond the daily target on workdays and all hours on other days. " +
                 "Missing hours are subtracted once the day is over.",
             checked = appState.overtimeEnabled,
+            modifier = Modifier.focusRequester(switchFocus),
             onCheckedChange = {
                 appState.updateOvertimeEnabled(it)
                 overtimeViewModel.refresh()
@@ -135,7 +141,10 @@ internal fun OvertimeCard(appState: AppState, overtimeViewModel: OvertimeViewMod
                 overtimeViewModel.refresh()
             }
             if (appState.overtimeStartDateMissing) {
-                MissingStartDate(onUseToday = { saveStart(today) }, modifier = Modifier.padding(top = 16.dp))
+                MissingStartDate(onUseToday = {
+                    saveStart(today)
+                    scope.launch { startDateFocus.requestSoon() }
+                }, modifier = Modifier.padding(top = 16.dp))
             }
             SettingRow("Start date", Modifier.padding(top = 16.dp)) {
                 SavedField(
@@ -144,7 +153,8 @@ internal fun OvertimeCard(appState: AppState, overtimeViewModel: OvertimeViewMod
                     parse = { parseStartDate(it, today) },
                     onSave = { saveStart(it) },
                     label = "Start date of the overtime balance",
-                    width = DateFieldWidth
+                    width = DateFieldWidth,
+                    fieldModifier = Modifier.focusRequester(startDateFocus)
                 ) { set -> DatePickerButton("Pick start date", appState.overtimeStartDate, onPick = set, latest = today) }
             }
             SettingRow("Workdays", Modifier.padding(top = 8.dp)) {
@@ -208,14 +218,12 @@ internal fun DaysOffCard(appState: AppState, overtimeViewModel: OvertimeViewMode
     TimewCard(title = "Days off") {
         SettingHint("Vacation, holidays and sick days. They have no target, so nothing is missing on them.")
         // Above the list, which may become long
-        DaysOffForm(ranges, formFocus) { range ->
+        DaysOffForm(ranges, formFocus, added) { range ->
             appState.addExcludedDateRange(range)
             overtimeViewModel.refresh()
             added = "Added ${formatDays(range)}."
             formFocus.requestFocus()
         }
-        // The list below may be out of view
-        added?.let { SettingHint(it, Modifier.padding(top = 8.dp)) }
         Column(
             Modifier.padding(top = 16.dp).semantics { collectionInfo = CollectionInfo(rowCount = ranges.size, columnCount = 1) }
         ) {
@@ -293,7 +301,13 @@ private fun DaysOffRow(range: ExcludedDateRange, onRemove: () -> Unit, modifier:
 
 /** Adds days off. The texts stay when something is wrong with them. */
 @Composable
-private fun DaysOffForm(existing: List<ExcludedDateRange>, focus: FocusRequester, onAdd: (ExcludedDateRange) -> Unit) {
+private fun DaysOffForm(
+    existing: List<ExcludedDateRange>,
+    focus: FocusRequester,
+    /** What was just added. The list may be out of view, so it is said at the field that gets the focus. */
+    added: String?,
+    onAdd: (ExcludedDateRange) -> Unit
+) {
     var first by remember { mutableStateOf("") }
     var last by remember { mutableStateOf("") }
     var label by remember { mutableStateOf("") }
@@ -314,7 +328,7 @@ private fun DaysOffForm(existing: List<ExcludedDateRange>, focus: FocusRequester
 
     Column(Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         SettingRow("First day") {
-            DayInput(first, { first = it; errors = null }, "First day off", "e.g. 24 Nov 2026", errors?.firstError, onEnter = { add() }, modifier = Modifier.focusRequester(focus))
+            DayInput(first, { first = it; errors = null }, "First day off", "e.g. 24 Nov 2026", errors?.firstError, onEnter = { add() }, modifier = Modifier.focusRequester(focus), done = added.takeIf { first.isEmpty() })
         }
         SettingRow("Last day") {
             DayInput(last, { last = it; errors = null }, "Last day off", "Same day", errors?.lastError, onEnter = { add() })
@@ -343,7 +357,9 @@ private fun DayInput(
     placeholder: String,
     error: String?,
     onEnter: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    /** What was done with the last text. */
+    done: String? = null
 ) {
     // Only complains once the user has left the field
     var leaveError by remember { mutableStateOf<String?>(null) }
@@ -353,7 +369,7 @@ private fun DayInput(
         CompactField(
             value = text,
             onValueChange = { leaveError = null; onChange(it) },
-            label = label,
+            label = listOfNotNull(label, done).joinToString(". "),
             placeholder = placeholder,
             error = shownError,
             onLeave = {
@@ -368,4 +384,5 @@ private fun DayInput(
         DatePickerButton("Pick ${label.lowercase()}", parsed?.value, onPick = { leaveError = null; onChange(formatDayInput(it)) })
     }
     if (shownError != null) SettingError(shownError, Modifier.padding(top = 4.dp))
+    else if (done != null) SettingHint(done, Modifier.padding(top = 4.dp))
 }

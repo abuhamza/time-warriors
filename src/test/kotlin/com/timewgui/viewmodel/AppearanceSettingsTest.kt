@@ -81,7 +81,7 @@ class AppearanceSettingsTest {
         val state = AppState()
         state.showError("tasks unreadable", answersAction = false)
         state.showError("timew failed")
-        state.showError("timew failed")
+        state.showError("timew failed", answersAction = false)
         assertEquals(Message("timew failed", answersAction = true), state.message)
         state.clear(state.message!!)
         assertEquals(Message("tasks unreadable", answersAction = false), state.message)

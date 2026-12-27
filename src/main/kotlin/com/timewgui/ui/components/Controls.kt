@@ -1,5 +1,7 @@
 package com.timewgui.ui.components
 
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.LocalIndication
@@ -236,11 +238,12 @@ internal fun IconTooltip(
     focused: Boolean,
     modifier: Modifier = Modifier,
     position: PopupPositionProvider = BelowAnchor,
+    enabled: Boolean = true,
     content: @Composable () -> Unit,
 ) {
     var clicked by remember { mutableStateOf(false) }
     TooltipArea(
-        tooltip = { TooltipText(text) },
+        tooltip = { if (enabled) TooltipText(text) },
         tooltipPlacement = TooltipPlacement.CursorPoint(offset = DpOffset(0.dp, 16.dp)),
         delayMillis = 500,
         modifier = modifier.onPointerEvent(PointerEventType.Press, PointerEventPass.Initial) { clicked = true },
@@ -259,6 +262,33 @@ internal fun IconTooltip(
     }
 }
 
+/** Text on one line. Where it is cut, a tooltip has all of it. */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+internal fun SingleLine(
+    text: String,
+    color: Color,
+    modifier: Modifier = Modifier,
+    style: TextStyle = MaterialTheme.typography.bodyMedium,
+) {
+    var isCut by remember { mutableStateOf(false) }
+    TooltipArea(
+        tooltip = { if (isCut) TooltipText(text) },
+        tooltipPlacement = TooltipPlacement.CursorPoint(offset = DpOffset(0.dp, 16.dp)),
+        delayMillis = 500,
+        modifier = modifier,
+    ) {
+        Text(
+            text = text,
+            style = style,
+            color = color,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            onTextLayout = { isCut = it.hasVisualOverflow },
+        )
+    }
+}
+
 /** Content of a tooltip. */
 @Composable
 private fun TooltipText(text: String) {
@@ -268,6 +298,7 @@ private fun TooltipText(text: String) {
         style = MaterialTheme.typography.labelMedium,
         color = colors.textPrimary,
         modifier = Modifier
+            .widthIn(max = 420.dp)
             .clip(ControlShape)
             .background(colors.bgSecondary)
             .border(1.dp, colors.border, ControlShape)
@@ -333,7 +364,7 @@ fun DayToggle(day: DayOfWeek, checked: Boolean, onChange: (Boolean) -> Unit) {
     val focused by interactionSource.collectIsFocusedAsState()
     val content = if (checked) colors.onSelected else colors.textPrimary
     Row(
-        horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
+        horizontalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .clip(shape)
@@ -349,9 +380,9 @@ fun DayToggle(day: DayOfWeek, checked: Boolean, onChange: (Boolean) -> Unit) {
             .semantics { contentDescription = day.name.lowercase().replaceFirstChar(Char::uppercase) }
             .heightIn(min = TimewDimensions.controlHeight)
             // All seven fit in a row in the smallest window and in a dialog
-            .width(60.dp)
+            .width(52.dp)
     ) {
-        if (checked) Icon(Icons.Outlined.Check, contentDescription = null, tint = content, modifier = Modifier.size(16.dp))
+        if (checked) Icon(Icons.Outlined.Check, contentDescription = null, tint = content, modifier = Modifier.size(14.dp))
         Text(day.shortName, style = MaterialTheme.typography.labelLarge, color = content)
     }
 }

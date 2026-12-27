@@ -93,9 +93,19 @@ class AppState {
     var timelineDate: LocalDate? = null
         private set
 
+    /** Whether the settings were opened to set up the overtime balance. */
+    var settingUpOvertime: Boolean = false
+        private set
+
     fun navigateTo(screen: Screen) {
         timelineDate = null
+        settingUpOvertime = false
         currentScreen = screen
+    }
+
+    fun setUpOvertime() {
+        navigateTo(Screen.SETTINGS)
+        settingUpOvertime = true
     }
 
     fun openTimeline(date: LocalDate) {
@@ -265,7 +275,9 @@ class AppState {
 
     /** [answersAction] if something failed that the user has just asked for. That doesn't wait for other messages. */
     fun showError(text: String, answersAction: Boolean = true) {
-        messages = (messages.filter { it.text != text } + Message(text, answersAction)).sortedByDescending { it.answersAction }
+        val (same, others) = messages.partition { it.text == text }
+        val answers = answersAction || same.any { it.answersAction }
+        messages = (others + Message(text, answers)).sortedByDescending { it.answersAction }
     }
 
     fun clear(message: Message) {

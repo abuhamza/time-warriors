@@ -53,7 +53,7 @@ class TimerViewModelTest {
     @Test
     fun `failing to stop a running timer is reported`() {
         stopWhenTimewRefuses("""[{"id":1,"start":"20260115T080000Z"}]""")
-        assertEquals(listOf("timew stop failed: refused"), errors)
+        assertEquals(listOf("The timer wasn't stopped: timew stop failed: refused"), errors)
     }
 
     @Test
@@ -64,7 +64,7 @@ class TimerViewModelTest {
         vm.stopTimer()
         timew.awaitCalls(3)
         vm.cancel()
-        assertEquals("timew stop failed: broken", errors.last())
+        assertEquals("The timer wasn't stopped: timew stop failed: broken", errors.last())
         assertEquals(true to false, vm.loadFailed to vm.isRunning)
         assertEquals(false, vm.isStopping)
     }
