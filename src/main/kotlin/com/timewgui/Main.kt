@@ -48,6 +48,7 @@ import com.timewgui.ui.theme.TimewGuiTheme
 import com.timewgui.domain.repository.TaskRepository
 import com.timewgui.viewmodel.AppState
 import com.timewgui.viewmodel.IdleViewModel
+import com.timewgui.viewmodel.LaunchAtLoginViewModel
 import com.timewgui.viewmodel.OvertimeViewModel
 import com.timewgui.viewmodel.TagViewModel
 import com.timewgui.viewmodel.TaskViewModel
@@ -90,6 +91,9 @@ fun main() {
     }
     val idleViewModel = remember {
         IdleViewModel(appState.timewCli, timerViewModel, appState) { appState.showError(it) }
+    }
+    val launchAtLoginViewModel = remember {
+        LaunchAtLoginViewModel { appState.showError(it) }
     }
 
     var showStartTimerDialog by remember { mutableStateOf(false) }
@@ -311,6 +315,7 @@ fun main() {
                             tagViewModel = tagViewModel,
                             overtimeViewModel = overtimeViewModel,
                             idleViewModel = idleViewModel,
+                            launchAtLoginViewModel = launchAtLoginViewModel,
                             modifier = Modifier.weight(1f)
                         )
                     }
