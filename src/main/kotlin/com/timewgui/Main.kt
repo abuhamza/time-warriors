@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarDuration
@@ -295,7 +296,9 @@ fun main() {
                     onScreenSelected = { appState.navigateTo(it) },
                     onToggleExpanded = if (roomForSidebar) appState::toggleSidebar else null
                 )
-                Column(modifier = Modifier.weight(1f)) {
+                // Room for a message, so that it doesn't cover the last row
+                val messageHeight = if (snackbarHostState.currentSnackbarData != null) 72.dp else 0.dp
+                Column(modifier = Modifier.weight(1f).padding(bottom = messageHeight)) {
                     TopBar(
                         isTimerRunning = timerViewModel.isRunning,
                         elapsedTime = formatDurationCompact(timerViewModel.elapsedTime),
@@ -399,6 +402,9 @@ private fun createTimerTrayIcon(timeText: String): BitmapPainter {
     g.setRenderingHint(java.awt.RenderingHints.KEY_ANTIALIASING, java.awt.RenderingHints.VALUE_ANTIALIAS_ON)
     g.setRenderingHint(java.awt.RenderingHints.KEY_TEXT_ANTIALIASING, java.awt.RenderingHints.VALUE_TEXT_ANTIALIAS_ON)
     g.font = font
+    // On its own ground, as the panel or menu bar behind it can be light or dark
+    g.color = java.awt.Color(0x0B, 0x3A, 0x4A)
+    g.fillRoundRect(0, 1, w, h - 2, 8, 8)
     g.color = java.awt.Color.WHITE
     g.drawString(timeText, pad, (h + fm.ascent - fm.descent) / 2)
     g.dispose()

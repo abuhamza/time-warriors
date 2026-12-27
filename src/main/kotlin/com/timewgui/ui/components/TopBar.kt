@@ -59,10 +59,12 @@ fun TopBar(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f)
         )
-        if (isTimerRunning) {
-            TimewButton("Stop timer", onClick = onStopClick, kind = ButtonKind.PRIMARY, icon = Icons.Outlined.Stop)
-        } else {
-            TimewButton("Start timer", onClick = onStartClick, kind = ButtonKind.PRIMARY, icon = Icons.Outlined.PlayArrow)
-        }
+        // One button for both, so that it keeps the focus
+        TimewButton(
+            text = if (isTimerRunning) "Stop timer" else "Start timer",
+            onClick = if (isTimerRunning) onStopClick else onStartClick,
+            kind = ButtonKind.PRIMARY,
+            icon = if (isTimerRunning) Icons.Outlined.Stop else Icons.Outlined.PlayArrow
+        )
     }
 }

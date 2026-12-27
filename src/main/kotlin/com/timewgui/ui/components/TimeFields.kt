@@ -153,8 +153,7 @@ internal fun TimeFields(
             Text(
                 text = error,
                 style = MaterialTheme.typography.bodyMedium,
-                color = colors.destructive,
-                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
+                color = colors.destructive
             )
         }
     }
@@ -208,6 +207,6 @@ private fun TimeField(
             .fillMaxWidth()
             // So that typing replaces the old time; a click then puts the cursor where it was made
             .onFocusChanged { if (it.isFocused) selection = TextRange(0, value.length) }
-            .semantics { if (showError) error(error.orEmpty()) }
+            .fieldName(label, error.takeIf { showError })
     )
 }

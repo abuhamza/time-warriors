@@ -57,7 +57,7 @@ fun Modifier.rowButton(focusColor: Color, onClickLabel: String, onClick: () -> U
     val interactionSource = remember { MutableInteractionSource() }
     val focused by interactionSource.collectIsFocusedAsState()
     this
-        .then(if (focused) Modifier.border(2.dp, focusColor, RoundedCornerShape(TimewDimensions.borderRadiusControl)) else Modifier)
+        .focusRing(focused, color = focusColor)
         .clickable(
             interactionSource = interactionSource,
             indication = LocalIndication.current,

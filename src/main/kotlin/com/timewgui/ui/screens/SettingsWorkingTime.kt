@@ -51,6 +51,7 @@ import com.timewgui.ui.components.TimewButton
 import com.timewgui.ui.components.TimewCard
 import com.timewgui.ui.components.TimewDialog
 import com.timewgui.ui.components.TimewIconButton
+import com.timewgui.ui.components.focusRing
 import com.timewgui.ui.components.shortName
 import com.timewgui.ui.theme.LocalTimewColors
 import com.timewgui.ui.theme.TimewDimensions
@@ -201,7 +202,7 @@ private fun WorkdayToggle(day: DayOfWeek, checked: Boolean, onChange: (Boolean) 
         modifier = Modifier
             .clip(shape)
             .background(if (checked) colors.selected else colors.bgTertiary)
-            .then(if (focused) Modifier.border(2.dp, colors.textPrimary, shape) else Modifier)
+            .focusRing(focused, checked)
             .toggleable(
                 value = checked,
                 role = Role.Checkbox,

@@ -170,6 +170,7 @@ fun IntervalDetailPanel(
                     colors = timewFieldColors(onCard = false),
                     modifier = Modifier
                         .fillMaxWidth()
+                        .fieldName("Note")
                         .onPreviewKeyEvent { event ->
                             // A field with several lines would insert a tab character
                             if (event.key != Key.Tab) return@onPreviewKeyEvent false

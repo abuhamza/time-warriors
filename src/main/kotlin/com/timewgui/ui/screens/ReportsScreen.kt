@@ -5,9 +5,9 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
-import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -57,6 +57,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -64,6 +66,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -90,6 +93,7 @@ import com.timewgui.ui.components.TableSheet
 import com.timewgui.ui.components.TimewButton
 import com.timewgui.ui.components.TimewCard
 import com.timewgui.ui.components.TimewIconButton
+import com.timewgui.ui.components.focusRing
 import com.timewgui.ui.components.formatDay
 import com.timewgui.ui.components.formatDurationCompact
 import com.timewgui.ui.components.formatSignedDuration
@@ -491,13 +495,17 @@ private fun SpanBar(span: DaySpan, scale: Duration, balanceStart: LocalDate?) {
             val end = size.width * fraction
             val countedEnd = size.width * ((span.worked - span.workedBefore(balanceStart)) / scale).toFloat()
             drawRect(colors.balanceAbove, Offset(0f, top), Size(countedEnd, barHeight))
-            if (end > countedEnd) {
-                val line = 1.dp.toPx()
+            // The fill alone is too pale on a light card
+            val line = 1.dp.toPx()
+            fun outline(from: Float, to: Float) {
+                if (to - from <= line) return
                 drawRect(
-                    colors.balanceAbove, Offset(countedEnd + line / 2, top + line / 2),
-                    Size((end - countedEnd - line).coerceAtLeast(0f), barHeight - line), style = Stroke(line)
+                    colors.textOnCardTertiary, Offset(from + line / 2, top + line / 2), Size(to - from - line, barHeight - line),
+                    style = Stroke(line)
                 )
             }
+            outline(0f, countedEnd)
+            outline(countedEnd, end)
             if (isMissing) {
                 val inset = 1.dp.toPx()
                 drawRoundRect(
@@ -653,21 +661,29 @@ private fun Modifier.openable(label: String, onClick: () -> Unit): Modifier {
     val interactionSource = remember { MutableInteractionSource() }
     val focused by interactionSource.collectIsFocusedAsState()
     return this
-        .then(if (focused) Modifier.border(2.dp, LocalTimewColors.current.textOnCardPrimary, RoundedCornerShape(TimewDimensions.borderRadiusControl)) else Modifier)
+        .focusRing(focused, color = LocalTimewColors.current.textOnCardPrimary)
         .clickable(interactionSource, LocalIndication.current, onClickLabel = label, onClick = onClick)
 }
 
 @Composable
 private fun ExportNotice(result: ExportResult, onDismiss: () -> Unit) {
     val colors = LocalTimewColors.current
+    val interactionSource = remember { MutableInteractionSource() }
+    val focused by interactionSource.collectIsFocusedAsState()
+    // So that screen readers read the result out
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(result) { focus.requestFocus() }
     Row(
         modifier = Modifier
             .padding(top = 8.dp)
             .fillMaxWidth()
             .clip(RoundedCornerShape(TimewDimensions.borderRadiusCard))
             .background(colors.cardSurface)
-            .padding(start = 12.dp, end = 6.dp, top = 6.dp, bottom = 6.dp)
-            .semantics { liveRegion = LiveRegionMode.Polite },
+            .focusRequester(focus)
+            .focusRing(focused, color = colors.textOnCardPrimary)
+            .focusable(interactionSource = interactionSource)
+            .semantics(mergeDescendants = true) {}
+            .padding(start = 12.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {

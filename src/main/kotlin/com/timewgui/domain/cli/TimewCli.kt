@@ -227,12 +227,6 @@ open class TimewCli(
     suspend fun moveInterval(id: Int, newStart: String): Result<Unit> =
         execute("move", "@$id", newStart).map { }
 
-    suspend fun lengthen(id: Int, duration: String): Result<Unit> =
-        execute("lengthen", "@$id", duration).map { }
-
-    suspend fun shorten(id: Int, duration: String): Result<Unit> =
-        execute("shorten", "@$id", duration).map { }
-
     suspend fun splitInterval(id: Int): Result<Unit> =
         execute("split", "@$id").map { }
 

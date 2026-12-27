@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -93,6 +94,8 @@ fun BalanceCurve(
     val textMeasurer = rememberTextMeasurer()
     val focused by interactionSource.collectIsFocusedAsState()
 
+    LaunchedEffect(focused) { if (!focused) picked = null }
+
     fun indexAt(x: Float, width: Int) = (x / width * (points.size - 1)).roundToInt().coerceIn(points.indices)
 
     Column(modifier = modifier.fillMaxWidth()) {
@@ -101,7 +104,7 @@ fun BalanceCurve(
                 .fillMaxWidth()
                 .height(148.dp)
                 .semantics {
-                    contentDescription = "Overtime balance from ${formatDay(points.first().entry.date)} to " +
+                    contentDescription = picked?.let(points::getOrNull)?.let { describe(it, today) } ?: "Overtime balance from ${formatDay(points.first().entry.date)} to " +
                         "${formatDay(points.last().entry.date)}: from ${formatSignedDuration(points.first().balance)} to " +
                         "${formatSignedDuration(points.last().balance)}. Arrow keys pick a day, Enter opens it."
                 }
@@ -259,5 +262,7 @@ private fun DrawScope.drawDot(points: List<BalancePoint>, day: Int, colors: Time
     val point = points.getOrNull(day) ?: return
     val radius = 5.dp.toPx()
     val x = day * size.width / (points.size - 1)
-    drawCircle(colors.accent, radius, Offset(x.coerceIn(radius, size.width - radius), tideScale(points).y(point.balance)))
+    val center = Offset(x.coerceIn(radius, size.width - radius), tideScale(points).y(point.balance))
+    drawCircle(colors.textPrimary, radius + 1.5.dp.toPx(), center) // the accent alone can be the color of the water
+    drawCircle(colors.accent, radius, center)
 }

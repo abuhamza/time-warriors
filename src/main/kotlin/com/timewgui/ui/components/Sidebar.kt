@@ -126,7 +126,6 @@ fun Sidebar(
 }
 
 /** One row of the sidebar. [selected] is null for rows that aren't a destination. */
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun RailRow(label: String, icon: ImageVector, selected: Boolean?, expanded: Boolean, onClick: () -> Unit) {
     val colors = LocalTimewColors.current
@@ -135,7 +134,7 @@ private fun RailRow(label: String, icon: ImageVector, selected: Boolean?, expand
     val focused by interactionSource.collectIsFocusedAsState()
     val content = if (selected == true) colors.onRailSelected else colors.railText
 
-    TooltipArea(tooltip = { if (!expanded) TooltipText(label) }, delayMillis = 300) {
+    val row = @Composable {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -147,7 +146,13 @@ private fun RailRow(label: String, icon: ImageVector, selected: Boolean?, expand
                         else -> Color.Transparent
                     }
                 )
-                .then(if (focused) Modifier.border(2.dp, content, ItemShape) else Modifier)
+                .then(
+                    when {
+                        !focused -> Modifier
+                        selected == true -> Modifier.innerFocusRing(content)
+                        else -> Modifier.border(2.dp, content, ItemShape)
+                    }
+                )
                 .selectable(
                     selected = selected == true,
                     role = if (selected == null) Role.Button else Role.Tab,
@@ -166,4 +171,5 @@ private fun RailRow(label: String, icon: ImageVector, selected: Boolean?, expand
             }
         }
     }
+    if (expanded) row() else IconTooltip(label, focused, position = BesideAnchor) { row() }
 }

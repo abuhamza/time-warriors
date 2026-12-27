@@ -32,13 +32,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.timewgui.domain.model.Interval
-import com.timewgui.ui.components.rowButton
 import com.timewgui.ui.components.BalanceCurve
 import com.timewgui.ui.components.DayTimeline
 import com.timewgui.ui.components.EmptyState
@@ -58,6 +59,8 @@ import com.timewgui.ui.components.formatDay
 import com.timewgui.ui.components.formatDurationCompact
 import com.timewgui.ui.components.formatSignedDuration
 import com.timewgui.ui.components.rememberToday
+import com.timewgui.ui.components.requestSoon
+import com.timewgui.ui.components.rowButton
 import com.timewgui.ui.components.shownHours
 import com.timewgui.ui.navigation.Screen
 import com.timewgui.ui.theme.LocalTimewColors
@@ -69,14 +72,14 @@ import com.timewgui.viewmodel.TagViewModel
 import com.timewgui.viewmodel.TimelineViewModel
 import com.timewgui.viewmodel.TimerViewModel
 import com.timewgui.viewmodel.ViewMode
-import kotlinx.datetime.LocalDate
-import kotlinx.datetime.TimeZone
-import kotlinx.datetime.toLocalDateTime
 import kotlin.time.Clock
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.toLocalDateTime
 
 private enum class Period(val label: String) { TODAY("Today"), WEEK("This week") }
 
@@ -99,6 +102,9 @@ fun DashboardScreen(
     var period by remember { mutableStateOf(Period.TODAY) }
     var showUnreviewedDialog by remember { mutableStateOf(false) }
     var pendingGap by remember { mutableStateOf<GapProposal?>(null) }
+    // Start of the interval that was just added. Its row gets the focus, as the button that added it is gone.
+    var added by remember { mutableStateOf<Instant?>(null) }
+    val addedFocus = remember { FocusRequester() }
 
     LaunchedEffect(today) {
         timelineViewModel.show(today, ViewMode.WEEK)
@@ -125,6 +131,11 @@ fun DashboardScreen(
         pendingGap = capGap(start, end, activeStart, Clock.System.now())?.let { (from, to) ->
             GapProposal(from.toLocalDateTime(tz).date, from, to)
         }
+    }
+
+    LaunchedEffect(added, pendingGap, rows) {
+        // Not there when the row is scrolled out of view, or not loaded yet
+        if (added != null && pendingGap == null && addedFocus.requestSoon()) added = null
     }
 
     BoxWithConstraints(modifier.fillMaxSize().background(colors.bgPrimary)) {
@@ -207,6 +218,7 @@ fun DashboardScreen(
                                     icon = Icons.Outlined.PlayArrow,
                                     label = "Continue ${row.interval.tags.joinToString(", ").ifEmpty { "No tags" }}",
                                     onClick = { onContinueInterval(row.interval) },
+                                    modifier = if (row.interval.start == added) Modifier.focusRequester(addedFocus) else Modifier,
                                     tint = colors.textOnCardSecondary
                                 )
                             }
@@ -235,7 +247,9 @@ fun DashboardScreen(
             gap = gap,
             intervals = timelineViewModel.intervals,
             availableTags = tagViewModel.availableTags,
-            onConfirm = timelineViewModel::addInterval,
+            onConfirm = { start, end, tags ->
+                timelineViewModel.addInterval(start, end, tags).onSuccess { added = start }
+            },
             onDismiss = { pendingGap = null }
         )
     }
@@ -372,7 +386,7 @@ private fun DayRow(row: DashboardRow.Day, onClick: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(
-            formatDay(row.date),
+            formatDay(row.date, row.date.year),
             style = MaterialTheme.typography.titleMedium,
             color = colors.textOnCardPrimary,
             modifier = Modifier.weight(1f).semantics { heading() }

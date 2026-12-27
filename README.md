@@ -165,7 +165,7 @@ Contributions are welcome! Here's how to get started:
 2. Follow existing patterns:
    - **MVVM** — UI logic lives in ViewModels, not composables
    - **CLI-as-backend** — all Timewarrior interaction goes through `TimewCli.kt`
-   - **Themes** — use `TimewTheme.colors` for custom color tokens, not `MaterialTheme.colorScheme` or fixed colors
+   - **Themes** — use `LocalTimewColors.current` for custom color tokens, not `MaterialTheme.colorScheme` or fixed colors
 3. All `TimewCli` methods return `Result<T>` — handle both success and failure
 4. After any data mutation, call `refreshIntervals()` on `TimelineViewModel`
 5. Add tests for new logic in `src/test/kotlin/`

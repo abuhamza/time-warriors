@@ -741,7 +741,7 @@ private fun WeekRow(
         modifier = modifier
             .fillMaxWidth()
             .clip(shape)
-            .then(if (focused) Modifier.border(2.dp, colors.textPrimary, shape) else Modifier)
+            .focusRing(focused)
             .pointerHoverIcon(PointerIcon.Hand)
             .clickable(
                 interactionSource, LocalIndication.current, role = Role.Button, onClickLabel = "Open day", onClick = onClick
@@ -751,7 +751,7 @@ private fun WeekRow(
     ) {
         Column(Modifier.width(WeekDayWidth).padding(start = 8.dp)) {
             Text(
-                formatDay(day),
+                formatDay(day, day.year), // the week above has the year
                 style = MaterialTheme.typography.titleMedium,
                 color = colors.textPrimary,
                 textDecoration = if (hovered) TextDecoration.Underline else null,

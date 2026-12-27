@@ -45,6 +45,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.timewgui.ui.components.fieldName
 import com.timewgui.ui.components.timewFieldColors
 import com.timewgui.ui.theme.LocalTimewColors
 import com.timewgui.ui.theme.TimewDimensions
@@ -120,11 +121,10 @@ internal fun CompactField(
                 (event.key == Key.Escape && event.type == KeyEventType.KeyDown).also { if (it) onEscape() }
             }
             .semantics {
-                contentDescription = label
                 // Screen readers then don't read the text out
                 if (isSecret) password()
-                if (error != null) error(error)
-            },
+            }
+            .fieldName(label, error),
         decorationBox = { innerTextField ->
             OutlinedTextFieldDefaults.DecorationBox(
                 value = value,

@@ -102,7 +102,6 @@ typography:
     fontWeight: 500
     lineHeight: "20sp"
 rounded:
-  borderRadiusTimeline: "0dp"
   borderRadiusControl: "6dp"
   borderRadiusInput: "6dp"
   borderRadiusCard: "8dp"
@@ -273,7 +272,7 @@ Tide is pale water, deep sea blue and one chart magenta. African Savanna is crea
 | railTitle | #FFFFFF | #E3F1F5 | #2D1B0E | #F5E6D0 |
 | railSelected | #E3F1F5 | #1B4654 | #5A3820 | #533B28 |
 | onRailSelected | #0B3A4A | #E3F1F5 | #FFF8ED | #F5E6D0 |
-| balanceAbove | #6FC1D6 | #2F8FA8 | #E8952A | #D4760A |
+| balanceAbove | #6FC1D6 | #2F8FA8 | #E8952A | #B0620A |
 | balanceBelow | #E9A8CB | #9C3F74 | #D98A7A | #B0503F |
 | balanceLine | #0B3A4A | #E3F1F5 | #2D1B0E | #F5E6D0 |
 | tag1 | #1F7A8C | #5FB8CB | #B83A2A | #E88B76 |
@@ -392,7 +391,7 @@ Drawn on a Canvas, 80dp high. Blocks have the color of the first tag, untracked 
 The overtime balance of up to 60 days as a filled curve over a zero line, 148dp high. The highest and lowest balance are written at their days. Workdays without tracked time are hatched. Pointing at a day, or the arrow keys, shows its figures; a click or Enter opens it in the timeline.
 
 ### Report bars and target bar
-- **Report bars:** 14dp high in `balanceAbove`, with a 2dp line at the target. A missing day is a dashed outline up to the target, time from before the balance starts is only outlined.
+- **Report bars:** 14dp high in `balanceAbove` with a 1dp frame in `textOnCardTertiary`, with a 2dp line at the target. A missing day is a dashed outline up to the target, time from before the balance starts is only outlined.
 - **TargetBar:** 6dp high; today against the target while overtime tracking is off.
 
 ### Landscape

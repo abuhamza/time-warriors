@@ -58,11 +58,13 @@ import com.timewgui.domain.model.RecurrenceFrequency
 import com.timewgui.domain.model.RecurrenceRule
 import com.timewgui.domain.model.Task
 import com.timewgui.domain.model.TaskStatus
-import com.timewgui.ui.components.DatePickerButton
 import com.timewgui.ui.components.ButtonKind
+import com.timewgui.ui.components.DatePickerButton
 import com.timewgui.ui.components.SegmentedChoice
 import com.timewgui.ui.components.TagSelector
 import com.timewgui.ui.components.TimewDialog
+import com.timewgui.ui.components.fieldName
+import com.timewgui.ui.components.focusRing
 import com.timewgui.ui.components.formatDay
 import com.timewgui.ui.components.formatDurationCompact
 import com.timewgui.ui.components.timewFieldColors
@@ -140,7 +142,8 @@ internal fun TaskDialog(
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                 keyboardActions = KeyboardActions(onDone = { save() }),
-                modifier = Modifier.fillMaxWidth().focusRequester(titleFocus),
+                modifier = Modifier.fillMaxWidth().focusRequester(titleFocus)
+                    .fieldName("Title", "A task needs a title".takeIf { task != null && title.isBlank() }),
                 colors = timewFieldColors(onCard = false),
             )
             Labelled("Tags added to its timer" + task?.let { ", besides ${it.tag}" }.orEmpty()) {
@@ -182,7 +185,7 @@ private fun NoteField(note: String, onChange: (String) -> Unit) {
         label = { Text("Note") },
         minLines = 2,
         maxLines = 5,
-        modifier = Modifier.fillMaxWidth().onPreviewKeyEvent {
+        modifier = Modifier.fillMaxWidth().fieldName("Note").onPreviewKeyEvent {
             // A field of several lines would take Tab as text and never let go of the focus
             if (it.key != Key.Tab) return@onPreviewKeyEvent false
             if (it.type == KeyEventType.KeyDown) {
@@ -249,7 +252,7 @@ private fun RepeatFields(repeat: RepeatInput, onChange: (RepeatInput) -> Unit, o
             singleLine = true,
             keyboardOptions = doneOptions,
             keyboardActions = done,
-            modifier = Modifier.width(280.dp),
+            modifier = Modifier.width(280.dp).fieldName("Last day", (parseDay(repeat.endDate) as? Parsed.Invalid)?.reason.takeIf { repeat.endDate.isNotBlank() }),
             colors = timewFieldColors(onCard = false),
         )
         RecurrenceEndType.AFTER_OCCURRENCES -> OutlinedTextField(
@@ -261,7 +264,7 @@ private fun RepeatFields(repeat: RepeatInput, onChange: (RepeatInput) -> Unit, o
             singleLine = true,
             keyboardOptions = doneOptions,
             keyboardActions = done,
-            modifier = Modifier.width(280.dp),
+            modifier = Modifier.width(280.dp).fieldName("Number of times", "Enter 1 or more".takeIf { repeat.countInvalid && repeat.count.isNotBlank() }),
             colors = timewFieldColors(onCard = false),
         )
     }
@@ -288,7 +291,7 @@ private fun DayToggle(day: Int, checked: Boolean, onChange: (Boolean) -> Unit) {
         modifier = Modifier
             .clip(shape)
             .background(if (checked) colors.selected else colors.bgTertiary)
-            .then(if (focused) Modifier.border(2.dp, colors.textPrimary, shape) else Modifier)
+            .focusRing(focused, checked)
             .toggleable(checked, interactionSource, LocalIndication.current, role = Role.Checkbox, onValueChange = onChange)
             .semantics { contentDescription = DayOfWeek.of(day).getDisplayName(TextStyle.FULL, Locale.ENGLISH) }
             .heightIn(min = TimewDimensions.controlHeight)
@@ -312,7 +315,7 @@ private fun CheckRow(text: String, checked: Boolean, onChange: (Boolean) -> Unit
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .clip(shape)
-            .then(if (focused) Modifier.border(2.dp, colors.textPrimary, shape) else Modifier)
+            .focusRing(focused)
             .toggleable(checked, interactionSource, LocalIndication.current, role = Role.Checkbox, onValueChange = onChange)
             .heightIn(min = TimewDimensions.controlHeight)
             .padding(horizontal = 8.dp),
