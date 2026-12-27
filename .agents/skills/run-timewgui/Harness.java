@@ -9,6 +9,7 @@ import java.io.File;
 import java.net.StandardProtocolFamily;
 import java.net.UnixDomainSocketAddress;
 import java.nio.ByteBuffer;
+import java.nio.channels.Channels;
 import java.nio.channels.ServerSocketChannel;
 import java.nio.channels.SocketChannel;
 import java.nio.charset.StandardCharsets;
@@ -40,9 +41,8 @@ public class Harness {
     private static void serve(ServerSocketChannel server) {
         while (true) {
             try (SocketChannel client = server.accept()) {
-                ByteBuffer buffer = ByteBuffer.allocate(8192);
-                while (client.read(buffer) > 0) { /* until the client is done writing */ }
-                String request = new String(buffer.array(), 0, buffer.position(), StandardCharsets.UTF_8);
+                // Until the client is done writing
+                String request = new String(Channels.newInputStream(client).readAllBytes(), StandardCharsets.UTF_8);
                 String answer;
                 try {
                     answer = answer(request);
