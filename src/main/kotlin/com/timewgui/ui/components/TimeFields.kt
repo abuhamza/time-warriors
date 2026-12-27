@@ -40,6 +40,7 @@ import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
 
 private val ClockTime = Regex("([01]?\\d|2[0-3]):([0-5]\\d)")
+private const val END_OF_DAY = "24:00"
 private const val NOT_A_TIME = "Enter a time such as 9:05."
 private const val IN_THE_FUTURE = "This time is still to come."
 
@@ -61,7 +62,8 @@ internal fun parseClockTime(text: String): LocalTime? =
     ClockTime.matchEntire(text.trim())?.destructured?.let { (hour, minute) -> LocalTime(hour.toInt(), minute.toInt()) }
 
 /**
- * Reads the times of an interval that starts on [date]. An end before the start is on the next day.
+ * Reads the times of an interval that starts on [date]. An end before the start is on the next day, "24:00" is the
+ * midnight after [date].
  *
  * The fields show minutes, but timew keeps seconds. So a time that still reads like [initialStart] or [initialEnd] is
  * that exact time, and one that reads like the edge of a neighbour in [others] is exactly that edge.
@@ -83,14 +85,17 @@ internal fun readTimes(
         return edges.find { it >= minute && it < minute + 1.minutes } ?: minute
     }
 
+    val untilMidnight = endText?.trim() == END_OF_DAY
+    val enteredEnd = if (untilMidnight) LocalTime(0, 0) else endText?.let(::parseClockTime)
+
     val startTime = parseClockTime(startText)
-        ?: return EnteredTimes(null, null, startError = NOT_A_TIME, endError = NOT_A_TIME.takeIf { endText != null && parseClockTime(endText) == null })
+        ?: return EnteredTimes(null, null, startError = NOT_A_TIME, endError = NOT_A_TIME.takeIf { endText != null && enteredEnd == null })
     val start = initialStart?.takeIf { it.clock() == startTime } ?: at(date, startTime, others.mapNotNull { it.end })
 
     val nextDay = date.plus(DatePeriod(days = 1))
     val initialEndDate = initialEnd?.toLocalDateTime(tz)?.date
     val end = if (endText == null) null else {
-        val endTime = parseClockTime(endText) ?: return EnteredTimes(start, null, endError = NOT_A_TIME)
+        val endTime = enteredEnd ?: return EnteredTimes(start, null, endError = NOT_A_TIME)
         initialEnd?.takeIf { it.clock() == endTime && it > start } ?: at(
             day = when {
                 initialEndDate != null && initialEndDate > nextDay -> initialEndDate
@@ -117,7 +122,7 @@ internal fun readTimes(
         end == null || end == initialEnd -> null
         end <= start -> "Must be after the start."
         // Only an interval that already lasted past midnight may have a long night
-        end - start > LongestNight && end.toLocalDateTime(tz).date > date &&
+        !untilMidnight && end - start > LongestNight && end.toLocalDateTime(tz).date > date &&
             (initialEndDate == null || initialEndDate == date) -> "Must be after the start."
         end > now -> IN_THE_FUTURE
         else -> null

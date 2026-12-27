@@ -117,6 +117,7 @@ fun IntervalDetailPanel(
     }
 
     LaunchedEffect(Unit) { startFocus.requestFocus() }
+    LaunchedEffect(startText, endText, tags, pendingTag, annotation) { failure = null }
 
     Row(modifier.width(PanelWidth).fillMaxHeight().background(colors.bgPrimary)) {
         VerticalDivider(color = colors.border)

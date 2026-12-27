@@ -384,6 +384,9 @@ Compact and flat (`TimewButton`, 36dp high, 6dp radius, 14dp side padding, optio
 - **Failed action:** a message at the bottom that takes the focus, so that screen readers read it, and stays until it is dismissed. Where a form shows the reason itself, there is no message.
 - **Failed refresh:** `StaleNotice` on the screen, with "Try again". The message for it goes away by itself.
 - **Control that disappears or is disabled by its use:** give the focus to a neighbour with `requestSoon()`.
+- **Focus lost anyway:** the page takes it, with a frame and its name, but no button: another Enter must not do anything. `Main.kt` does this for all screens.
+- **Cut text:** `SingleLine` shows all of it in a tooltip.
+- **Not loaded yet:** "Loading…" after 400ms (`rememberIsSlow`), never "No timer running" or a zero.
 
 ### Navigation
 - **Sidebar:** 200dp, or 56dp with icons and tooltips. Rows are 40dp high. The current screen has the `railSelected` fill.

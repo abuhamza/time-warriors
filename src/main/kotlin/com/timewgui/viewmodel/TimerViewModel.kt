@@ -60,7 +60,7 @@ class TimerViewModel(
     }
 
     fun startTimer(tags: List<String> = emptyList()) {
-        scope.launch { start(tags).onFailure { e -> onError(e.message ?: "Failed to start timer") } }
+        scope.launch { start(tags).onFailure { e -> onError("The timer wasn't started: ${e.message}") } }
     }
 
     /**
@@ -80,7 +80,7 @@ class TimerViewModel(
                 .onFailure { e ->
                     loadActiveState()
                     // Not an error if the timer was already stopped outside the app
-                    if (isRunning || loadFailed) onError(e.message ?: "Failed to stop timer")
+                    if (isRunning || loadFailed) onError("The timer wasn't stopped: ${e.message}")
                 }
             isStopping = false
         }
@@ -90,7 +90,7 @@ class TimerViewModel(
         scope.launch {
             timewCli.onInterval(interval) { timewCli.continueTracking(it) }
                 .onSuccess { loadActiveState() }
-                .onFailure { e -> onError(e.message ?: "Failed to continue timer") }
+                .onFailure { e -> onError("The timer wasn't started: ${e.message}") }
         }
     }
 

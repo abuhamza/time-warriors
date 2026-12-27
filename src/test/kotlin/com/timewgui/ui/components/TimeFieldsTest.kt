@@ -40,6 +40,17 @@ class TimeFieldsTest {
     }
 
     @Test
+    fun `24 00 is the end of the day the interval starts on`() {
+        listOf("00:00", "09:00", "22:00").forEach { start ->
+            val times = read(start, "24:00")
+            assertTrue(times.isValid, start)
+            assertEquals(at("16T00:00:00"), times.end, start)
+        }
+        assertNotNull(read("24:00", "09:00").startError)
+        assertNotNull(read("22:00", "24:00", now = at("15T23:00:00")).endError)
+    }
+
+    @Test
     fun `unchanged times keep their seconds`() {
         val edited = interval("15T08:00:30", "15T09:00:45")
         val times = read("08:00", "09:00", edited)

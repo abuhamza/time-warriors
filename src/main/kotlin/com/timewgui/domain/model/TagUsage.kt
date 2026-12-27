@@ -4,7 +4,6 @@ import kotlin.time.Clock
 import kotlin.time.Duration
 import kotlin.time.Instant
 import kotlinx.datetime.TimeZone
-import kotlinx.datetime.toLocalDateTime
 
 /** Everything tracked with one tag. [intervals] are the latest first and never empty. */
 data class TagUsage(val name: String, val total: Duration, val intervals: List<Interval>) {
@@ -20,11 +19,8 @@ fun tagUsage(
     now: Instant = Clock.System.now(),
     tz: TimeZone = TimeZone.currentSystemDefault()
 ): List<TagUsage> {
-    if (intervals.isEmpty()) return emptyList()
-    val first = intervals.minOf { it.start }.toLocalDateTime(tz).date
-    val last = intervals.maxOf { maxOf(it.start, it.end ?: now) }.toLocalDateTime(tz).date
     val totals = HashMap<String, Duration>()
-    intervals.entriesPerDay(first, last, now, tz).forEach { entry ->
+    intervals.entriesPerDay(now, tz).forEach { entry ->
         entry.tags.forEach { totals[it] = (totals[it] ?: Duration.ZERO) + entry.worked }
     }
     return intervals.sortedByDescending { it.start }

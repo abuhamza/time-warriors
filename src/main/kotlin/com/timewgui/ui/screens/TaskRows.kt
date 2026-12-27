@@ -1,5 +1,6 @@
 package com.timewgui.ui.screens
 
+import com.timewgui.ui.components.SingleLine
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -78,7 +79,8 @@ internal fun TaskRow(
     tracked: Duration?,
     running: Boolean,
     tagColor: (String) -> Color,
-    actions: TaskActions
+    actions: TaskActions,
+    menuModifier: Modifier = Modifier
 ) {
     val colors = LocalTimewColors.current
     val repeating = task.recurrenceRule != null
@@ -142,7 +144,7 @@ internal fun TaskRow(
                     )
                 }
             }
-            TaskMenu(task, actions)
+            TaskMenu(task, actions, menuModifier)
         }
     }
 }
@@ -185,16 +187,6 @@ private fun TagLine(tags: List<String>, tagColor: (String) -> Color) {
 }
 
 @Composable
-private fun SingleLine(
-    text: String,
-    color: Color,
-    modifier: Modifier = Modifier,
-    style: TextStyle = MaterialTheme.typography.bodyMedium
-) {
-    Text(text, modifier, color = color, style = style, maxLines = 1, overflow = TextOverflow.Ellipsis)
-}
-
-@Composable
 private fun DoneCheckbox(title: String, done: Boolean, onChange: (Boolean) -> Unit) {
     val colors = LocalTimewColors.current
     var focused by remember { mutableStateOf(false) }
@@ -216,7 +208,7 @@ private fun DoneCheckbox(title: String, done: Boolean, onChange: (Boolean) -> Un
 
 /** Every action on a task, so that moving it to another state needs neither the mouse nor the edit dialog. */
 @Composable
-private fun TaskMenu(task: Task, actions: TaskActions) {
+private fun TaskMenu(task: Task, actions: TaskActions, modifier: Modifier) {
     val colors = LocalTimewColors.current
     var open by remember { mutableStateOf(false) }
 
@@ -236,7 +228,7 @@ private fun TaskMenu(task: Task, actions: TaskActions) {
     }
 
     Box {
-        TimewIconButton(Icons.Outlined.MoreVert, "Edit, move or delete ${task.title}", { open = true }, tint = colors.textOnCardSecondary)
+        TimewIconButton(Icons.Outlined.MoreVert, "Edit, move or delete ${task.title}", { open = true }, modifier, tint = colors.textOnCardSecondary)
         DropdownMenu(
             expanded = open,
             onDismissRequest = { open = false },

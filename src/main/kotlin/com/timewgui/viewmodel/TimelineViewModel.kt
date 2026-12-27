@@ -129,7 +129,7 @@ class TimelineViewModel(
     fun deleteInterval(interval: Interval) {
         scope.launch {
             timewCli.onInterval(interval) { timewCli.deleteInterval(it) }
-                .onFailure { e -> onError(e.message ?: "Failed to delete interval") }
+                .onFailure { e -> onError("The interval wasn't deleted: ${e.message}") }
             refreshIntervals()
         }
     }
@@ -173,7 +173,7 @@ class TimelineViewModel(
     suspend fun awaitOrReport(change: Deferred<Result<Unit>>): Result<Unit> = try {
         change.await()
     } catch (e: CancellationException) {
-        scope.launch { change.await().onFailure { onError(it.message ?: "Failed to save the interval") } }
+        scope.launch { change.await().onFailure { onError("The interval wasn't saved: ${it.message}") } }
         throw e
     }
 
@@ -190,7 +190,7 @@ class TimelineViewModel(
                     newStart == interval.start -> timewCli.modifyEnd(id, TimewarriorDateFormat.format(newEnd))
                     else -> timewCli.moveInterval(id, start)
                 }
-            }.onFailure { e -> onError(e.message ?: "Failed to change the interval's times") }
+            }.onFailure { e -> onError("The interval's times weren't changed: ${e.message}") }
             refreshIntervals().join()
         }
     }
@@ -198,7 +198,7 @@ class TimelineViewModel(
     fun splitInterval(interval: Interval) {
         scope.launch {
             timewCli.onInterval(interval) { timewCli.splitInterval(it) }
-                .onFailure { e -> onError(e.message ?: "Failed to split interval") }
+                .onFailure { e -> onError("The interval wasn't split: ${e.message}") }
             refreshIntervals()
         }
     }

@@ -60,12 +60,12 @@ import com.timewgui.ui.components.capGap
 import com.timewgui.ui.components.formatDay
 import com.timewgui.ui.components.formatDurationCompact
 import com.timewgui.ui.components.formatSignedDuration
+import com.timewgui.ui.components.rememberIsSlow
 import com.timewgui.ui.components.rememberMinute
 import com.timewgui.ui.components.rememberToday
 import com.timewgui.ui.components.requestSoon
 import com.timewgui.ui.components.rowButton
 import com.timewgui.ui.components.shownHours
-import com.timewgui.ui.navigation.Screen
 import com.timewgui.ui.theme.LocalTimewColors
 import com.timewgui.ui.theme.TimewDimensions
 import com.timewgui.ui.theme.TimewTypography
@@ -120,6 +120,7 @@ fun DashboardScreen(
 
     val todayIntervals = remember(timelineViewModel.intervals, today) { timelineViewModel.getIntervalsForDate(today) }
     val loaded = !timelineViewModel.loadFailed && !(timelineViewModel.isLoading && timelineViewModel.intervals.isEmpty())
+    val isSlow = rememberIsSlow(timelineViewModel.isLoading)
     val isWorkday = today.dayOfWeek in appState.workdays && appState.excludedDateRanges.none { today in it.start..it.end }
     // Whole minutes, so that the shown figures add up
     val trackedToday = remember(timelineViewModel.intervals, today, runningMinutes) {
@@ -188,7 +189,7 @@ fun DashboardScreen(
                         TodaySection(
                             total = todayTotal,
                             target = appState.dailyTargetHours.hours.takeIf { isWorkday },
-                            onSetUpOvertime = { appState.navigateTo(Screen.SETTINGS) }
+                            onSetUpOvertime = appState::setUpOvertime
                         )
                     }
                     val hours = shownHours(mapOf(today to todayIntervals), tz)
@@ -216,7 +217,9 @@ fun DashboardScreen(
                     TableSheet(first = true, last = true) {
                         if (timelineViewModel.loadFailed) {
                             EmptyState(if (period == Period.TODAY) "Today couldn't be loaded." else "This week couldn't be loaded.")
-                        } else if (!timelineViewModel.isLoading) {
+                        } else if (timelineViewModel.isLoading) {
+                            if (isSlow) EmptyState("Loading…")
+                        } else {
                             EmptyState(if (period == Period.TODAY) "Nothing tracked today yet." else "Nothing tracked this week yet.") {
                                 if (!timerViewModel.isRunning) {
                                     TimewButton("Start timer", onClick = onStartTimer, icon = Icons.Outlined.PlayArrow)

@@ -39,3 +39,16 @@ internal fun rememberMinute(timerViewModel: TimerViewModel): State<Long> {
     }
     return remember { derivedStateOf { if (timerViewModel.isRunning) timerViewModel.elapsedTime.inWholeMinutes else clock.value } }
 }
+
+/** True once [busy] has lasted long enough to be worth telling. */
+@Composable
+internal fun rememberIsSlow(busy: Boolean): Boolean {
+    val isSlow by produceState(false, busy) {
+        value = false
+        if (busy) {
+            delay(400)
+            value = true
+        }
+    }
+    return isSlow
+}

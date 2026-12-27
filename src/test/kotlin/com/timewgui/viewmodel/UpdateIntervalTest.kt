@@ -133,7 +133,7 @@ class UpdateIntervalTest {
             changeTimes(morning, target.start, target.end)
         }
         assertEquals(1, commands.size)
-        assertEquals(listOf("timew ${commands.single().substringBefore(' ')} failed: No overlap"), errors)
+        assertEquals(listOf("The interval's times weren't changed: timew ${commands.single().substringBefore(' ')} failed: No overlap"), errors)
     }
 
     @Test
@@ -154,7 +154,7 @@ class UpdateIntervalTest {
         val form = launch(start = CoroutineStart.UNDISPATCHED) { vm.awaitOrReport(change) }
         form.cancelAndJoin()
         change.complete(Result.failure(Exception("refused")))
-        assertEquals(listOf("refused"), errors)
+        assertEquals(listOf("The interval wasn't saved: refused"), errors)
 
         assertTrue(vm.awaitOrReport(change).isFailure)
         assertEquals(1, errors.size)

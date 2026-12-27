@@ -166,6 +166,7 @@ internal fun <T> SavedField(
     width: Dp?,
     textStyle: TextStyle = MaterialTheme.typography.bodyMedium,
     placeholder: String = "",
+    fieldModifier: Modifier = Modifier,
     after: @Composable RowScope.(set: (T) -> Unit) -> Unit = {}
 ) {
     var text by remember(value) { mutableStateOf(format(value)) }
@@ -211,7 +212,7 @@ internal fun <T> SavedField(
                 text = format(value)
                 error = null
             },
-            modifier = if (width == null) Modifier.weight(1f) else Modifier.width(width)
+            modifier = fieldModifier.then(if (width == null) Modifier.weight(1f) else Modifier.width(width))
         )
         after { set(it) }
     }

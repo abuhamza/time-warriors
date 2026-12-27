@@ -135,6 +135,14 @@ internal fun List<Interval>.entriesPerDay(first: LocalDate, lastDay: LocalDate, 
         .toSortedMap()
         .flatMap { (_, ofDay) -> ofDay.withWholeMinutes() }
 
+/** The same for all days that have something. */
+internal fun List<Interval>.entriesPerDay(now: Instant, tz: TimeZone): List<ReportEntry> {
+    if (isEmpty()) return emptyList()
+    val first = minOf { it.start }.toLocalDateTime(tz).date
+    val last = maxOf { maxOf(it.start, it.end ?: now) }.toLocalDateTime(tz).date
+    return entriesPerDay(first, last, now, tz)
+}
+
 /** The parts of this interval on each day from [first] to [lastDay], with their exact duration. */
 private fun Interval.pieces(first: LocalDate, lastDay: LocalDate, now: Instant, tz: TimeZone): List<Pair<LocalDate, ReportEntry>> {
     val last = end ?: maxOf(now, start)

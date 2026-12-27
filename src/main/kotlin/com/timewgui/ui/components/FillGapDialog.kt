@@ -73,6 +73,7 @@ fun FillGapDialog(
     }
 
     LaunchedEffect(Unit) { if (!hasTimes) startFocus.requestFocus() }
+    LaunchedEffect(startText, endText, tags, pendingTag) { failure = null }
     TimewDialog(
         title = "Add interval",
         confirmText = "Add",

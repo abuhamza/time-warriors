@@ -1,5 +1,7 @@
 package com.timewgui.domain
 
+import kotlin.time.Duration.Companion.seconds
+import com.timewgui.domain.model.tagUsage
 import com.timewgui.domain.model.Interval
 import com.timewgui.domain.model.RecurrenceFrequency
 import com.timewgui.domain.model.RecurrenceRule
@@ -37,6 +39,21 @@ class TaskTimeTest {
         )
 
         assertEquals(mapOf("t" to 7.hours, first.id to 3.hours, second.id to 4.hours), time)
+    }
+
+    @Test
+    fun `a task has the same time as its tag`() {
+        val task = Task("a", "Docs", "task:docs", createdAt = 0)
+        val intervals = List(10) { day ->
+            val start = at(monday.plusDays(day.toLong()), 8)
+            Interval(10 - day, start, start + 1.hours + 25.seconds, listOf("task:docs"))
+        }
+        val now = at(monday.plusDays(20), 0)
+
+        val time = timeByTask(listOf(task), intervals, now)
+
+        assertEquals(mapOf("a" to 10.hours), time)
+        assertEquals(tagUsage(intervals, now).single().total, time["a"])
     }
 
     @Test

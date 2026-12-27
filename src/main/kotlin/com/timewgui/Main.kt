@@ -1,5 +1,14 @@
 package com.timewgui
 
+import com.timewgui.ui.components.focusRing
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.material3.Text
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.Icons
+import com.timewgui.ui.components.TimewIconButton
+import androidx.compose.ui.input.key.isMetaPressed
+import androidx.compose.ui.input.key.isAltPressed
+import androidx.compose.ui.input.key.isCtrlPressed
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.focusable
@@ -255,6 +264,9 @@ fun main() {
                     }
                     Separator()
                     Item("Stop Timer") { timerViewModel.stopTimer() }
+                } else if (!timerViewModel.hasAnswered || timerViewModel.loadFailed) {
+                    val text = if (timerViewModel.hasAnswered) "The timer couldn't be loaded" else "Loading…"
+                    Item(text, enabled = false, onClick = {})
                 } else {
                     Item("\u25CB Idle", enabled = false, onClick = {})
                     Separator()
@@ -330,7 +342,36 @@ fun main() {
                 appState.clear(message)
             }
 
-            BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+            // When the used control is gone and nothing else took the focus, the page takes it, or Tab would start over at
+            // the sidebar. No button does, as another Enter would then stop the timer, for example.
+            val pageFocus = remember { FocusRequester() }
+            var pageTakesFocus by remember { mutableStateOf(false) }
+            var pageHasFocus by remember { mutableStateOf(false) }
+            var hasFocus by remember { mutableStateOf(false) }
+            var hadFocus by remember { mutableStateOf(false) }
+            LaunchedEffect(hasFocus, isFocused) {
+                if (hasFocus || !isFocused) {
+                    hadFocus = hasFocus && isFocused
+                } else if (hadFocus) {
+                    delay(400)
+                    pageTakesFocus = true
+                    if (!pageFocus.requestSoon()) pageTakesFocus = false
+                }
+            }
+
+            var newTaskRequested by remember { mutableStateOf(false) }
+            BoxWithConstraints(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .onFocusChanged { hasFocus = it.hasFocus }
+                    .onKeyEvent {
+                        // There is no text field on the page itself, and dialogs keep their keys
+                        val isShortcut = appState.currentScreen == Screen.TASKS && it.type == KeyEventType.KeyDown && it.key == Key.N &&
+                            !it.isCtrlPressed && !it.isAltPressed && !it.isMetaPressed
+                        if (isShortcut) newTaskRequested = true
+                        isShortcut
+                    }
+            ) {
             val roomForSidebar = maxWidth >= 900.dp
             Row(modifier = Modifier.fillMaxSize()) {
                 Sidebar(
@@ -350,12 +391,25 @@ fun main() {
                         onStopClick = { timerViewModel.stopTimer() },
                         loadFailed = timerViewModel.loadFailed,
                         isStopping = timerViewModel.isStopping,
+                        isLoading = !timerViewModel.hasAnswered,
                         onRetry = {
                             timerViewModel.refreshActiveState()
                             timelineViewModel.refreshIntervals()
                         },
                         buttonModifier = Modifier.focusRequester(timerButtonFocus)
                     )
+                    val pageModifier = Modifier
+                        .weight(1f)
+                        .focusRing(pageHasFocus)
+                        .focusRequester(pageFocus)
+                        .onFocusChanged {
+                            if (pageHasFocus && !it.isFocused) pageTakesFocus = false
+                            pageHasFocus = it.isFocused
+                        }
+                        // Not a stop for Tab
+                        .focusProperties { canFocus = pageTakesFocus }
+                        .focusable()
+                        .semantics { contentDescription = appState.currentScreen.title }
                     when (appState.currentScreen) {
                         Screen.DASHBOARD -> DashboardScreen(
                             timerViewModel = timerViewModel,
@@ -369,14 +423,14 @@ fun main() {
                                 // Also when it is refused: the clicked row was out of date
                                 timelineViewModel.refreshIntervals()
                             },
-                            modifier = Modifier.weight(1f)
+                            modifier = pageModifier
                         )
                         Screen.TIMELINE -> TimelineScreen(
                             timelineViewModel = timelineViewModel,
                             tagViewModel = tagViewModel,
                             rules = appState.targetRules(),
                             initialDate = appState.timelineDate,
-                            modifier = Modifier.weight(1f)
+                            modifier = pageModifier
                         )
                         Screen.REPORTS -> ReportsScreen(
                             appState = appState,
@@ -384,19 +438,21 @@ fun main() {
                             timerViewModel = timerViewModel,
                             tagViewModel = tagViewModel,
                             reportViewModel = reportViewModel,
-                            modifier = Modifier.weight(1f)
+                            modifier = pageModifier
                         )
                         Screen.TAGS -> TagsScreen(
                             tagViewModel = tagViewModel,
                             timerViewModel = timerViewModel,
-                            modifier = Modifier.weight(1f)
+                            modifier = pageModifier
                         )
                         Screen.TASKS -> TasksScreen(
                             taskViewModel = taskViewModel,
                             timerViewModel = timerViewModel,
                             tagViewModel = tagViewModel,
                             appState = appState,
-                            modifier = Modifier.weight(1f)
+                            createRequested = newTaskRequested,
+                            onCreateShown = { newTaskRequested = false },
+                            modifier = pageModifier
                         )
                         Screen.SETTINGS -> SettingsScreen(
                             appState = appState,
@@ -404,7 +460,7 @@ fun main() {
                             overtimeViewModel = overtimeViewModel,
                             idleViewModel = idleViewModel,
                             launchAtLoginViewModel = launchAtLoginViewModel,
-                            modifier = Modifier.weight(1f)
+                            modifier = pageModifier
                         )
                     }
                 }
@@ -414,7 +470,11 @@ fun main() {
                 StartTimerDialog(
                     availableTags = tagViewModel.activeTags,
                     onStart = timerViewModel::start,
-                    onDismiss = { showStartTimerDialog = false }
+                    onDismiss = {
+                        showStartTimerDialog = false
+                        // What opened the dialog may be gone now
+                        if (timerViewModel.isRunning) focusScope.launch { timerButtonFocus.requestSoon() }
+                    }
                 )
             }
 
@@ -425,8 +485,9 @@ fun main() {
                 var focused by remember { mutableStateOf(false) }
                 LaunchedEffect(data) { if (appState.message?.answersAction == true) focus.requestSoon() }
                 Snackbar(
-                    snackbarData = data,
+                    dismissAction = { TimewIconButton(Icons.Outlined.Close, "Dismiss", data::dismiss, tint = colors.bgPrimary) },
                     modifier = Modifier
+                        .padding(12.dp)
                         .onFocusChanged { focused = it.isFocused; messageHasFocus = it.hasFocus }
                         .focusRequester(focus)
                         .onKeyEvent { event ->
@@ -436,9 +497,8 @@ fun main() {
                         .focusable()
                         .semantics { contentDescription = data.visuals.message },
                     containerColor = colors.textPrimary,
-                    contentColor = colors.bgPrimary,
-                    dismissActionContentColor = colors.bgPrimary
-                )
+                    contentColor = colors.bgPrimary
+                ) { Text(data.visuals.message) }
             }
             }
 

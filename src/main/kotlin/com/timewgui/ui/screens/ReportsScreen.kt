@@ -7,9 +7,6 @@ import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.focusable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -98,7 +95,6 @@ import com.timewgui.ui.components.TimewButton
 import com.timewgui.ui.components.TimewCard
 import com.timewgui.ui.components.TimewIconButton
 import com.timewgui.ui.components.endOfDay
-import com.timewgui.ui.components.focusRing
 import com.timewgui.ui.components.formatDay
 import com.timewgui.ui.components.formatDurationCompact
 import com.timewgui.ui.components.formatSignedDuration
@@ -162,9 +158,9 @@ fun ReportsScreen(
     var exportResult by remember { mutableStateOf<ExportResult?>(null) }
 
     // The timer and the timeline's intervals change whenever something is tracked or edited, also from the tray. What
-    // was changed in the terminal shows once the window gets the focus.
+    // was changed in the terminal shows within a minute, or once the window gets the focus.
     val isFocused = LocalWindowInfo.current.isWindowFocused
-    LaunchedEffect(period, attempt, isFocused, timerViewModel.activeInterval, timelineViewModel.intervals) {
+    LaunchedEffect(period, attempt, isFocused, minute, timerViewModel.activeInterval, timelineViewModel.intervals) {
         reportViewModel.load(period)
     }
 
@@ -678,8 +674,6 @@ private fun TimeText(text: String) {
 @Composable
 private fun ExportNotice(result: ExportResult, onDismiss: () -> Unit) {
     val colors = LocalTimewColors.current
-    val interactionSource = remember { MutableInteractionSource() }
-    val focused by interactionSource.collectIsFocusedAsState()
     // So that screen readers read the result out
     val focus = remember { FocusRequester() }
     LaunchedEffect(result) { focus.requestFocus() }
@@ -689,10 +683,6 @@ private fun ExportNotice(result: ExportResult, onDismiss: () -> Unit) {
             .fillMaxWidth()
             .clip(RoundedCornerShape(TimewDimensions.borderRadiusCard))
             .background(colors.cardSurface)
-            .focusRequester(focus)
-            .focusRing(focused, color = colors.textOnCardPrimary)
-            .focusable(interactionSource = interactionSource)
-            .semantics(mergeDescendants = true) {}
             .padding(start = 12.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -706,7 +696,7 @@ private fun ExportNotice(result: ExportResult, onDismiss: () -> Unit) {
             is ExportResult.Saved -> "Report saved" to result.path
             is ExportResult.Failed -> "Couldn't save ${result.path}" to result.reason
         }
-        Selectable("$title. $detail", Modifier.weight(1f), colors.textOnCardPrimary) {
+        Selectable("$title. $detail", Modifier.weight(1f).focusRequester(focus), colors.textOnCardPrimary) {
             Column {
                 Text(title, style = MaterialTheme.typography.labelLarge, color = colors.textOnCardPrimary)
                 Text(detail, style = MaterialTheme.typography.bodyMedium, color = colors.textOnCardSecondary)

@@ -1,5 +1,13 @@
 package com.timewgui.ui.screens
 
+import kotlinx.coroutines.launch
+import androidx.compose.ui.composed
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.focusable
+import com.timewgui.ui.components.focusRing
+import com.timewgui.ui.components.SingleLine
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -56,7 +64,6 @@ import androidx.compose.ui.semantics.expand
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -76,6 +83,7 @@ import com.timewgui.ui.components.formatDay
 import com.timewgui.ui.components.formatDurationCompact
 import com.timewgui.ui.components.formatInstantToTime
 import com.timewgui.ui.components.rememberMinute
+import com.timewgui.ui.components.rememberIsSlow
 import com.timewgui.ui.components.requestSoon
 import com.timewgui.ui.components.rowButton
 import com.timewgui.ui.theme.LocalTimewColors
@@ -113,6 +121,9 @@ private class TagListState {
     var focusNext: String? by mutableStateOf(null)
     val nextFocus = FocusRequester()
 
+    /** The first interval that "Show all" adds. It takes the focus from that button. */
+    val moreFocus = FocusRequester()
+
     fun toggle(tag: String) {
         openTag = if (openTag == tag) null else tag
         showAll = false
@@ -144,7 +155,14 @@ fun TagsScreen(
         listState.focusNext = null
     }
 
+    val scope = rememberCoroutineScope()
+    fun showAll() {
+        listState.showAll = true
+        scope.launch { listState.moreFocus.requestSoon() }
+    }
+
     val usage = tagViewModel.usage
+    val isSlow = rememberIsSlow(usage == null)
     val (archived, active) = remember(usage, tagViewModel.archivedTags, query, sort) {
         usage.orEmpty().arranged(query, sort).partition { tagViewModel.isTagArchived(it.name) }
     }
@@ -170,11 +188,11 @@ fun TagsScreen(
             usage == null && tagViewModel.loadFailed -> message("The tags could not be loaded.") {
                 TimewButton("Try again", onClick = tagViewModel::refreshTags)
             }
-            usage == null -> {}
+            usage == null -> if (isSlow) message("Loading…")
             usage.isEmpty() -> message("No tags yet. Give a timer a tag, and it shows up here with its time.")
             active.isEmpty() && query.isNotBlank() -> message("No tag in use contains “${query.trim()}”.")
             active.isEmpty() -> message("All tags are archived.")
-            else -> tagTable(active, "Archive", tagViewModel, listState, onAction = tagViewModel::archiveTag)
+            else -> tagTable(active, "Archive", tagViewModel, listState, ::showAll, onAction = tagViewModel::archiveTag)
         }
         if (archived.isNotEmpty()) {
             // A search looks everywhere, so its matches must not stay hidden
@@ -182,7 +200,7 @@ fun TagsScreen(
             item(key = "archived") {
                 ArchivedHeader(archived.size, open, onClick = { archivedOpen = !archivedOpen })
             }
-            if (open) tagTable(archived, "Unarchive", tagViewModel, listState, onAction = tagViewModel::unarchiveTag)
+            if (open) tagTable(archived, "Unarchive", tagViewModel, listState, ::showAll, onAction = tagViewModel::unarchiveTag)
         }
     }
 }
@@ -197,6 +215,7 @@ private fun LazyListScope.tagTable(
     actionText: String,
     tagViewModel: TagViewModel,
     state: TagListState,
+    showAll: () -> Unit,
     onAction: (String) -> Unit
 ) {
     item(key = "columns-$actionText") { TableSheet(first = true, last = false) { ColumnTitles() } }
@@ -223,14 +242,16 @@ private fun LazyListScope.tagTable(
             val shown = if (state.showAll) tag.intervals else tag.intervals.take(FIRST_INTERVALS)
             val more = shown.size < tag.intervals.size
             items(shown.size) { i ->
-                TableSheet(first = false, last = lastTag && !more && i == shown.lastIndex) { IntervalRow(shown[i]) }
+                TableSheet(first = false, last = lastTag && !more && i == shown.lastIndex) {
+                    IntervalRow(shown[i], if (i == FIRST_INTERVALS) Modifier.focusRequester(state.moreFocus).focusableRow() else Modifier)
+                }
             }
             if (more) {
                 item {
                     TableSheet(first = false, last = lastTag) {
                         TimewButton(
                             "Show all ${tag.intervals.size} intervals",
-                            onClick = { state.showAll = true },
+                            onClick = showAll,
                             modifier = Modifier.padding(start = 65.dp, top = 6.dp, bottom = 6.dp)
                         )
                     }
@@ -303,15 +324,14 @@ private fun TagRow(
         text = {
             SingleLine(
                 tag.name,
-                MaterialTheme.typography.bodyMedium.copy(fontWeight = if (open) FontWeight.Bold else FontWeight.Normal),
                 colors.textOnCardPrimary,
-                it
+                it,
+                MaterialTheme.typography.bodyMedium.copy(fontWeight = if (open) FontWeight.Bold else FontWeight.Normal)
             )
         },
         date = {
             SingleLine(
                 if (tag.latest.isActive) "Running now" else dayOf(tag.latest),
-                MaterialTheme.typography.bodyMedium,
                 if (tag.latest.isActive) colors.successOnCard else colors.textOnCardSecondary,
                 it
             )
@@ -327,28 +347,23 @@ private fun TagRow(
 }
 
 @Composable
-private fun IntervalRow(interval: Interval) {
+private fun IntervalRow(interval: Interval, modifier: Modifier = Modifier) {
     val colors = LocalTimewColors.current
-    BoxWithConstraints(Modifier.fillMaxWidth()) {
+    BoxWithConstraints(modifier.fillMaxWidth()) {
         val dateWidth: Dp = if (maxWidth < 700.dp) 104.dp else 124.dp
         Row(
             modifier = Modifier.fillMaxWidth().heightIn(min = 32.dp).padding(horizontal = 16.dp, vertical = 2.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Spacer(Modifier.width(49.dp))
-            SingleLine(dayOf(interval), MaterialTheme.typography.bodyMedium, colors.textOnCardPrimary, Modifier.width(dateWidth))
+            SingleLine(dayOf(interval), colors.textOnCardPrimary, Modifier.width(dateWidth))
             SingleLine(
                 "${formatInstantToTime(interval.start)} – ${interval.end?.let(::formatInstantToTime) ?: "now"}",
-                TimewTypography.monospace,
                 colors.textOnCardPrimary,
-                Modifier.width(132.dp)
+                Modifier.width(132.dp),
+                TimewTypography.monospace
             )
-            SingleLine(
-                interval.annotation.orEmpty(),
-                MaterialTheme.typography.bodyMedium,
-                colors.textOnCardSecondary,
-                Modifier.weight(1f).padding(end = 12.dp)
-            )
+            SingleLine(interval.annotation.orEmpty(), colors.textOnCardSecondary, Modifier.weight(1f).padding(end = 12.dp))
             DurationCell(formatDurationCompact(interval.duration), Modifier.width(76.dp))
             Spacer(Modifier.width(106.dp))
         }
@@ -367,9 +382,13 @@ private fun DurationCell(text: String, modifier: Modifier, weight: FontWeight = 
     )
 }
 
-@Composable
-private fun SingleLine(text: String, style: TextStyle, color: Color, modifier: Modifier = Modifier) {
-    Text(text, modifier, color = color, style = style, maxLines = 1, overflow = TextOverflow.Ellipsis)
+/** For a row without an action that is given the focus. */
+private fun Modifier.focusableRow(): Modifier = composed {
+    val interactionSource = remember { MutableInteractionSource() }
+    val focused by interactionSource.collectIsFocusedAsState()
+    focusRing(focused, color = LocalTimewColors.current.textOnCardPrimary)
+        .focusable(interactionSource = interactionSource)
+        .semantics(mergeDescendants = true) {}
 }
 
 private fun dayOf(interval: Interval): String =
@@ -439,7 +458,7 @@ private fun SearchField(text: String, label: String, onChange: (String) -> Unit,
             ) {
                 Icon(Icons.Outlined.Search, contentDescription = null, tint = colors.textSecondary, modifier = Modifier.size(18.dp))
                 Box(Modifier.weight(1f).padding(horizontal = 8.dp)) {
-                    if (text.isEmpty()) SingleLine(label, MaterialTheme.typography.bodyMedium, colors.textTertiary)
+                    if (text.isEmpty()) SingleLine(label, colors.textTertiary)
                     field()
                 }
                 if (text.isNotEmpty()) TimewIconButton(Icons.Outlined.Close, "Clear search", onClick = { onChange("") })

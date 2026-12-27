@@ -143,7 +143,7 @@ class TaskViewModel(
                     timerViewModel.refreshActiveState()
                 }
                 .onFailure { e ->
-                    onError(e.message ?: "Failed to start timer for task")
+                    onError("The timer wasn't started: ${e.message}")
                 }
             isStarting = false
         }

@@ -61,16 +61,18 @@ internal fun AbsenceIoCard(appState: AppState, overtimeViewModel: OvertimeViewMo
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    TimewButton("Sync now", onClick = { overtimeViewModel.syncAbsences() }, enabled = hasKeys && !overtimeViewModel.isSyncing)
+                    TimewButton("Sync now", onClick = { overtimeViewModel.syncAbsences() }, enabled = hasKeys)
                     TimewButton(
                         text = "Test connection",
                         onClick = {
+                            // Not disabled meanwhile, as it would lose the focus
+                            if (test == ConnectionTest.Running) return@TimewButton
                             test = ConnectionTest.Running
                             overtimeViewModel.testAbsenceConnection { result ->
                                 test = result.fold({ ConnectionTest.Passed }, { ConnectionTest.Failed(absenceErrorText(it)) })
                             }
                         },
-                        enabled = hasKeys && test != ConnectionTest.Running
+                        enabled = hasKeys
                     )
                 }
                 SyncStatus(appState, overtimeViewModel, hasKeys, Modifier.padding(top = 8.dp))

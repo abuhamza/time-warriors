@@ -56,15 +56,15 @@ import com.timewgui.ui.theme.TimewDimensions
 
 private val ItemShape = RoundedCornerShape(TimewDimensions.borderRadiusControl)
 
-private data class NavItem(val screen: Screen, val label: String, val icon: ImageVector)
+private data class NavItem(val screen: Screen, val icon: ImageVector)
 
 private val NavItems = listOf(
-    NavItem(Screen.DASHBOARD, "Home", Icons.Outlined.Home),
-    NavItem(Screen.TIMELINE, "Timeline", Icons.Outlined.Timeline),
-    NavItem(Screen.REPORTS, "Reports", Icons.Outlined.Assessment),
-    NavItem(Screen.TAGS, "Tags", Icons.AutoMirrored.Outlined.Label),
-    NavItem(Screen.TASKS, "Tasks", Icons.Outlined.CheckBox),
-    NavItem(Screen.SETTINGS, "Settings", Icons.Outlined.Settings),
+    NavItem(Screen.DASHBOARD, Icons.Outlined.Home),
+    NavItem(Screen.TIMELINE, Icons.Outlined.Timeline),
+    NavItem(Screen.REPORTS, Icons.Outlined.Assessment),
+    NavItem(Screen.TAGS, Icons.AutoMirrored.Outlined.Label),
+    NavItem(Screen.TASKS, Icons.Outlined.CheckBox),
+    NavItem(Screen.SETTINGS, Icons.Outlined.Settings),
 )
 
 /** [onToggleExpanded] is null when the window is too narrow to expand the sidebar. */
@@ -104,7 +104,7 @@ fun Sidebar(
         ) {
             NavItems.forEach { item ->
                 RailRow(
-                    label = item.label,
+                    label = item.screen.title,
                     icon = item.icon,
                     selected = currentScreen == item.screen,
                     expanded = expanded,
@@ -171,5 +171,6 @@ private fun RailRow(label: String, icon: ImageVector, selected: Boolean?, expand
             }
         }
     }
-    if (expanded) row() else IconTooltip(label, focused, position = BesideAnchor) { row() }
+    // Around the row in both states, or the row would be a new one without the focus
+    IconTooltip(label, focused && !expanded, position = BesideAnchor, enabled = !expanded) { row() }
 }
