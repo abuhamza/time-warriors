@@ -28,6 +28,8 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -73,6 +75,7 @@ import androidx.compose.ui.window.PopupPositionProvider
 import com.timewgui.ui.theme.LocalTimewColors
 import com.timewgui.ui.theme.TimewDimensions
 import kotlinx.coroutines.delay
+import kotlinx.datetime.DayOfWeek
 
 private val ControlShape = RoundedCornerShape(TimewDimensions.borderRadiusControl)
 
@@ -305,6 +308,38 @@ private fun Segment(text: String, selected: Boolean, onClick: () -> Unit) {
             color = if (selected) colors.onSelected else colors.textPrimary,
             maxLines = 1,
         )
+    }
+}
+
+/** A day of the week that can be on or off. */
+@Composable
+fun DayToggle(day: DayOfWeek, checked: Boolean, onChange: (Boolean) -> Unit) {
+    val colors = LocalTimewColors.current
+    val shape = RoundedCornerShape(TimewDimensions.borderRadiusControl)
+    val interactionSource = remember { MutableInteractionSource() }
+    val focused by interactionSource.collectIsFocusedAsState()
+    val content = if (checked) colors.onSelected else colors.textPrimary
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .clip(shape)
+            .background(if (checked) colors.selected else colors.bgTertiary)
+            .focusRing(focused, checked)
+            .toggleable(
+                value = checked,
+                role = Role.Checkbox,
+                interactionSource = interactionSource,
+                indication = LocalIndication.current,
+                onValueChange = onChange
+            )
+            .semantics { contentDescription = day.name.lowercase().replaceFirstChar(Char::uppercase) }
+            .heightIn(min = TimewDimensions.controlHeight)
+            // All seven fit in a row in the smallest window and in a dialog
+            .width(60.dp)
+    ) {
+        if (checked) Icon(Icons.Outlined.Check, contentDescription = null, tint = content, modifier = Modifier.size(16.dp))
+        Text(day.shortName, style = MaterialTheme.typography.labelLarge, color = content)
     }
 }
 

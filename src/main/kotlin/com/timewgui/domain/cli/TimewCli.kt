@@ -202,8 +202,6 @@ open class TimewCli(
 
     suspend fun stop(): Result<Unit> = execute("stop").map { }
 
-    suspend fun cancel(): Result<Unit> = execute("cancel").map { }
-
     suspend fun continueTracking(id: Int? = null): Result<Unit> {
         val args = if (id != null) listOf("@$id") else emptyList()
         return execute("continue", *args.toTypedArray()).map { }
@@ -230,9 +228,6 @@ open class TimewCli(
     suspend fun splitInterval(id: Int): Result<Unit> =
         execute("split", "@$id").map { }
 
-    suspend fun joinIntervals(id1: Int, id2: Int): Result<Unit> =
-        execute("join", "@$id1", "@$id2").map { }
-
     suspend fun addTags(id: Int, tags: List<String>): Result<Unit> {
         if (tags.isEmpty()) return Result.success(Unit)
         val args = listOf("@$id") + tags
@@ -251,8 +246,10 @@ open class TimewCli(
     }
 
     suspend fun annotate(id: Int, annotation: String): Result<Unit> =
+        // timew takes a backslash as the start of an escape: it stores "C:\Users" as "C:Users", without an error
+        if ('\\' in annotation) Result.failure(TimewException("Timewarrior can't store a backslash (\\) in a note. Try / instead."))
         // An empty annotation removes the current one
-        executeStoring(listOf(annotation).filter { it.isNotBlank() }, "annotate", "@$id", annotation)
+        else executeStoring(listOf(annotation).filter { it.isNotBlank() }, "annotate", "@$id", annotation)
 
     open suspend fun exportIntervals(range: String? = null, tags: List<String> = emptyList()): Result<List<Interval>> {
         val args = mutableListOf<String>()
@@ -267,6 +264,8 @@ open class TimewCli(
                 } else {
                     json.decodeFromString<List<Interval>>(trimmed)
                 }
+            }.recoverCatching { e ->
+                throw if (e is TimewException) e else TimewException("Timewarrior's answer can't be read. Does \"timew export\" work in a terminal?", null, e)
             }
         }
     }

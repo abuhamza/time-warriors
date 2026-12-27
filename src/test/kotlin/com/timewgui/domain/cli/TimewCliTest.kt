@@ -49,7 +49,7 @@ class TimewCliTest {
         val cli = ScriptedTimew(dir, "[ \"$1\" = stop ] && sleep 20\nexit 0").cli(timeout = 500.milliseconds)
         val elapsed = measureTime {
             assertContains(cli.stop().exceptionOrNull()?.message.orEmpty(), "timed out")
-            assertTrue(cli.cancel().isSuccess)
+            assertTrue(cli.undo().isSuccess)
         }
         assertTrue(elapsed < 10.seconds, "took $elapsed")
     }

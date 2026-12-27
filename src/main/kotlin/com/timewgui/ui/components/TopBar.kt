@@ -11,16 +11,20 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.PlayArrow
+import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Stop
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.timewgui.ui.theme.LocalTimewColors
 import com.timewgui.ui.theme.TimewDimensions
+import kotlinx.coroutines.delay
 
 /** The running timer and the one button that starts or stops it, on every screen. */
 @Composable
@@ -30,9 +34,22 @@ fun TopBar(
     activeTags: List<String>,
     onStartClick: () -> Unit,
     onStopClick: () -> Unit,
+    /** Whether the state of the timer can't be read, so that it may be another one than shown. */
+    loadFailed: Boolean,
+    isStopping: Boolean,
+    onRetry: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val colors = LocalTimewColors.current
+    val unknown = loadFailed && !isTimerRunning
+    // Usually too short to be worth telling
+    val showStopping by produceState(false, isStopping) {
+        value = false
+        if (isStopping) {
+            delay(400)
+            value = true
+        }
+    }
 
     Row(
         modifier = modifier
@@ -49,9 +66,9 @@ fun TopBar(
         }
         Text(
             text = when {
+                unknown -> "The timer couldn't be loaded"
                 !isTimerRunning -> "No timer running"
-                activeTags.isEmpty() -> "No tags"
-                else -> activeTags.joinToString(", ")
+                else -> activeTags.joinToString(", ").ifEmpty { "No tags" } + if (loadFailed) " (may be out of date)" else ""
             },
             style = MaterialTheme.typography.bodyLarge,
             color = colors.textOnCardSecondary,
@@ -59,12 +76,17 @@ fun TopBar(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f)
         )
-        // One button for both, so that it keeps the focus
+        // One button for all states, so that it keeps the focus
         TimewButton(
-            text = if (isTimerRunning) "Stop timer" else "Start timer",
-            onClick = if (isTimerRunning) onStopClick else onStartClick,
+            text = when {
+                unknown -> "Try again"
+                showStopping -> "Stopping\u2026"
+                isTimerRunning -> "Stop timer"
+                else -> "Start timer"
+            },
+            onClick = if (unknown) onRetry else if (isTimerRunning) onStopClick else onStartClick,
             kind = ButtonKind.PRIMARY,
-            icon = if (isTimerRunning) Icons.Outlined.Stop else Icons.Outlined.PlayArrow
+            icon = if (unknown) Icons.Outlined.Refresh else if (isTimerRunning) Icons.Outlined.Stop else Icons.Outlined.PlayArrow
         )
     }
 }

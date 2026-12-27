@@ -61,8 +61,7 @@ private const val MAX_DAYS = 60
 
 /** The overtime balance at the end of one day. */
 internal data class BalancePoint(val entry: DailyOvertimeEntry, val balance: Duration) {
-    /** A past workday without any tracked time: either forgotten or a day off that isn't excluded yet. */
-    fun isDoubtful(today: LocalDate) = entry.isWorkday && entry.worked == Duration.ZERO && entry.date < today
+    fun isDoubtful(today: LocalDate) = entry.isMissing(today)
 }
 
 /** Running balance per day, for the last [maxDays] days. Earlier days still count towards it. */
@@ -168,7 +167,7 @@ private fun describe(point: BalancePoint, today: LocalDate): String {
     val day = when {
         entry.isExcluded -> "day off"
         point.isDoubtful(today) -> "nothing tracked"
-        else -> formatDurationCompact(entry.worked) + if (entry.isWorkday) " of ${formatDurationCompact(entry.target)}" else ""
+        else -> formatDurationCompact(entry.worked) + if (entry.target > Duration.ZERO) " of ${formatDurationCompact(entry.target)}" else ""
     }
     return "${formatDay(entry.date)}  $day  balance ${formatSignedDuration(point.balance).ifEmpty { "0m" }}"
 }

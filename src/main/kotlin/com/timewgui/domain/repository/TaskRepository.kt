@@ -1,17 +1,21 @@
 package com.timewgui.domain.repository
 
 import com.timewgui.domain.model.Task
-import kotlinx.serialization.encodeToString
-import kotlinx.serialization.json.Json
 import java.io.File
+import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption.REPLACE_EXISTING
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
 
 open class TaskRepository {
 
     /** Where [load] put a file that it could not read, so that the next [save] does not overwrite it. */
     var unreadableFile: File? = null
         private set
+
+    /** Set when the stored file can neither be read nor copied. [save] then refuses, as it would destroy it. */
+    private var blocked = false
 
     private val json = Json {
         ignoreUnknownKeys = true
@@ -28,23 +32,29 @@ open class TaskRepository {
             json.decodeFromString<List<Task>>(file.readText())
         } catch (_: Exception) {
             val copy = File(file.parentFile, "tasks-unreadable-${System.currentTimeMillis()}.json")
-            Files.copy(file.toPath(), copy.toPath())
-            unreadableFile = copy
+            runCatching { Files.copy(file.toPath(), copy.toPath()) }
+                .onSuccess { unreadableFile = copy }
+                .onFailure {
+                    blocked = true
+                    unreadableFile = file
+                }
             emptyList()
         }
     }
 
-    open fun save(tasks: List<Task>) {
+    open fun save(tasks: List<Task>): Result<Unit> {
         val file = storageFile
+        if (blocked) return Result.failure(IOException("Your tasks can't be saved, because $file can't be read."))
         file.parentFile.mkdirs()
         val tempFile = File(file.parentFile, "${file.name}.tmp")
-        try {
+        return try {
             tempFile.writeText(json.encodeToString(tasks))
             // Not File.renameTo: on Windows it fails without an error when the target exists
             Files.move(tempFile.toPath(), file.toPath(), REPLACE_EXISTING)
-        } catch (e: Exception) {
+            Result.success(Unit)
+        } catch (e: IOException) {
             tempFile.delete()
-            throw e
+            Result.failure(IOException("Your tasks can't be saved. Check the free space and the access rights of ${file.parentFile}.", e))
         }
     }
 

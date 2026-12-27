@@ -1,13 +1,14 @@
 package com.timewgui.domain.repository
 
 import com.timewgui.domain.model.Task
-import org.junit.jupiter.api.io.TempDir
 import java.io.File
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
+import org.junit.jupiter.api.Assumptions.assumeTrue
+import org.junit.jupiter.api.io.TempDir
 
 class TaskRepositoryTest {
 
@@ -48,6 +49,27 @@ class TaskRepositoryTest {
         repo.save(emptyList())
 
         assertEquals("[{ broken", repo.unreadableFile?.readText())
+    }
+
+    @Test
+    fun `a file that can't be read or copied is never overwritten`() {
+        file.parentFile.mkdirs()
+        file.writeText("[{ broken")
+        assumeTrue(file.parentFile.setWritable(false) && !File(file.parentFile, "x").runCatching { createNewFile() }.getOrDefault(false))
+        try {
+            assertEquals(emptyList(), repo.load())
+        } finally {
+            file.parentFile.setWritable(true)
+        }
+        assertTrue(repo.save(emptyList()).isFailure, "must refuse")
+        assertEquals("[{ broken", file.readText())
+    }
+
+    @Test
+    fun `a failed save is told and changes nothing`() {
+        // A file where the folder should be
+        File(home, ".config").writeText("")
+        assertTrue(repo.save(emptyList()).isFailure, "must fail")
     }
 
     @Test

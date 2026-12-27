@@ -87,9 +87,11 @@ import com.timewgui.domain.model.TagShare
 import com.timewgui.domain.model.buildReport
 import com.timewgui.ui.components.ButtonKind
 import com.timewgui.ui.components.EmptyState
+import com.timewgui.ui.components.Notice
 import com.timewgui.ui.components.ScreenHeader
 import com.timewgui.ui.components.SegmentedChoice
 import com.timewgui.ui.components.TableSheet
+import com.timewgui.ui.components.TagSwatch
 import com.timewgui.ui.components.TimewButton
 import com.timewgui.ui.components.TimewCard
 import com.timewgui.ui.components.TimewIconButton
@@ -97,6 +99,7 @@ import com.timewgui.ui.components.focusRing
 import com.timewgui.ui.components.formatDay
 import com.timewgui.ui.components.formatDurationCompact
 import com.timewgui.ui.components.formatSignedDuration
+import com.timewgui.ui.components.rowButton
 import com.timewgui.ui.theme.LocalTimewColors
 import com.timewgui.ui.theme.TimewDimensions
 import com.timewgui.ui.theme.TimewTypography
@@ -105,15 +108,15 @@ import com.timewgui.viewmodel.ReportViewModel
 import com.timewgui.viewmodel.TagViewModel
 import com.timewgui.viewmodel.TimelineViewModel
 import com.timewgui.viewmodel.TimerViewModel
+import java.io.File
+import kotlin.time.Clock
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.hours
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.todayIn
-import java.io.File
-import kotlin.time.Clock
-import kotlin.time.Duration
-import kotlin.time.Duration.Companion.hours
 
 private val PageMargin = 20.dp
 private val NameColumn = 104.dp
@@ -412,7 +415,7 @@ private fun SpanRow(span: DaySpan, scale: Duration, report: Report, onClick: () 
     val open = span.open?.takeIf { isDay }
     val difference = span.difference?.takeIf { span.target > Duration.ZERO || span.worked > Duration.ZERO }
     SpanColumns(
-        modifier = Modifier.openable(if (isDay) "Open in timeline" else "Open month", onClick),
+        modifier = Modifier.rowButton(LocalTimewColors.current.textOnCardPrimary, if (isDay) "Open in timeline" else "Open month", onClick),
         name = {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(
@@ -610,7 +613,7 @@ private fun TagRow(share: TagShare, color: Color?, nameWidth: Dp) {
 @Composable
 private fun EntryRow(entry: ReportEntry, date: String, tz: TimeZone, tagViewModel: TagViewModel, onClick: () -> Unit) {
     val colors = LocalTimewColors.current
-    BoxWithConstraints(Modifier.openable("Open day in timeline", onClick)) {
+    BoxWithConstraints(Modifier.rowButton(LocalTimewColors.current.textOnCardPrimary, "Open day in timeline", onClick)) {
         val wide: Boolean = maxWidth >= WideEntries
         Row(
             modifier = Modifier.fillMaxWidth().heightIn(min = 32.dp).padding(horizontal = 16.dp, vertical = 5.dp),
@@ -618,7 +621,7 @@ private fun EntryRow(entry: ReportEntry, date: String, tz: TimeZone, tagViewMode
         ) {
             Text(date, style = MaterialTheme.typography.bodyMedium, color = colors.textOnCardPrimary, maxLines = 1, modifier = Modifier.width(NameColumn))
             TimeText(timeOfDay(entry.start, tz))
-            TimeText(entry.end?.let { timeOfDay(it, tz) } ?: "now")
+            TimeText(entry.end?.let { endOfDay(it, entry.start, tz) } ?: "now")
             TagSwatch(entry.tags.firstOrNull()?.let(tagViewModel::getColorForTag))
             Column(Modifier.weight(1f).padding(start = 9.dp, end = 12.dp)) {
                 OneLine(entry.tags.joinToString(", ").ifEmpty { UNTAGGED }, colors.textOnCardPrimary)
@@ -645,24 +648,6 @@ private fun OneLine(text: String, color: Color, modifier: Modifier = Modifier) {
 @Composable
 private fun TimeText(text: String) {
     Text(text, style = TimewTypography.monospace, color = LocalTimewColors.current.textOnCardPrimary, maxLines = 1, modifier = Modifier.width(58.dp))
-}
-
-/** An outline without a tag. */
-@Composable
-private fun TagSwatch(color: Color?) {
-    val shape = RoundedCornerShape(3.dp)
-    val outline = LocalTimewColors.current.textOnCardTertiary
-    Box(Modifier.size(12.dp).then(if (color != null) Modifier.background(color, shape) else Modifier.border(1.5.dp, outline, shape)))
-}
-
-/** A row on a card that opens something and shows when it has the focus. */
-@Composable
-private fun Modifier.openable(label: String, onClick: () -> Unit): Modifier {
-    val interactionSource = remember { MutableInteractionSource() }
-    val focused by interactionSource.collectIsFocusedAsState()
-    return this
-        .focusRing(focused, color = LocalTimewColors.current.textOnCardPrimary)
-        .clickable(interactionSource, LocalIndication.current, onClickLabel = label, onClick = onClick)
 }
 
 @Composable
@@ -726,17 +711,4 @@ private fun Loading() {
         color = LocalTimewColors.current.textSecondary,
         modifier = Modifier.padding(horizontal = PageMargin, vertical = 24.dp)
     )
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun Notice(icon: ImageVector, tint: Color, text: String, action: @Composable () -> Unit = {}) {
-    FlowRow(
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        itemVerticalAlignment = Alignment.CenterVertically
-    ) {
-        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(18.dp))
-        Text(text, style = MaterialTheme.typography.bodyMedium, color = LocalTimewColors.current.textPrimary)
-        action()
-    }
 }

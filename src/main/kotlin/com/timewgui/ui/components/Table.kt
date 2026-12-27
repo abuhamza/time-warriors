@@ -6,22 +6,30 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalMinimumInteractiveComponentSize
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import com.timewgui.ui.theme.LocalTimewColors
@@ -46,10 +54,12 @@ fun TableSheet(first: Boolean, last: Boolean, content: @Composable () -> Unit) {
     }
 }
 
-/** Color mark of a tag. */
+/** Color mark of a tag, or an outline for time without one. */
 @Composable
-fun TagSwatch(color: Color, modifier: Modifier = Modifier) {
-    Box(modifier.size(12.dp).clip(RoundedCornerShape(3.dp)).background(color))
+fun TagSwatch(color: Color?, modifier: Modifier = Modifier) {
+    val shape = RoundedCornerShape(3.dp)
+    val outline = LocalTimewColors.current.textOnCardTertiary
+    Box(modifier.size(12.dp).then(if (color != null) Modifier.background(color, shape) else Modifier.border(1.5.dp, outline, shape)))
 }
 
 /** Makes a whole row a button with a clearly visible focus frame in [focusColor]. */
@@ -65,4 +75,18 @@ fun Modifier.rowButton(focusColor: Color, onClickLabel: String, onClick: () -> U
             role = Role.Button,
             onClick = onClick,
         )
+}
+
+/** Says that something is wrong, and offers what to do about it. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun Notice(icon: ImageVector, tint: Color, text: String, action: @Composable () -> Unit = {}) {
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        itemVerticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(18.dp))
+        Text(text, style = MaterialTheme.typography.bodyMedium, color = LocalTimewColors.current.textPrimary)
+        action()
+    }
 }

@@ -640,7 +640,7 @@ private fun DragTimes(interval: Interval, center: (width: Float) -> Float) {
     ) {
         val end = interval.end?.let { formatInstantToTime(it) } ?: "now"
         Text(
-            text = "${formatInstantToTime(interval.start)} – $end  ${interval.durationFormatted}",
+            text = "${formatInstantToTime(interval.start)} – $end  ${formatDurationCompact(interval.duration)}",
             style = TimewTypography.monospace,
             color = colors.bgPrimary,
             maxLines = 1,

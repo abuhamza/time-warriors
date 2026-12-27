@@ -10,18 +10,19 @@ import com.timewgui.domain.model.DailyOvertimeEntry
 import com.timewgui.domain.model.ExcludedDateRange
 import com.timewgui.domain.model.ExclusionSource
 import com.timewgui.domain.model.overtimeEntries
+import kotlin.time.Clock
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.hours
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.datetime.DatePeriod
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.plus
 import kotlinx.datetime.todayIn
-import kotlin.time.Clock
-import kotlin.time.Duration
-import kotlin.time.Duration.Companion.hours
 
 class OvertimeViewModel(
     private val timewCli: TimewCli,
@@ -34,7 +35,8 @@ class OvertimeViewModel(
     var entries: List<DailyOvertimeEntry> by mutableStateOf(emptyList())
         private set
 
-    var isLoading: Boolean by mutableStateOf(false)
+    /** True when the last load failed, so that the figures are missing or out of date. */
+    var loadFailed: Boolean by mutableStateOf(false)
         private set
 
     var unreviewedDays: List<LocalDate> by mutableStateOf(emptyList())
@@ -47,6 +49,7 @@ class OvertimeViewModel(
         private set
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val refresher = Refresher(scope, ::load)
 
     private fun buildExcludedDatesSet(): Set<LocalDate> {
         val set = mutableSetOf<LocalDate>()
@@ -61,29 +64,31 @@ class OvertimeViewModel(
     }
 
     fun refresh() {
-        if (!appState.overtimeEnabled) return
-        scope.launch {
-            isLoading = true
-            val tz = TimeZone.currentSystemDefault()
-            val today = Clock.System.todayIn(tz)
-            val startDate = appState.overtimeStartDate
-            val tomorrow = today.plus(DatePeriod(days = 1))
+        if (appState.overtimeEnabled) refresher.request()
+    }
 
-            timewCli.exportIntervals(range = "$startDate - $tomorrow")
-                .onSuccess { intervals ->
-                    entries = overtimeEntries(
-                        intervals, startDate, appState.dailyTargetHours.hours, appState.workdays,
-                        buildExcludedDatesSet(), Clock.System.now(), tz
-                    )
-                    unreviewedDays = entries
-                        .filter { it.isWorkday && it.worked == Duration.ZERO && it.date < today }
-                        .map { it.date }
-                    netBalance = entries.fold(Duration.ZERO) { sum, entry -> sum + entry.overtime - entry.deficit }
+    private suspend fun load() {
+        val tz = TimeZone.currentSystemDefault()
+        val today = Clock.System.todayIn(tz)
+        val startDate = appState.overtimeStartDate
+        val tomorrow = today.plus(DatePeriod(days = 1))
+
+        val result = timewCli.exportIntervals(range = "$startDate - $tomorrow")
+        result
+            .onSuccess { intervals ->
+                val target = appState.dailyTargetHours.hours
+                val workdays = appState.workdays
+                val excluded = buildExcludedDatesSet()
+                // Years of days are too much for the thread that draws the window
+                entries = withContext(Dispatchers.Default) {
+                    overtimeEntries(intervals, startDate, target, workdays, excluded, Clock.System.now(), tz)
                 }
-                .onFailure { e -> onError(e.message ?: "Failed to calculate overtime") }
-
-            isLoading = false
-        }
+                unreviewedDays = entries.filter { it.isMissing(today) }.map { it.date }
+                netBalance = entries.fold(Duration.ZERO) { sum, entry -> sum + entry.overtime - entry.deficit }
+            }
+            // Once is enough when every refresh fails
+            .onFailure { e -> if (!loadFailed) onError(e.message ?: "Failed to calculate overtime") }
+        loadFailed = result.isFailure
     }
 
     fun syncAbsences() {

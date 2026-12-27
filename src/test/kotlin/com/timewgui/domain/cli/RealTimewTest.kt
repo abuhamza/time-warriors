@@ -124,17 +124,23 @@ class RealTimewTest {
     }
 
     @Test
-    fun `split then join restores the interval`() = runBlocking<Unit> {
+    fun `split makes two halves`() = runBlocking<Unit> {
         track("20260105T080000Z", "20260105T100000Z", "foo")
         val original = intervals().single()
 
         cli.splitInterval(1).getOrThrow()
-        assertEquals(2, intervals().size)
+        val (first, second) = intervals().sortedBy { it.start }
+        assertEquals(original.start to original.end, first.start to second.end)
+        assertEquals(first.end, second.start)
+    }
 
-        cli.joinIntervals(2, 1).getOrThrow()
-        val joined = intervals().single()
-        assertEquals(original.start, joined.start)
-        assertEquals(original.end, joined.end)
+    @Test
+    fun `a note that timew would store differently is refused`() = runBlocking<Unit> {
+        track("20260105T080000Z", "20260105T100000Z", "foo")
+        assertContains(cli.annotate(1, "path C:\\Users").exceptionOrNull()?.message.orEmpty(), "backslash")
+        assertEquals(null, intervals().single().annotation)
+        cli.annotate(1, "path C:/Users \"x\"").getOrThrow()
+        assertEquals("path C:/Users \"x\"", intervals().single().annotation)
     }
 
     @Test

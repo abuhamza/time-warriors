@@ -319,7 +319,7 @@ private fun IntervalRow(interval: Interval) {
                 colors.textOnCardSecondary,
                 Modifier.weight(1f).padding(end = 12.dp)
             )
-            DurationCell(interval.durationFormatted, Modifier.width(76.dp))
+            DurationCell(formatDurationCompact(interval.duration), Modifier.width(76.dp))
             Spacer(Modifier.width(106.dp))
         }
     }

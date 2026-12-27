@@ -23,7 +23,7 @@ internal fun reportDocument(report: Report, tz: TimeZone, withOvertime: Boolean)
         ReportRow(
             date = entry.date.toString(),
             start = timeOfDay(entry.start, tz),
-            end = entry.end?.let { timeOfDay(it, tz) } ?: "—",
+            end = entry.end?.let { endOfDay(it, entry.start, tz) } ?: "—",
             tags = entry.tags,
             duration = formatDurationCompact(entry.worked),
             annotation = entry.annotation
@@ -47,6 +47,10 @@ private fun overtimeLines(report: Report): List<String> = buildList {
         add("Not counted yet: ${it.date} with ${formatDurationCompact(it.worked)} of ${formatDurationCompact(it.target)}")
     }
 }
+
+/** Time at which something that began at [start] ended. Midnight is the end of that day, so "24:00". */
+internal fun endOfDay(end: Instant, start: Instant, tz: TimeZone): String =
+    timeOfDay(end, tz).let { if (it == "00:00" && end > start) "24:00" else it }
 
 internal fun timeOfDay(instant: Instant, tz: TimeZone): String =
     instant.toLocalDateTime(tz).let { "%02d:%02d".format(it.hour, it.minute) }

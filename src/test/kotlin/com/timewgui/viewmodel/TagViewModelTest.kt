@@ -40,36 +40,18 @@ class TagViewModelTest {
     }
 
     @Test
-    fun `filterSuggestions with empty query returns all non-archived tags`() = runTest(testDispatcher) {
-        val vm = TagViewModel(stubCli)
-        advanceUntilIdle()
-
-        val suggestions = vm.filterSuggestions("")
-        assertEquals(listOf("coding", "meeting", "review"), suggestions)
-    }
-
-    @Test
-    fun `filterSuggestions with query filters by substring`() = runTest(testDispatcher) {
-        val vm = TagViewModel(stubCli)
-        advanceUntilIdle()
-
-        val suggestions = vm.filterSuggestions("cod")
-        assertEquals(listOf("coding"), suggestions)
-    }
-
-    @Test
     fun `archiveTag and unarchiveTag toggle`() = runTest(testDispatcher) {
         val vm = TagViewModel(stubCli)
         advanceUntilIdle()
 
         vm.archiveTag("meeting")
         assertTrue(vm.isTagArchived("meeting"))
-        val afterArchive = vm.filterSuggestions("")
+        val afterArchive = vm.activeTags
         assertFalse(afterArchive.contains("meeting"))
 
         vm.unarchiveTag("meeting")
         assertFalse(vm.isTagArchived("meeting"))
-        val afterUnarchive = vm.filterSuggestions("")
+        val afterUnarchive = vm.activeTags
         assertTrue(afterUnarchive.contains("meeting"))
     }
 

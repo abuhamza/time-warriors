@@ -40,7 +40,10 @@ class TaskViewModelTest {
         taskRepository = object : TaskRepository() {
             private var stored: List<Task> = emptyList()
             override fun load(): List<Task> = stored
-            override fun save(tasks: List<Task>) { stored = tasks }
+            override fun save(tasks: List<Task>): Result<Unit> {
+                stored = tasks
+                return Result.success(Unit)
+            }
         }
     }
 
@@ -169,5 +172,29 @@ class TaskViewModelTest {
         vm.updateStatus(today.id, TaskStatus.DONE)
         assertEquals(yesterday.id, vm.runningTask(listOf("task:standup"))?.id)
         assertNull(vm.runningTask(listOf("team")))
+    }
+
+    @Test
+    fun `a task that can't be stored isn't shown as if it were`() = runTest(testDispatcher) {
+        var fails = false
+        val repository = object : TaskRepository() {
+            override fun load(): List<Task> = emptyList()
+            override fun save(tasks: List<Task>): Result<Unit> =
+                if (fails) Result.failure(java.io.IOException("disk full")) else Result.success(Unit)
+        }
+        val errors = mutableListOf<String>()
+        val vm = TaskViewModel(repository, stubCli) { errors += it }
+        vm.createTask("Stored", emptyList())
+        fails = true
+
+        assertEquals("disk full", vm.createTask("Lost", emptyList()).exceptionOrNull()?.message)
+        val task = vm.tasks.single()
+        assertEquals("disk full", vm.updateTask(task.copy(title = "Other")).exceptionOrNull()?.message)
+        assertEquals(emptyList(), errors) // the dialog shows these
+        vm.updateStatus(task.id, TaskStatus.DONE)
+        vm.deleteTask(task.id)
+
+        assertEquals(listOf("disk full", "disk full"), errors)
+        assertEquals(listOf("Stored" to TaskStatus.TODO), vm.tasks.map { it.title to it.status })
     }
 }

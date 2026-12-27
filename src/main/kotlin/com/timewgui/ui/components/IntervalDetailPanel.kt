@@ -162,7 +162,8 @@ fun IntervalDetailPanel(
                 }
                 OutlinedTextField(
                     value = annotation,
-                    onValueChange = { annotation = it },
+                    // timew keeps a note on one line
+                    onValueChange = { annotation = it.replace('\n', ' ') },
                     label = { Text("Note") },
                     minLines = 2,
                     maxLines = 5,
@@ -172,10 +173,12 @@ fun IntervalDetailPanel(
                         .fillMaxWidth()
                         .fieldName("Note")
                         .onPreviewKeyEvent { event ->
-                            // A field with several lines would insert a tab character
-                            if (event.key != Key.Tab) return@onPreviewKeyEvent false
+                            // A field with several lines would insert these as characters
+                            val isEnter = event.key == Key.Enter || event.key == Key.NumPadEnter
+                            if (event.key != Key.Tab && !isEnter) return@onPreviewKeyEvent false
                             if (event.type == KeyEventType.KeyDown) {
-                                focusManager.moveFocus(if (event.isShiftPressed) FocusDirection.Previous else FocusDirection.Next)
+                                if (isEnter) save()
+                                else focusManager.moveFocus(if (event.isShiftPressed) FocusDirection.Previous else FocusDirection.Next)
                             }
                             true
                         }
@@ -228,7 +231,7 @@ private fun DeleteIntervalDialog(interval: Interval, onConfirm: () -> Unit, onDi
                 overflow = TextOverflow.Ellipsis
             )
             Text(
-                "$day, ${formatInstantToTime(interval.start)} – $end  (${interval.durationFormatted})",
+                "$day, ${formatInstantToTime(interval.start)} – $end  (${formatDurationCompact(interval.duration)})",
                 style = TimewTypography.monospace,
                 color = colors.textPrimary
             )

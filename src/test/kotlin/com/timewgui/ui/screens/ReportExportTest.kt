@@ -114,6 +114,13 @@ class ReportExportTest {
     }
 
     @Test
+    fun `an entry until midnight ends at 24 o'clock`() {
+        val start = Instant.parse("2026-03-02T22:00:00Z")
+        assertEquals("24:00", endOfDay(Instant.parse("2026-03-03T00:00:00Z"), start, TimeZone.UTC))
+        assertEquals("23:59", endOfDay(Instant.parse("2026-03-02T23:59:00Z"), start, TimeZone.UTC))
+    }
+
+    @Test
     fun `resolves the directory setting against the home directory`() {
         val absolute = File("elsewhere").absoluteFile
 
