@@ -16,22 +16,13 @@ paths:
 
 A UI change is done when you have looked at a screenshot of each affected screen, in light and dark if colors changed.
 
-**macOS:** create `$D/db` as in the recipe below, run `TIMEWARRIORDB=$D/db make dev-feedback`, then read `screenshots/latest.png`. Only the time records are isolated: settings and tasks are still the user's own, so don't change them. It needs the Screen Recording permission. The app may crash with a MetalRedrawer error on the first launch after a full rebuild; run it again.
+**Linux:** use the `run-timewgui` skill. It starts the app with its own time records, settings and tasks, clicks things by name and takes screenshots.
 
-**Linux:** `make screenshot`, `wait-window` and `dev-feedback` don't work here. Use a virtual display, with its own database, settings and tasks:
+**macOS:** the skill doesn't run there. Use `make dev-feedback` with a throwaway database, then read `screenshots/latest.png`:
 
 ```bash
-./gradlew -q packageUberJarForCurrentOS
-D=$(mktemp -d); mkdir -p "$D"/{db/data,home,prefs}; touch "$D/db/timewarrior.cfg"
-export TIMEWARRIORDB=$D/db DISPLAY=:97 SKIKO_RENDER_API=SOFTWARE
-timew track "$(date +%F)T00:05" - "$(date +%F)T00:50" demo   # test data
-Xvfb :97 -screen 0 1400x900x24 2>/dev/null & XVFB=$!
-sleep 1
-java -Duser.home="$D/home" -Djava.util.prefs.userRoot="$D/prefs" -jar build/compose/jars/*.jar & APP=$!
-until xdotool search --name '^TimewGUI$' >/dev/null 2>&1; do sleep 1; done; sleep 3
-import -window root "$D/shot.png"                            # then read it
-xdotool mousemove 100 206 click 1; sleep 2                   # opens Reports, for example
-kill $APP $XVFB
+D=$(mktemp -d); mkdir -p "$D/data"; touch "$D/timewarrior.cfg"
+TIMEWARRIORDB=$D make dev-feedback
 ```
 
-Run it in one shell call, as the variables don't outlive it. Take another display number if `:97` is in use.
+This isolates only the time records. Settings and tasks are still the user's own, so don't change them. It needs the Screen Recording permission. The app may crash with a MetalRedrawer error on the first launch after a full rebuild; run it again.
