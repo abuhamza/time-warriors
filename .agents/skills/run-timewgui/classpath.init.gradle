@@ -1,0 +1,10 @@
+allprojects {
+    afterEvaluate {
+        tasks.register("printRuntimeClasspath") {
+            def cp = project.sourceSets.main.runtimeClasspath
+            dependsOn "classes"
+            inputs.files(cp)
+            doLast { println "CLASSPATH=" + cp.asPath }
+        }
+    }
+}
