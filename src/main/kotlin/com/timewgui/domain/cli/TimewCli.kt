@@ -193,6 +193,9 @@ open class TimewCli(
             onFailure = { "At least one tag must be specified" in (it as? TimewException)?.output.orEmpty() }
         )
 
+    /** The version of timew itself, such as "1.7.1". */
+    suspend fun version(): Result<String> = execute("--version")
+
     suspend fun start(tags: List<String> = emptyList(), startTime: String? = null): Result<Unit> {
         val args = mutableListOf<String>()
         startTime?.let { args.add(it) }

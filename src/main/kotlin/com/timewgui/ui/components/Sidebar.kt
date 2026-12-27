@@ -5,7 +5,7 @@ import androidx.compose.animation.core.EaseOut
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.LocalIndication
-import androidx.compose.foundation.TooltipArea
+import androidx.compose.foundation.TooltipPlacement
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -39,12 +39,17 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
+import com.timewgui.domain.system.appVersion
 import com.timewgui.ui.navigation.Screen
 import com.timewgui.ui.theme.LocalTimewColors
 import com.timewgui.ui.theme.TimewDimensions
 
 private val ItemShape = RoundedCornerShape(TimewDimensions.borderRadiusControl)
+
+@OptIn(ExperimentalFoundationApi::class)
+private val BesideIcon = TooltipPlacement.ComponentRect(Alignment.CenterEnd, Alignment.CenterEnd, DpOffset(4.dp, 0.dp))
 
 private data class NavItem(val screen: Screen, val icon: ImageVector)
 
@@ -64,6 +69,7 @@ fun Sidebar(
     expanded: Boolean,
     onScreenSelected: (Screen) -> Unit,
     onToggleExpanded: (() -> Unit)?,
+    onShowAbout: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val colors = LocalTimewColors.current
@@ -103,6 +109,14 @@ fun Sidebar(
             }
         }
 
+        RailRow(
+            label = "Version $appVersion",
+            icon = TimewIcons.Info,
+            selected = null,
+            expanded = expanded,
+            onClick = onShowAbout
+        )
+        Spacer(modifier = Modifier.height(2.dp))
         if (onToggleExpanded != null) {
             RailRow(
                 label = if (expanded) "Collapse" else "Expand",
@@ -116,6 +130,7 @@ fun Sidebar(
 }
 
 /** One row of the sidebar. [selected] is null for rows that aren't a destination. */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun RailRow(label: String, icon: ImageVector, selected: Boolean?, expanded: Boolean, onClick: () -> Unit) {
     val colors = LocalTimewColors.current
@@ -162,5 +177,5 @@ private fun RailRow(label: String, icon: ImageVector, selected: Boolean?, expand
         }
     }
     // Around the row in both states, or the row would be a new one without the focus
-    IconTooltip(label, focused && !expanded, position = BesideAnchor, enabled = !expanded) { row() }
+    IconTooltip(label, focused && !expanded, position = BesideAnchor, hoverPlacement = BesideIcon, enabled = !expanded) { row() }
 }

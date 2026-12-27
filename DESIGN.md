@@ -389,7 +389,7 @@ Compact and flat (`TimewButton`, 36dp high, 6dp radius, 14dp side padding, optio
 - **Not loaded yet:** "Loading…" after 400ms (`rememberIsSlow`), never "No timer running" or a zero.
 
 ### Navigation
-- **Sidebar:** 200dp, or 56dp with icons and tooltips. Rows are 40dp high. The current screen has the `railSelected` fill.
+- **Sidebar:** 200dp, or 56dp with icons and tooltips. Rows are 40dp high. The current screen has the `railSelected` fill. The row with the version, at the foot, opens `AboutDialog`.
 - **TopBar:** on every screen. A dot, the running time and its tags, or "No timer running", and the one button that starts or stops.
 
 ### Timeline

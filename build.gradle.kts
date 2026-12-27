@@ -36,6 +36,13 @@ dependencies {
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.11.0")
 }
 
+// The version the app shows in its sidebar
+tasks.processResources {
+    val version = mapOf("appVersion" to project.property("appVersion"))
+    inputs.properties(version)
+    filesMatching("version.txt") { expand(version) }
+}
+
 tasks.test { useJUnitPlatform { excludeTags("integration") } }
 
 // Tests save tag colors and archived tags, which must not end up in the developer's own preferences

@@ -47,6 +47,10 @@ object TimewIcons {
     )
     val ExpandMore = icon("ExpandMore", "M16.59 8.59L12 13.17L7.41 8.59L6 10l6 6l6-6l-1.41-1.41Z")
     val Home = icon("Home", "M12 5.69l5 4.5V18h-2v-6H9v6H7v-7.81l5-4.5M12 3L2 12h3v8h6v-6h2v6h6v-8h3L12 3Z")
+    val Info = icon(
+        "Info",
+        "M11 7h2v2h-2ZM11 11h2v6h-2ZM12 2C6.48 2 2 6.48 2 12s4.48 10 10 10s10-4.48 10-10S17.52 2 12 2ZM12 20c-4.41 0-8-3.59-8-8s3.59-8 8-8s8 3.59 8 8s-3.59 8-8 8Z"
+    )
     val KeyboardArrowLeft = icon("KeyboardArrowLeft", "M15.41 16.59L10.83 12l4.58-4.59L14 6l-6 6l6 6l1.41-1.41Z", mirrored = true)
     val KeyboardArrowRight = icon("KeyboardArrowRight", "M8.59 16.59L13.17 12L8.59 7.41L10 6l6 6l-6 6l-1.41-1.41Z", mirrored = true)
     val Label = icon(

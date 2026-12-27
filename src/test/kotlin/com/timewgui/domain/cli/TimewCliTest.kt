@@ -37,6 +37,13 @@ class TimewCliTest {
     }
 
     @Test
+    fun `version is what timew prints`() = runBlocking {
+        val timew = ScriptedTimew(dir, "echo 1.7.1")
+        assertEquals("1.7.1", timew.cli().version().getOrNull())
+        assertEquals(listOf("--version"), timew.calls())
+    }
+
+    @Test
     fun `non-zero exit is a failure carrying timew's own output`() = runBlocking {
         val cli = ScriptedTimew(dir, "echo 'You cannot overlap intervals.'; exit 255").cli()
         val message = cli.start(listOf("foo")).exceptionOrNull()?.message
