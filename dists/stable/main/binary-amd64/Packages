@@ -1,20 +1,4 @@
 Package: timewgui
-Version: 1.5.0
-Architecture: amd64
-Maintainer: Unknown <abuhamza@users.noreply.github.com>
-Installed-Size: 189398
-Depends: libasound2, libbrotli1, libbsd0, libc6, libexpat1, libfontconfig1, libfreetype6, libgcc-s1, libgl1, libglvnd0, libglx0, libmd0, libpng16-16, libstdc++6, libuuid1, libx11-6, libxau6, libxcb1, libxdmcp6, libxext6, libxi6, libxrender1, libxtst6, xdg-utils, zlib1g , timewarrior
-Provides: timewgui
-Filename: pool/main/t/timewgui/TimewGUI-1.5.0.deb
-Size: 96746816
-MD5sum: 29f223dcfcdb02c88f809e75eb307003
-SHA1: aa2d30e7629e250cb7fde3013931eb279edf83e7
-SHA256: b320ccb3254d8ae582648860548141bae4e1c3e76ece473bbd3f1166af6ab127
-Section: utils
-Priority: optional
-Description: A modern desktop GUI for Timewarrior
-
-Package: timewgui
 Version: 1.5.1
 Architecture: amd64
 Maintainer: Unknown <abuhamza@users.noreply.github.com>
@@ -43,6 +27,23 @@ Size: 99746398
 MD5sum: 6d31af11dfd9c4b3f2194681566413d1
 SHA1: 1dfc325c6c931092c976fd05f9c73ac17d815b10
 SHA256: ca5471ef1a9fdda851fb369524d2f993a6f5cd21a0bd51e0a61ca5536d14cb90
+Section: utils
+Priority: optional
+Description: A modern desktop GUI for Timewarrior
+
+Package: timewgui
+Version: 1.7.0
+Architecture: amd64
+Maintainer: Unknown <abuhamza@users.noreply.github.com>
+Installed-Size: 161026
+Depends: libasound2, libbrotli1, libbsd0, libc6, libexpat1, libfontconfig1, libfreetype6, libgcc-s1, libgl1, libglvnd0, libglx0, libmd0, libpng16-16, libstdc++6, libuuid1, libx11-6, libxau6, libxcb1, libxdmcp6, libxext6, libxi6, libxrender1, libxtst6, xdg-utils, zlib1g , timewarrior
+Recommends: libxss1
+Provides: timewgui
+Filename: pool/main/t/timewgui/TimewGUI-1.7.0.deb
+Size: 77153810
+MD5sum: d998be7b31ef5df0f675e7242e125407
+SHA1: 34d8585911a91349ed5dab1549131977f464ad58
+SHA256: 405785927a8601215f51370dec2f55fc7ac985d3308006630be24bc70de22c48
 Section: utils
 Priority: optional
 Description: A modern desktop GUI for Timewarrior
