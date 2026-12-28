@@ -9,6 +9,8 @@ import com.timewgui.domain.cli.TimewCli
 import com.timewgui.domain.model.Interval
 import com.timewgui.domain.model.TagUsage
 import com.timewgui.domain.model.tagUsage
+import com.timewgui.domain.settings.decodeTags
+import com.timewgui.domain.settings.encodeTags
 import com.timewgui.ui.theme.AppTheme
 import com.timewgui.ui.theme.TAG_COLOR_SLOTS
 import java.util.UUID
@@ -18,18 +20,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.withContext
-import kotlinx.serialization.encodeToString
-import kotlinx.serialization.json.Json
 
 private const val ARCHIVED_TAGS_KEY = "archived_tags"
-
-/** Tags may contain any character, so they are stored as JSON. */
-internal fun encodeTags(tags: Collection<String>): String = Json.encodeToString(tags)
-
-/** Also reads the comma-separated list that versions up to 1.3 stored. */
-internal fun decodeTags(stored: String): List<String> =
-    runCatching { Json.decodeFromString<List<String>>(stored) }
-        .getOrElse { stored.split(",").filter { it.isNotBlank() } }
 
 class TagViewModel(
     private val timewCli: TimewCli,
