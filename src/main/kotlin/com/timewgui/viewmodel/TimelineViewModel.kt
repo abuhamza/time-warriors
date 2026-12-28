@@ -3,6 +3,7 @@ package com.timewgui.viewmodel
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.timewgui.domain.applyChanges
 import com.timewgui.domain.cli.TimewCli
 import com.timewgui.domain.model.Interval
 import com.timewgui.domain.model.TimewarriorDateFormat
@@ -145,28 +146,10 @@ class TimelineViewModel(
         end: Instant?,
         tags: List<String>,
         annotation: String?
-    ): Deferred<Result<Unit>> {
-        val oldEnd = interval.end
-        val steps = mutableListOf<suspend (id: Int) -> Result<Unit>>()
-        if (start != interval.start) steps += { id -> timewCli.modifyStart(id, TimewarriorDateFormat.format(start)) }
-        if (end != null && end != oldEnd) steps += { id -> timewCli.modifyEnd(id, TimewarriorDateFormat.format(end)) }
-        // timew rejects a start past the current end, so when moving later the end goes first
-        if (oldEnd != null && start >= oldEnd) steps.reverse()
-        if (tags != interval.tags) {
-            // `timew retag` refuses an empty tag list
-            steps += { id -> if (tags.isEmpty()) timewCli.removeTags(id, interval.tags) else timewCli.replaceTags(id, tags) }
-        }
-        if (annotation.orEmpty() != interval.annotation.orEmpty()) {
-            steps += { id -> timewCli.annotate(id, annotation.orEmpty()) }
-        }
-
-        return scope.async {
-            val result = timewCli.onInterval(interval) { id ->
-                steps.firstNotNullOfOrNull { step -> step(id).takeIf { it.isFailure } } ?: Result.success(Unit)
-            }
-            refreshIntervals().join()
-            result
-        }
+    ): Deferred<Result<Unit>> = scope.async {
+        val result = timewCli.onInterval(interval) { id -> timewCli.applyChanges(id, interval, start, end, tags, annotation) }
+        refreshIntervals().join()
+        result
     }
 
     /** Waits for a change whose failure the caller shows. If the caller is gone by then, it is reported here. */

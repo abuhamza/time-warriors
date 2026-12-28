@@ -103,6 +103,7 @@ jobs:
           - os: macos-latest
             task: packageDmg
             ext: dmg
+            launcher: TimewGUI.app/Contents/MacOS/TimewGUI
           # The oldest Ubuntu we build on: the .deb depends on the libraries of its build host.
           - os: ubuntu-22.04
             task: packageDeb
@@ -110,6 +111,7 @@ jobs:
           - os: windows-latest
             task: packageMsi
             ext: msi
+            launcher: TimewGUI/TimewGUI.exe
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     permissions:
@@ -130,6 +132,15 @@ jobs:
         env:
           PACKAGE_TASK: ${{ matrix.task }}
         run: ./gradlew build "$PACKAGE_TASK"
+
+      # On the app that is in the package. ci.yml checks the .deb.
+      - name: Check the MCP server
+        if: matrix.launcher
+        env:
+          LAUNCHER: build/compose/binaries/main/app/${{ matrix.launcher }}
+        run: |
+          ./gradlew createDistributable
+          python3 scripts/smoke-mcp.py "$LAUNCHER"
 
       # mv fails unless exactly one package carries the version of the tag.
       - name: Name the package

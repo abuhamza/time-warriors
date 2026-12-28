@@ -6,11 +6,14 @@ import com.timewgui.domain.model.Interval
 import com.timewgui.domain.model.RecurrenceFrequency
 import com.timewgui.domain.model.RecurrenceRule
 import com.timewgui.domain.model.Task
+import com.timewgui.domain.model.TaskStatus
 import java.time.LocalDate
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Instant
+import kotlinx.datetime.TimeZone
 
 class TaskTimeTest {
 
@@ -63,5 +66,47 @@ class TaskTimeTest {
         val intervals = listOf(worked(2, monday, 8, 9, "docs"), worked(1, monday, 9, null, "task:docs"))
 
         assertEquals(mapOf("a" to 3.hours), timeByTask(listOf(task, idle), intervals, now = at(monday, 12)))
+    }
+
+    @Test
+    fun `an entry belongs to the task of the day it starts on`() {
+        val template = Task("t", "Standup", "task:standup", createdAt = 0, recurrenceRule = RecurrenceRule(RecurrenceFrequency.DAILY))
+        val first = RecurrenceEngine.generateInstance(template, monday).copy(status = TaskStatus.IN_PROGRESS)
+        val second = RecurrenceEngine.generateInstance(template, monday.plusDays(2)).copy(status = TaskStatus.DONE)
+        val tasks = listOf(template, first, second)
+        fun taskOf(date: LocalDate, from: Int, to: Int?, tag: String = "task:standup") =
+            taskOf(worked(1, date, from, to, tag), tasks, TimeZone.currentSystemDefault())
+
+        assertEquals(first, taskOf(monday, 9, 10))
+        // The first until the next one, also over midnight
+        assertEquals(first, taskOf(monday.plusDays(1), 23, 26))
+        assertEquals(second, taskOf(monday.plusDays(2), 9, 10))
+        assertEquals(second, taskOf(monday.plusDays(3), 9, 10))
+        assertNull(taskOf(monday.minusDays(1), 9, 10))
+        assertNull(taskOf(monday, 9, 10, tag = "standup"))
+    }
+
+    @Test
+    fun `a running entry belongs to the task that the app shows as running`() {
+        val template = Task("t", "Standup", "task:standup", createdAt = 0, recurrenceRule = RecurrenceRule(RecurrenceFrequency.DAILY))
+        val older = RecurrenceEngine.generateInstance(template, monday).copy(status = TaskStatus.IN_PROGRESS)
+        val todays = RecurrenceEngine.generateInstance(template, monday.plusDays(1))
+        val tasks = listOf(template, older, todays)
+        fun taskOf(to: Int?) =
+            taskOf(worked(1, monday.plusDays(1), 9, to, "task:standup"), tasks, TimeZone.currentSystemDefault())
+
+        assertEquals(runningTask(tasks, listOf("task:standup")), taskOf(to = null))
+        assertEquals(older, taskOf(to = null))
+        // Once it has ended, it belongs to its day, as its time does
+        assertEquals(todays, taskOf(to = 10))
+    }
+
+    @Test
+    fun `an entry with the tags of several tasks belongs to the open one`() {
+        val done = Task("a", "Docs", "task:docs", status = TaskStatus.DONE, createdAt = 0)
+        val open = Task("b", "Mail", "task:mail", createdAt = 0)
+        val interval = Interval(1, at(monday, 9), at(monday, 10), listOf("task:docs", "task:mail"))
+
+        assertEquals(open, taskOf(interval, listOf(done, open), TimeZone.currentSystemDefault()))
     }
 }

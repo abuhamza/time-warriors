@@ -35,7 +35,7 @@ public class Harness {
         Thread listener = new Thread(() -> serve(server), "driver");
         listener.setDaemon(true);
         listener.start();
-        com.timewgui.MainKt.main();
+        com.timewgui.MainKt.main(new String[0]);
     }
 
     private static void serve(ServerSocketChannel server) {

@@ -30,10 +30,13 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-datetime-jvm:0.9.1")
     implementation("org.apache.pdfbox:pdfbox:2.0.37")
     implementation("net.java.dev.jna:jna:5.19.1")
+    implementation("io.modelcontextprotocol:kotlin-sdk-server:0.17.0")
 
     testImplementation(kotlin("test"))
     testImplementation("io.mockk:mockk:1.13.16")
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.11.0")
+    testImplementation("io.modelcontextprotocol:kotlin-sdk-client:0.17.0")
+    testImplementation("io.modelcontextprotocol:kotlin-sdk-testing:0.17.0")
 }
 
 // The version the app shows in its sidebar
@@ -45,8 +48,14 @@ tasks.processResources {
 
 tasks.test { useJUnitPlatform { excludeTags("integration") } }
 
-// Tests save tag colors and archived tags, which must not end up in the developer's own preferences
-tasks.withType<Test>().configureEach { systemProperty("java.util.prefs.userRoot", temporaryDir.path) }
+// Tests clear and save settings, which must not touch the developer's own preferences. Only Linux can move them to
+// another directory, so on other systems tests keep them in memory.
+tasks.withType<Test>().configureEach {
+    systemProperty("java.util.prefs.userRoot", temporaryDir.path)
+    if (System.getProperty("os.name") != "Linux") {
+        systemProperty("java.util.prefs.PreferencesFactory", "com.timewgui.InMemoryPreferencesFactory")
+    }
+}
 
 tasks.register<Test>("integrationTest") {
     group = "verification"

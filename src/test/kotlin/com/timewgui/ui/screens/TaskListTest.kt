@@ -1,6 +1,7 @@
 package com.timewgui.ui.screens
 
 import com.timewgui.domain.RecurrenceEngine
+import com.timewgui.domain.TaskEdit
 import com.timewgui.domain.model.RecurrenceEndType
 import com.timewgui.domain.model.RecurrenceFrequency
 import com.timewgui.domain.model.RecurrenceRule
@@ -90,5 +91,27 @@ class TaskListTest {
             "Every Mon, Fri, 3 times",
             ruleDescription(RecurrenceRule(RecurrenceFrequency.WEEKLY, setOf(5, 1), RecurrenceEndType.AFTER_OCCURRENCES, maxOccurrences = 3))
         )
+    }
+
+    @Test
+    fun `only fields that differ from the opened task are saved`() {
+        val task = task("a").copy(contextTags = listOf("team"), note = "Note")
+        val untouched = TaskInput("a", listOf("team"), "Note", TaskStatus.TODO, rule = null)
+
+        assertEquals(TaskEdit(), untouched.changesTo(task))
+        assertEquals(TaskEdit(title = "b"), untouched.copy(title = "b").changesTo(task))
+        assertEquals(
+            TaskEdit(contextTags = emptyList(), note = "", status = TaskStatus.DONE),
+            untouched.copy(contextTags = emptyList(), note = "", status = TaskStatus.DONE).changesTo(task)
+        )
+    }
+
+    @Test
+    fun `a rule is only saved if it was changed`() {
+        val weekdays = RecurrenceRule(RecurrenceFrequency.WEEKDAYS)
+        val untouched = TaskInput("daily", emptyList(), "", status = null, rule = template.recurrenceRule)
+
+        assertEquals(TaskEdit(), untouched.changesTo(template))
+        assertEquals(TaskEdit(rule = weekdays), untouched.copy(rule = weekdays).changesTo(template))
     }
 }

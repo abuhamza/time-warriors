@@ -193,4 +193,44 @@ class ReportTest {
         assertEquals(EmptyDay("Nothing tracked yet", isMissing = false), on(9))
         assertEquals(null, on(10))
     }
+
+    private fun figures(first: LocalDate, last: LocalDate, vararg intervals: Interval) =
+        rangeFigures(intervals.toList(), first, last, rules, sunday, at("08T12:00:00"), TimeZone.UTC)
+
+    @Test
+    fun `a range equals the week report`() {
+        val intervals = arrayOf(
+            interval("01T23:00:00", "02T07:00:30", "a"),
+            interval("03T08:00:00", "03T17:00:00", "a", "b"),
+            interval("08T11:00:00", null)
+        )
+        val report = report(*intervals)
+        val figures = figures(monday, sunday, *intervals)
+
+        assertEquals(17.hours, figures.totals.worked)
+        assertEquals((-23).hours, figures.totals.difference)
+        assertEquals(3, figures.totals.missingDays)
+        assertEquals(report.worked, figures.totals.worked)
+        assertEquals(report.total.countedWorked, figures.totals.countedWorked)
+        assertEquals(report.total.target, figures.totals.target)
+        assertEquals(report.total.difference, figures.totals.difference)
+        assertEquals(report.total.missingDays, figures.totals.missingDays)
+        assertEquals(report.entries, figures.entries)
+        assertEquals(report.tags, figures.tags)
+        assertEquals(WeekTarget(40.hours, 40.hours, daysOff = 0), figures.weekTarget)
+        assertEquals(report.weekTarget, figures.weekTarget)
+    }
+
+    @Test
+    fun `ten days have no week target`() {
+        val figures = figures(LocalDate(2026, 2, 27), sunday, interval("01T10:00:00", "01T12:00:00"))
+        assertEquals(10, figures.totals.days.size)
+        assertEquals(2.hours, figures.totals.worked)
+        assertNull(figures.weekTarget)
+    }
+
+    @Test
+    fun `seven days from another day than Monday have no week target`() {
+        assertNull(figures(LocalDate(2026, 3, 1), LocalDate(2026, 3, 7)).weekTarget)
+    }
 }

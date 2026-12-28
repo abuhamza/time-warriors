@@ -21,6 +21,15 @@ TimewGUI is a desktop GUI for the [Timewarrior](https://timewarrior.net/) CLI (`
 4. After changing intervals call `TimelineViewModel.refreshIntervals()`, after starting or stopping the timer `TimerViewModel.refreshActiveState()`. `Main.kt` and the screens reload the rest when these two change.
 5. `TimewCli` returns `Result`, and the user must learn of every failed action. View models report it through `onError`, and failed background loading through `onLoadError`. If a form shows the reason itself, don't report it a second time.
 
+## AI access
+
+`TimewGUI --mcp` runs an MCP server (`mcp/`) instead of the window, often while the app is open on the same data.
+
+- With `--mcp` only protocol messages go to stdout, everything else to stderr.
+- The server must not load `AppState`, view models or Compose. `scripts/smoke-mcp.py` checks this on a packaged app, at startup and for a refused call.
+- Every change of tasks goes through `TaskRepository.change`, or its `delete` and `restore`. They lock and reread the file, which both programs write.
+- Look up and change an interval within one `TimewCli.exclusively` or `onInterval`, which also lock out the other program.
+
 ## Figures
 
 - Days count in whole minutes, and intervals are split at midnight (`IntervalTotals.kt`), so that shown figures add up.

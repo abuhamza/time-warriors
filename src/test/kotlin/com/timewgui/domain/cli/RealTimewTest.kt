@@ -15,10 +15,22 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 
 /**
- * Runs [TimewCli] against the installed `timew`, on a new database per test. A wrapper script points `timew`
- * at that database, so the developer's own data is never touched, and at UTC, so date ranges mean the same
- * everywhere. Fails, rather than skips, without `timew`.
+ * Writes a script into [dir] that runs the installed `timew` on [database], so the developer's own data is never
+ * touched, and in the time zone [tz], so date ranges mean the same everywhere. Returns its path.
  */
+internal fun realTimew(dir: File, database: File, tz: String = "UTC"): String {
+    val wrapper = File(dir, "timew")
+    wrapper.writeText(
+        "#!/bin/sh\n" +
+            "export TIMEWARRIORDB='${database.path}'\n" +
+            "export TZ=$tz\n" +
+            "exec '${TimewCli.resolveTimewPath()}' \"$@\"\n"
+    )
+    check(wrapper.setExecutable(true))
+    return wrapper.path
+}
+
+/** Runs [TimewCli] against the installed `timew`, on a new database per test. Fails, rather than skips, without `timew`. */
 @Tag("integration")
 class RealTimewTest {
 
@@ -29,17 +41,7 @@ class RealTimewTest {
 
     @BeforeTest
     fun createDatabase() {
-        val database = File(dir, "db").apply { check(mkdir()) }
-        val wrapper = File(dir, "timew").apply {
-            writeText(
-                "#!/bin/sh\n" +
-                    "export TIMEWARRIORDB='${database.path}'\n" +
-                    "export TZ=UTC\n" +
-                    "exec '${TimewCli.resolveTimewPath()}' \"$@\"\n"
-            )
-            check(setExecutable(true))
-        }
-        cli = TimewCli(wrapper.path)
+        cli = TimewCli(realTimew(dir, File(dir, "db").apply { check(mkdir()) }))
     }
 
     @Test
@@ -69,6 +71,16 @@ class RealTimewTest {
         val stopped = intervals().single()
         assertNotNull(stopped.end)
         assertEquals(listOf("foo"), stopped.tags)
+    }
+
+    @Test
+    fun `a timer can be stopped at an earlier time`() = runBlocking<Unit> {
+        cli.start(listOf("foo"), startTime = "20260105T080000Z").getOrThrow()
+
+        cli.stop("20260105T090000Z").getOrThrow()
+
+        val stopped = Interval(1, time("20260105T080000Z"), time("20260105T090000Z"), listOf("foo"))
+        assertEquals(stopped, intervals().single())
     }
 
     @Test
@@ -144,7 +156,7 @@ class RealTimewTest {
     }
 
     @Test
-    fun `overlapping track fails with timew's message`() = runBlocking<Unit> {
+    fun `an overlapping entry is refused`() = runBlocking<Unit> {
         track("20260105T080000Z", "20260105T100000Z", "foo")
         val before = intervals()
 
@@ -211,6 +223,21 @@ class RealTimewTest {
 
         cli.annotate(1, "").getOrThrow()
         assertNull(interval(1).annotation)
+    }
+
+    @Test
+    fun `texts can be checked before they are stored`() = runBlocking<Unit> {
+        track("20260105T080000Z", "20260105T090000Z", "foo")
+        val before = intervals()
+
+        cli.checkTexts(listOf("deep work", "café"), "see you today").getOrThrow()
+        cli.checkTexts().getOrThrow()
+        for ((tag, note) in listOf("week" to "fine", "fine" to "today", "fine" to "C:\\Users")) {
+            val stored = cli.replaceTags(1, listOf(tag)).exceptionOrNull() ?: cli.annotate(1, note).exceptionOrNull()
+            assertEquals(assertNotNull(stored).message, cli.checkTexts(listOf(tag), note).exceptionOrNull()?.message)
+            cli.replaceTags(1, listOf("foo")).getOrThrow()
+        }
+        assertEquals(before, intervals())
     }
 
     private suspend fun track(start: String, end: String, vararg tags: String) =

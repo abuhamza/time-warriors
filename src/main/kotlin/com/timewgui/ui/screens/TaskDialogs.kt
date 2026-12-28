@@ -33,6 +33,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
@@ -53,6 +54,8 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
+import com.timewgui.domain.TaskEdit
+import com.timewgui.domain.cleanContextTags
 import com.timewgui.domain.model.RecurrenceEndType
 import com.timewgui.domain.model.RecurrenceFrequency
 import com.timewgui.domain.model.RecurrenceRule
@@ -76,6 +79,7 @@ import java.time.DayOfWeek
 import java.time.format.TextStyle
 import java.util.Locale
 import kotlin.time.Duration
+import kotlinx.coroutines.launch
 
 /** What the task form was filled with. [status] is null for a repeating task, [rule] for one that doesn't repeat. */
 internal data class TaskInput(
@@ -84,7 +88,16 @@ internal data class TaskInput(
     val note: String,
     val status: TaskStatus?,
     val rule: RecurrenceRule?,
-)
+) {
+    /** Only what differs from [task], so that saving keeps what another program changed since the form was opened. */
+    fun changesTo(task: Task) = TaskEdit(
+        title = title.takeIf { it != task.title },
+        contextTags = contextTags.takeIf { it != task.contextTags },
+        note = note.takeIf { it != task.note },
+        status = status.takeIf { it != task.status },
+        rule = rule.takeIf { it != task.recurrenceRule },
+    )
+}
 
 /** Creates a task, or changes [task] if one is given. Stays open with the reason when [onSave] fails. */
 @Composable
@@ -92,7 +105,7 @@ internal fun TaskDialog(
     task: Task?,
     defaultTags: List<String>,
     suggestedTags: List<String>,
-    onSave: (TaskInput) -> Result<Unit>,
+    onSave: suspend (TaskInput) -> Result<Unit>,
     onDismiss: () -> Unit
 ) {
     var title by remember { mutableStateOf(task?.title.orEmpty()) }
@@ -103,6 +116,8 @@ internal fun TaskDialog(
     var repeats by remember { mutableStateOf(task?.recurrenceRule != null) }
     var repeat by remember { mutableStateOf(task?.recurrenceRule?.let(::RepeatInput) ?: RepeatInput()) }
     var failure by remember { mutableStateOf<String?>(null) }
+    var saving by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
     val titleFocus = remember { FocusRequester() }
     val scrollState = rememberScrollState()
     LaunchedEffect(Unit) { titleFocus.requestFocus() }
@@ -120,10 +135,15 @@ internal fun TaskDialog(
     val valid = title.isNotBlank() && (!repeats || rule != null)
 
     fun save() {
-        if (!valid) return
+        if (!valid || saving) return
+        saving = true
         // A tag that was typed but not confirmed with Enter counts too
-        val allTags = (tags + pendingTag.trim()).filter { it.isNotEmpty() }.distinct()
-        failure = onSave(TaskInput(title.trim(), allTags, note, status.takeIf { !repeats }, rule)).exceptionOrNull()?.message
+        val allTags = cleanContextTags(tags + pendingTag)
+        val input = TaskInput(title.trim(), allTags, note, status.takeIf { !repeats }, rule)
+        scope.launch {
+            failure = onSave(input).exceptionOrNull()?.message
+            saving = false
+        }
     }
 
     TimewDialog(
@@ -133,7 +153,7 @@ internal fun TaskDialog(
             else -> "Edit task"
         },
         confirmText = if (task == null) "Create" else "Save",
-        confirmEnabled = valid,
+        confirmEnabled = valid && !saving,
         onConfirm = ::save,
         onDismiss = onDismiss,
     ) {

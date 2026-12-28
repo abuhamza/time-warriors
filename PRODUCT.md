@@ -33,13 +33,14 @@ A local desktop app that combines three things:
 - Runs next to the user's work all day. The timer is visible in the top bar and in the system tray.
 - Used alongside the terminal: intervals may change outside the app at any time.
 - Typical moments: start or switch work, fill a gap or correct an entry, check the balance, export a report for a week or month.
-- absence.io is the one external service, and it is optional. Approved absences sync from it and are excluded from the overtime calculation.
+- With AI access on, the user's own AI app works on the same entries and tasks, whether TimewGUI is open or closed. So tasks, too, may change outside the app. What the AI reads goes to its provider.
+- absence.io is the one external service TimewGUI connects to, and it is optional. Approved absences sync from it and are excluded from the overtime calculation.
 
 ## Capabilities and Constraints
 
 **Screens:** Dashboard, Timeline (day and week), Reports, Tags, Tasks, Settings.
 
-**Confirmed functionality** (as of `origin/main`, 2026-12-26):
+**Confirmed functionality** (as of `origin/main`, 2026-12-28):
 
 - Start, stop, continue and cancel the timer, with tags and an optional start time.
 - Edit, move, split, join, retag, annotate and delete intervals, also by dragging on the day timeline; fill an untracked gap from the home screen or the timeline.
@@ -48,6 +49,7 @@ A local desktop app that combines three things:
 - Local task board with recurring tasks, linked to intervals through generated tags.
 - Two themes, Tide (default) and African Savanna, each light, dark or following the system.
 - Idle detection on macOS, Windows, and Linux with X11 or GNOME. Launch at login for the installed app on all three systems.
+- AI access, off by default: the user's own AI app can look at, add, change and delete time entries and tasks, through an MCP server in the installed app. Settings has the switch and the setup text.
 
 **Constraints:**
 
@@ -63,7 +65,7 @@ A local desktop app that combines three things:
 
 **Terminology:** use Timewarrior's words: interval, tag, annotation. App-specific terms: overtime balance, target hours, workday, excluded dates, unreviewed days, task.
 
-**Undecided:** AI features were removed in December 2026 because they relied on a private backend. They are planned to return, using the user's own AI or a publicly available one. No design or date is set.
+**Undecided:** AI inside the app. It was removed in December 2026 because it relied on a private backend, and is planned to return, using the user's own AI or a publicly available one. No design or date is set.
 
 ## Brand Commitments
 

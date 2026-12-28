@@ -1,6 +1,7 @@
 package com.timewgui.domain.cli
 
 import com.timewgui.domain.model.Interval
+import com.timewgui.domain.system.SharedLock
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -37,7 +38,8 @@ class ScriptedTimew(dir: File, body: String = "", intervals: List<Interval>? = n
 
     private val clis = mutableListOf<TimewCli>()
 
-    fun cli(timeout: Duration = 30.seconds) = TimewCli(script.path, timeout = timeout).also { clis += it }
+    fun cli(timeout: Duration = 30.seconds, sharedLock: SharedLock? = null) =
+        TimewCli(script.path, timeout = timeout, sharedLock = sharedLock).also { clis += it }
 
     fun calls(): List<String> = log.readLines().filterNot { it == "start $DRAIN" }
 

@@ -56,8 +56,8 @@ data class ReportDay(
     val isMissing get() = status == DayStatus.COUNTED && target > Duration.ZERO && worked == Duration.ZERO
 }
 
-/** Several days taken together. */
-data class DaySpan(val period: ReportPeriod, val days: List<ReportDay>) {
+/** Totals of [days], with the rules of the reports. */
+class DayTotals(val days: List<ReportDay>) {
     private val counted = days.filter { it.status == DayStatus.COUNTED }
 
     val worked = days.sumDurations { it.worked }
@@ -73,11 +73,37 @@ data class DaySpan(val period: ReportPeriod, val days: List<ReportDay>) {
     val open: ReportDay? = days.find { it.status == DayStatus.OPEN }
 }
 
+/** The days of a period taken together. */
+data class DaySpan(val period: ReportPeriod, val days: List<ReportDay>) {
+    private val totals = DayTotals(days)
+
+    val worked = totals.worked
+    val countedWorked = totals.countedWorked
+    val target = totals.target
+    val targetDays = totals.targetDays
+    val missingDays = totals.missingDays
+    val difference = totals.difference
+    val countedFrom = totals.countedFrom
+    val countedTo = totals.countedTo
+    val open = totals.open
+}
+
 /** Time of one tag, or of the entries without any if [tag] is null. */
 data class TagShare(val tag: String?, val worked: Duration, val percent: Int)
 
 /** Weekly target of a week, with the workdays that are off taken out. */
 data class WeekTarget(val target: Duration, val full: Duration, val daysOff: Int)
+
+/** The figures of any range of days. */
+data class RangeFigures(
+    /** The days up to today, and later ones with tracked time. */
+    val totals: DayTotals,
+    val entries: List<ReportEntry>,
+    /** Longest first. */
+    val tags: List<TagShare>,
+    /** Null unless the range is a week from Monday to Sunday. */
+    val weekTarget: WeekTarget?
+)
 
 /**
  * All figures of a report. They are whole minutes: a day is rounded down like everywhere else in the app, and
@@ -111,42 +137,72 @@ fun buildReport(
     now: Instant,
     tz: TimeZone
 ): Report {
-    val entries = intervals.entriesPerDay(period.start, period.end, now, tz)
-    val workedOn = entries.groupBy { it.date }.mapValues { (_, ofDay) -> ofDay.sumDurations { it.worked } }
-
-    val days = generateSequence(period.start) { it.nextDay() }
-        .takeWhile { it <= period.end }
-        .filter { it <= today || it in workedOn }
-        .map { rules.day(it, workedOn[it] ?: Duration.ZERO, today) }
-        .toList()
+    val figures = rangeFigures(intervals, period.start, period.end, rules, today, now, tz)
+    val days = figures.totals.days
     val spans = days
         .groupBy { ReportPeriod.containing(if (period.kind == PeriodKind.YEAR) PeriodKind.MONTH else PeriodKind.DAY, it.date) }
         .map { (part, ofPart) -> DaySpan(part, ofPart) }
-    val total = DaySpan(period, days)
 
-    return Report(period, today, rules.balanceStart, total, spans, entries, tagShares(entries, total.worked), rules.weekTarget(period))
+    return Report(period, today, rules.balanceStart, DaySpan(period, days), spans, figures.entries, figures.tags, figures.weekTarget)
+}
+
+/** The figures from [first] to [last], both included. */
+fun rangeFigures(
+    intervals: List<Interval>,
+    first: LocalDate,
+    last: LocalDate,
+    rules: TargetRules,
+    today: LocalDate,
+    now: Instant,
+    tz: TimeZone
+): RangeFigures {
+    val entries = intervals.entriesPerDay(first, last, now, tz)
+    val totals = DayTotals(rules.days(entries, first, last, today))
+    return RangeFigures(totals, entries, tagShares(entries, totals.worked), rules.weekTarget(first, last))
+}
+
+/** The days from [first] to [last] with what [entries] have on them. Days after [today] only if there is something. */
+internal fun TargetRules.days(entries: List<ReportEntry>, first: LocalDate, last: LocalDate, today: LocalDate): List<ReportDay> {
+    val workedOn = entries.groupBy { it.date }.mapValues { (_, ofDay) -> ofDay.sumDurations { it.worked } }
+    return generateSequence(first) { it.nextDay() }
+        .takeWhile { it <= last }
+        .filter { it <= today || it in workedOn }
+        .map { day(it, workedOn[it] ?: Duration.ZERO, today) }
+        .toList()
 }
 
 /** What was tracked from [first] to [lastDay], cut at midnight, in whole minutes that add up to each day's total. */
 internal fun List<Interval>.entriesPerDay(first: LocalDate, lastDay: LocalDate, now: Instant, tz: TimeZone): List<ReportEntry> =
-    sortedBy { it.start }
-        .flatMap { it.pieces(first, lastDay, now, tz) }
-        .groupBy({ it.first }, { it.second })
-        .toSortedMap()
-        .flatMap { (_, ofDay) -> ofDay.withWholeMinutes() }
+    piecesPerDay(first, lastDay, now, tz).map { it.second }
 
 /** The same for all days that have something. */
-internal fun List<Interval>.entriesPerDay(now: Instant, tz: TimeZone): List<ReportEntry> {
+internal fun List<Interval>.entriesPerDay(now: Instant, tz: TimeZone): List<ReportEntry> = piecesPerDay(now, tz).map { it.second }
+
+/** The time of each of these intervals, which is the sum of its [entriesPerDay]. */
+internal fun List<Interval>.wholeMinutes(now: Instant, tz: TimeZone): Map<Interval, Duration> =
+    piecesPerDay(now, tz).groupBy({ it.first }, { it.second }).mapValues { (_, pieces) -> pieces.sumDurations { it.worked } }
+
+private fun List<Interval>.piecesPerDay(now: Instant, tz: TimeZone): List<Pair<Interval, ReportEntry>> {
     if (isEmpty()) return emptyList()
     val first = minOf { it.start }.toLocalDateTime(tz).date
     val last = maxOf { maxOf(it.start, it.end ?: now) }.toLocalDateTime(tz).date
-    return entriesPerDay(first, last, now, tz)
+    return piecesPerDay(first, last, now, tz)
 }
 
+/** The [entriesPerDay], each with the interval that it is a part of. */
+private fun List<Interval>.piecesPerDay(
+    first: LocalDate, lastDay: LocalDate, now: Instant, tz: TimeZone
+): List<Pair<Interval, ReportEntry>> =
+    sortedBy { it.start }
+        .flatMap { interval -> interval.pieces(first, lastDay, now, tz).map { interval to it } }
+        .groupBy { (_, piece) -> piece.date }
+        .toSortedMap()
+        .flatMap { (_, ofDay) -> ofDay.map { it.first }.zip(ofDay.map { it.second }.withWholeMinutes()) }
+
 /** The parts of this interval on each day from [first] to [lastDay], with their exact duration. */
-private fun Interval.pieces(first: LocalDate, lastDay: LocalDate, now: Instant, tz: TimeZone): List<Pair<LocalDate, ReportEntry>> {
+private fun Interval.pieces(first: LocalDate, lastDay: LocalDate, now: Instant, tz: TimeZone): List<ReportEntry> {
     val last = end ?: maxOf(now, start)
-    val pieces = mutableListOf<Pair<LocalDate, ReportEntry>>()
+    val pieces = mutableListOf<ReportEntry>()
     var date = maxOf(start.toLocalDateTime(tz).date, first)
     while (date <= lastDay) {
         val dayStart = date.atStartOfDayIn(tz)
@@ -154,7 +210,7 @@ private fun Interval.pieces(first: LocalDate, lastDay: LocalDate, now: Instant, 
         val startsHere = start >= dayStart
         // An interval that ends at midnight has no part on the next day, but an empty one still shows up
         if (last <= dayStart && !startsHere) break
-        pieces += date to ReportEntry(
+        pieces += ReportEntry(
             date = date,
             start = maxOf(start, dayStart),
             end = if (end == null && last < dayEnd) null else minOf(last, dayEnd),
@@ -211,14 +267,15 @@ private fun TargetRules.day(date: LocalDate, worked: Duration, today: LocalDate)
     return ReportDay(date, worked, if (status == DayStatus.NOT_COUNTED) Duration.ZERO else target, status, isWorkday, dayOff)
 }
 
-private fun TargetRules.weekTarget(period: ReportPeriod): WeekTarget? {
-    if (period.kind != PeriodKind.WEEK || weekly <= Duration.ZERO || workdays.isEmpty()) return null
-    val off = generateSequence(period.start) { it.nextDay() }.take(7).count { it.dayOfWeek in workdays && dayOff(it) != null }
+private fun TargetRules.weekTarget(first: LocalDate, last: LocalDate): WeekTarget? {
+    val week = ReportPeriod.containing(PeriodKind.WEEK, first)
+    if (first != week.start || last != week.end || weekly <= Duration.ZERO || workdays.isEmpty()) return null
+    val off = generateSequence(first) { it.nextDay() }.take(7).count { it.dayOfWeek in workdays && dayOff(it) != null }
     val target = weekly * (workdays.size - off) / workdays.size
     return WeekTarget(target.inWholeMinutes.minutes, weekly.inWholeMinutes.minutes, off)
 }
 
 private fun LocalDate.nextDay() = plus(DatePeriod(days = 1))
 
-private inline fun <T> Iterable<T>.sumDurations(duration: (T) -> Duration): Duration =
+internal inline fun <T> Iterable<T>.sumDurations(duration: (T) -> Duration): Duration =
     fold(Duration.ZERO) { sum, element -> sum + duration(element) }

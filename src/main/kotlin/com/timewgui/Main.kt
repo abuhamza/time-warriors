@@ -37,8 +37,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.graphics.painter.BitmapPainter
-import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -59,12 +57,15 @@ import androidx.compose.ui.window.rememberWindowState
 import com.timewgui.domain.cli.TimewCli
 import com.timewgui.domain.repository.TaskRepository
 import com.timewgui.domain.system.readSystemIsDark
+import com.timewgui.mcp.runMcpServer
 import com.timewgui.ui.components.IdleDialog
 import com.timewgui.ui.components.MissingTimewDialog
 import com.timewgui.ui.components.Sidebar
 import com.timewgui.ui.components.StartTimerDialog
 import com.timewgui.ui.components.TopBar
+import com.timewgui.ui.components.createTimerTrayIcon
 import com.timewgui.ui.components.formatDurationCompact
+import com.timewgui.ui.components.loadAppIcon
 import com.timewgui.ui.components.rememberMinute
 import com.timewgui.ui.components.requestSoon
 import com.timewgui.ui.navigation.Screen
@@ -93,7 +94,13 @@ import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 
-fun main() {
+fun main(args: Array<String>) {
+    // An AI app starts the packaged app this way. Nothing of the window may be loaded then.
+    if ("--mcp" in args) {
+        runMcpServer()
+        return
+    }
+
     // Set macOS dock icon before any AWT/Swing initialization
     try {
         val iconUrl = Thread.currentThread().contextClassLoader.getResource("icon.png")
@@ -143,14 +150,21 @@ fun main() {
 
     var showStartTimerDialog by remember { mutableStateOf(false) }
     var isWindowVisible by remember { mutableStateOf(true) }
+    var isQuitting by remember { mutableStateOf(false) }
+    val quitScope = rememberCoroutineScope()
     var recentTagSets by remember { mutableStateOf<List<List<String>>>(emptyList()) }
 
-    val appIcon = remember {
-        val stream = Thread.currentThread().contextClassLoader.getResourceAsStream("icon.png")
-        stream?.use {
-            BitmapPainter(org.jetbrains.skia.Image.makeFromEncoded(it.readBytes()).toComposeImageBitmap())
+    /** The only way to end the app, as changes that are still being stored would be lost. */
+    fun quit() {
+        if (isQuitting) return
+        isQuitting = true
+        quitScope.launch {
+            taskViewModel.finishChanges()
+            exitApplication()
         }
     }
+
+    val appIcon = remember { loadAppIcon() }
 
     // The desktop may change with the time of day
     LaunchedEffect(appState.isDarkTheme, isWindowVisible) {
@@ -214,7 +228,7 @@ fun main() {
     } ?: appIcon
 
     // Idle dialog — separate always-on-top window so it interrupts the user
-    if (idleViewModel.isIdleDialogShowing) {
+    if (idleViewModel.isIdleDialogShowing && !isQuitting) {
         Window(
             onCloseRequest = { idleViewModel.keepTracking() },
             title = "Idle Detected",
@@ -291,7 +305,7 @@ fun main() {
                 if (!isWindowVisible) {
                     Item("Show Window") { isWindowVisible = true }
                 }
-                Item("Quit TimewGUI") { exitApplication() }
+                Item("Quit TimewGUI") { quit() }
             }
         )
     }
@@ -305,9 +319,10 @@ fun main() {
     }
 
     Window(
-        visible = isWindowVisible,
+        // Hidden at once, even if quitting has to wait
+        visible = isWindowVisible && !isQuitting,
         // Without a tray nothing could bring a hidden window back. The timer runs on in timew either way.
-        onCloseRequest = { if (isTraySupported) isWindowVisible = false else exitApplication() },
+        onCloseRequest = { if (isTraySupported) isWindowVisible = false else quit() },
         title = "TimewGUI",
         icon = appIcon,
         state = windowState
@@ -506,37 +521,8 @@ fun main() {
             }
             }
 
-            if (!timewAvailable) MissingTimewDialog(onQuit = ::exitApplication)
+            if (!timewAvailable) MissingTimewDialog(onQuit = ::quit)
         }
     }
     }
-}
-
-/** Renders the elapsed time string as a menu-bar-sized image for the system tray icon. */
-private fun createTimerTrayIcon(timeText: String): BitmapPainter {
-    val font = java.awt.Font("Menlo", java.awt.Font.BOLD, 11)
-    val dummy = java.awt.image.BufferedImage(1, 1, java.awt.image.BufferedImage.TYPE_INT_ARGB)
-    val dg = dummy.createGraphics().also { it.font = font }
-    val fm = dg.fontMetrics
-    val textWidth = fm.stringWidth(timeText)
-    dg.dispose()
-
-    val pad = 4
-    val w = textWidth + pad * 2
-    val h = 22
-    val img = java.awt.image.BufferedImage(w, h, java.awt.image.BufferedImage.TYPE_INT_ARGB)
-    val g = img.createGraphics()
-    g.setRenderingHint(java.awt.RenderingHints.KEY_ANTIALIASING, java.awt.RenderingHints.VALUE_ANTIALIAS_ON)
-    g.setRenderingHint(java.awt.RenderingHints.KEY_TEXT_ANTIALIASING, java.awt.RenderingHints.VALUE_TEXT_ANTIALIAS_ON)
-    g.font = font
-    // On its own ground, as the panel or menu bar behind it can be light or dark
-    g.color = java.awt.Color(0x0B, 0x3A, 0x4A)
-    g.fillRoundRect(0, 1, w, h - 2, 8, 8)
-    g.color = java.awt.Color.WHITE
-    g.drawString(timeText, pad, (h + fm.ascent - fm.descent) / 2)
-    g.dispose()
-
-    val baos = java.io.ByteArrayOutputStream()
-    javax.imageio.ImageIO.write(img, "png", baos)
-    return BitmapPainter(org.jetbrains.skia.Image.makeFromEncoded(baos.toByteArray()).toComposeImageBitmap())
 }

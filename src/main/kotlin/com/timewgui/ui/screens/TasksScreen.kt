@@ -128,7 +128,7 @@ fun TasksScreen(
                 }
                 taskViewModel.unreadableFile?.let {
                     Column(Modifier.padding(bottom = 12.dp)) {
-                        Notice(TimewIcons.Warning, colors.destructive, "Your earlier tasks couldn't be read. They are kept in $it.")
+                        Notice(TimewIcons.Warning, colors.destructive, "Your tasks couldn't be read when the app started. The file was kept as $it.")
                     }
                 }
                 if (taskViewModel.timesFailed) {
@@ -187,10 +187,7 @@ fun TasksScreen(
             defaultTags = emptyList(),
             suggestedTags = tagViewModel.activeTags,
             onSave = {
-                taskViewModel.updateTask(
-                    open.task.copy(title = it.title, contextTags = it.contextTags, note = it.note, recurrenceRule = it.rule),
-                    it.status ?: open.task.status
-                ).onSuccess { dialog = null }
+                taskViewModel.updateTask(open.task, it.changesTo(open.task)).onSuccess { dialog = null }
             },
             onDismiss = { dialog = null }
         )
@@ -199,8 +196,7 @@ fun TasksScreen(
             tracked = taskViewModel.timePerTask[open.task.id],
             onConfirm = {
                 focusNextTo(open.task)
-                if (open.task.recurrenceRule != null) taskViewModel.deleteTemplate(open.task.id)
-                else taskViewModel.deleteTask(open.task.id)
+                taskViewModel.deleteTask(open.task.id)
                 dialog = null
             },
             onDismiss = { dialog = null }
