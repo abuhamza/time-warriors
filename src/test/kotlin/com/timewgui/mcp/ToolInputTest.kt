@@ -4,10 +4,8 @@ import io.modelcontextprotocol.kotlin.sdk.types.ToolSchema
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
-import kotlin.test.assertFalse
 import kotlin.test.assertNotEquals
 import kotlin.test.assertNull
-import kotlin.test.assertTrue
 import kotlin.time.Instant
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
@@ -110,14 +108,6 @@ class ToolInputTest {
         assertEquals("tasks[0].repeat.count must be a whole number, such as 3.", errorOf { task.fields("repeat")!!.number("count") })
         assertEquals("tasks[0].repeat.count: Too few.", task.fields("repeat")!!.refusal("count", "Too few.").message)
         assertEquals("repeat must be an object, such as { … }.", errorOf { input("""{"repeat": "daily"}""").fields("repeat") })
-    }
-
-    @Test
-    fun `null can be told from what isn't given`() {
-        assertTrue(input("""{"repeat": null}""").isNull("repeat"))
-        assertFalse(input("""{"repeat": {}}""").isNull("repeat"))
-        assertFalse(input("{}").isNull("repeat"))
-        assertFalse(ToolInput(null, berlin).isNull("repeat"))
     }
 
     @Test

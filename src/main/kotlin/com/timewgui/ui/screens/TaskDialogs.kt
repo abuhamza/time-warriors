@@ -55,6 +55,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import com.timewgui.domain.TaskEdit
+import com.timewgui.domain.cleanContextTags
 import com.timewgui.domain.model.RecurrenceEndType
 import com.timewgui.domain.model.RecurrenceFrequency
 import com.timewgui.domain.model.RecurrenceRule
@@ -137,7 +138,7 @@ internal fun TaskDialog(
         if (!valid || saving) return
         saving = true
         // A tag that was typed but not confirmed with Enter counts too
-        val allTags = (tags + pendingTag.trim()).filter { it.isNotEmpty() }.distinct()
+        val allTags = cleanContextTags(tags + pendingTag)
         val input = TaskInput(title.trim(), allTags, note, status.takeIf { !repeats }, rule)
         scope.launch {
             failure = onSave(input).exceptionOrNull()?.message

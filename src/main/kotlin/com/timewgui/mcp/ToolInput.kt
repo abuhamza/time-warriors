@@ -73,9 +73,6 @@ class ToolInput(private val json: JsonObject?, private val zone: TimeZone, priva
     fun fields(name: String): ToolInput? =
         read(name, "an object, such as { … }") { value -> (value as? JsonObject)?.let { ToolInput(it, zone, "$path$name.") } }
 
-    /** Whether the field is given as null, for fields where that isn't the same as leaving it out. */
-    fun isNull(name: String): Boolean = json?.get(name) is JsonNull
-
     /** The [value] that was read from the field [name], which must be given. */
     fun <T : Any> required(name: String, value: T?): T = value ?: throw ToolError("$path$name is missing.")
 
@@ -122,14 +119,9 @@ internal fun choicesField(description: String, choices: Collection<String>): Jso
 
 internal fun numberField(description: String, min: Int): JsonObject = field("integer", description) { put("minimum", min) }
 
-/** An object with these [fields]. If [nullable], null means something else than leaving it out. */
-internal fun objectField(
-    description: String, vararg fields: Pair<String, JsonObject>, required: List<String>, nullable: Boolean = false
-): JsonObject = buildJsonObject {
-    put("type", if (nullable) JsonArray(listOf(JsonPrimitive("object"), JsonPrimitive("null"))) else JsonPrimitive("object"))
-    put("description", description)
-    putFields(fields, required)
-}
+/** An object with these [fields]. */
+internal fun objectField(description: String, vararg fields: Pair<String, JsonObject>, required: List<String>): JsonObject =
+    field("object", description) { putFields(fields, required) }
 
 /** A list of objects with these [fields], or with any if there are none. */
 internal fun objectsField(

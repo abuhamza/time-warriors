@@ -19,6 +19,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNotEquals
 import kotlin.test.assertNull
 import kotlin.time.Clock
+import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
@@ -32,6 +33,7 @@ import kotlinx.datetime.toJavaLocalDate
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -45,7 +47,7 @@ class TaskToolsTest {
 
     // The one of the system, as the days of repeating tasks are always stored in that
     private val tz = TimeZone.currentSystemDefault()
-    private val now = LocalDateTime(2026, 12, 28, 15, 0).toInstant(tz)
+    private var now = LocalDateTime(2026, 12, 28, 15, 0).toInstant(tz)
     private val timew = StubTimewCli()
     private val preferences = testPreferences().apply { put(SettingKeys.DEFAULT_CONTEXT_TAGS, """["office"]""") }
     private lateinit var context: ToolContext
@@ -150,7 +152,7 @@ class TaskToolsTest {
         store(docs)
 
         val added = add(
-            mapOf("title" to " Write report ", "context_tags" to listOf(" work ", "", "work", "a b"), "note" to " As is\n"),
+            mapOf("title" to "\n Write\r\nre\tport ", "context_tags" to listOf(" work ", "", "work", "a b"), "note" to " As is\n"),
             mapOf("title" to "Docs", "status" to "in_progress")
         )
 
@@ -158,14 +160,14 @@ class TaskToolsTest {
         assertEquals(docs, old)
         assertEquals(
             Task(
-                report.id, "Write report", "task:write-report", listOf("work", "a b"), note = " As is\n",
+                report.id, "Write re port", "task:write-re-port", listOf("work", "a b"), note = " As is\n",
                 createdAt = now.toEpochMilliseconds(), sortOrder = 1
             ),
             report
         )
         assertEquals("task:docs-2" to TaskStatus.IN_PROGRESS, second.tag to second.status)
         assertEquals(listOf<String?>(report.id, second.id), added.strings("id"))
-        assertEquals(listOf<String?>("Write report", "Docs"), added.strings("title"))
+        assertEquals(listOf<String?>("Write re port", "Docs"), added.strings("title"))
         assertEquals(listOf<String?>("0", "0"), added.strings("tracked_minutes"))
     }
 
@@ -319,16 +321,52 @@ class TaskToolsTest {
     }
 
     @Test
-    fun `a rule stays unless it is given, and null removes it`() {
+    fun `a rule stays unless one is given, also with null`() {
+        store(docs, standup)
+
+        assertNotEquals(JsonNull, update(mapOf("id" to "standup", "title" to "Daily", "repeat" to null)).single()["repeat"])
+        assertEquals(listOf(docs, standup.copy(title = "Daily")), tasks())
+        assertContains(refusedChange(mapOf("id" to "standup", "repeat" to null)), "tasks[0].id: Nothing to change.")
+    }
+
+    @Test
+    fun `a repeating task ends with today as its last day`() {
         store(standup, yesterdays, todays)
+        timew.exportResult = Result.success(
+            listOf(entry(30, "team", "task:standup"), Interval(2, now - 25.hours, now - 24.hours, listOf("team", "task:standup")))
+        )
+        fun minutes() = answer("list_tasks").list("tasks").associate { it.string("id") to it.string("tracked_minutes") }
+        fun tasksOfEntries() = answer("list_entries", "from" to "2026-12-27", "to" to "2026-12-28").list("entries").map { it["task"] }
+        val minutesBefore = minutes()
+        val tasksBefore = tasksOfEntries()
+        assertEquals(mapOf<String?, String?>("standup" to "90", "yesterday" to "60", "today" to "30"), minutesBefore)
 
-        assertNotEquals(JsonNull, update(mapOf("id" to "standup", "title" to "Daily")).single()["repeat"])
-        assertEquals(standup.recurrenceRule, task("standup").recurrenceRule)
+        update(mapOf("id" to "standup", "repeat" to mapOf("frequency" to "daily", "until" to "2026-12-28")))
 
-        val ordinary = update(mapOf("id" to "standup", "repeat" to null, "status" to "done")).single()
-        assertEquals(listOf<String?>(null, "done"), listOf(ordinary.string("repeat"), ordinary.string("status")))
-        assertNull(task("standup").recurrenceRule)
         assertEquals(listOf(yesterdays, todays), tasks().drop(1))
+        assertEquals(minutesBefore, minutes())
+        assertEquals(tasksBefore, tasksOfEntries())
+        now += 24.hours
+        assertEquals(minutesBefore, minutes())
+        assertEquals(listOf(yesterdays, todays), tasks().drop(1))
+    }
+
+    @Test
+    fun `a new count must leave a task to create`() {
+        store(standup, yesterdays, todays)
+        fun change(frequency: String, count: Int) = mapOf("id" to "standup", "repeat" to mapOf("frequency" to frequency, "count" to count))
+
+        for (count in 1..2) assertEquals(
+            "tasks[0].repeat.count: It has already created 2 of its tasks, which count too. Give a higher number, or until to end it.",
+            refusedChange(change("daily", count))
+        )
+        update(change("daily", 3))
+        assertEquals(3, task("standup").recurrenceRule?.maxOccurrences)
+
+        // The same rule again changes nothing, also once it has ended
+        store(standup.copy(recurrenceRule = task("standup").recurrenceRule), day("26", 26), yesterdays, todays)
+        update(change("daily", 3))
+        assertContains(refusedChange(change("weekdays", 3)), "already created 3 of its tasks")
     }
 
     @Test
@@ -466,6 +504,10 @@ class TaskToolsTest {
         val task = delete("docs").single()
 
         assertEquals("restore[1]: This isn't a valid task.", refusal("add_tasks", "restore" to listOf(task, task - "tag")))
+        assertEquals(
+            "restore[0]: The title is blank.", refusal("add_tasks", "restore" to listOf(task + ("title" to JsonPrimitive(""))))
+        )
+        assertContains(refusal("add_tasks", "restore" to listOf(task + ("tag" to JsonPrimitive("work")))), "restore[0]: The tag \"work\"")
         assertContains(refusal("add_tasks", "restore" to listOf("docs")), "restore must be a list of objects")
     }
 

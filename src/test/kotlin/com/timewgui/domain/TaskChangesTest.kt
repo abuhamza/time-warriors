@@ -77,21 +77,6 @@ class TaskChangesTest {
     }
 
     @Test
-    fun `a task that stops repeating is an ordinary one`() {
-        val current = RecurrenceEngine.generateInstance(template, today)
-        val stops = TaskEdit(stopsRepeating = true, status = TaskStatus.DONE)
-
-        val tasks = listOf(template, current).withEdit("t", stops, now = 5)
-
-        val ordinary = template.copy(recurrenceRule = null, status = TaskStatus.DONE, completedAt = 5)
-        assertEquals(listOf(ordinary, current), tasks)
-        assertEquals(tasks, tasks.withTasksForToday(today))
-        // Its task for today is no longer part of it
-        assertEquals(listOf(current), tasks.withoutTask("t", today))
-        assertEquals(listOf(task), listOf(task).withEdit("1", TaskEdit(stopsRepeating = true), now = 5))
-    }
-
-    @Test
     fun `deleting a repeating task keeps its earlier days`() {
         val yesterday = RecurrenceEngine.generateInstance(template, today.minusDays(1))
         val done = RecurrenceEngine.generateInstance(template, today).copy(status = TaskStatus.DONE)
@@ -132,6 +117,25 @@ class TaskChangesTest {
         assertEquals(0, refused(listOf(other.copy(tag = "task:standup")), current).first)
         assertEquals(0, refused(listOf(current), template.copy(id = "u")).first)
         assertEquals(0, refused(listOf(current), current.copy(id = "3", recurrenceTemplateId = "u")).first)
+    }
+
+    @Test
+    fun `only what the app could have stored comes back`() {
+        fun refused(task: Task) = assertFailsWith<TaskRestoreException> { emptyList<Task>().withRestored(listOf(task)) }.message
+
+        assertEquals("The title is blank.", refused(task.copy(title = " ")))
+        for (tag in listOf("", "work", "task:My task", "task:a_b")) {
+            assertEquals("The tag \"$tag\" isn't one that TimewGUI gives a task.", refused(task.copy(tag = tag)))
+        }
+        // A title without any letter from a to z, a second one of these, and a cut one
+        val tasks = listOf("متابعة", "مراجعة", "a".repeat(49) + " b", "Fix bug").fold(emptyList<Task>()) { tasks, title -> tasks.withNew(title) }
+        assertEquals(listOf("task:", "task:-2"), tasks.take(2).map { it.tag })
+        assertEquals(tasks, emptyList<Task>().withRestored(tasks))
+    }
+
+    @Test
+    fun `context tags are trimmed, and blank and double ones left out`() {
+        assertEquals(listOf("a b", "work"), cleanContextTags(listOf(" a b ", "", "work", " ", "a b")))
     }
 
     @Test

@@ -21,8 +21,6 @@ data class TaskEdit(
     val status: TaskStatus? = null,
     /** Only for a repeating task. */
     val rule: RecurrenceRule? = null,
-    /** Makes a repeating task an ordinary one, which can have a [status]. Its tasks for single days stay. */
-    val stopsRepeating: Boolean = false,
 )
 
 class TaskGoneException : Exception("This task was deleted in the meantime.")
@@ -39,6 +37,12 @@ fun taskTag(title: String): String {
         .take(50)
     return "task:$slug"
 }
+
+/** What [taskTag] makes, if need be with a number. All versions of the app have built it like this. */
+private val TASK_TAG = Regex("task:[a-z0-9-]*")
+
+/** The context tags of a task as they are stored: trimmed, without blank ones and each only once. */
+fun cleanContextTags(tags: List<String>): List<String> = tags.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
 
 /** Adds a task, or with a [rule] a repeating one, whose task for today comes from [withTasksForToday]. */
 fun List<Task>.withNewTask(
@@ -62,14 +66,14 @@ fun List<Task>.withNewTask(
 /** Changes only what [edit] names. Throws a [TaskGoneException], or an [IllegalArgumentException] if the task can't have it. */
 fun List<Task>.withEdit(id: String, edit: TaskEdit, now: Long): List<Task> {
     val task = find { it.id == id } ?: throw TaskGoneException()
-    val repeats = task.recurrenceRule != null && !edit.stopsRepeating
+    val repeats = task.recurrenceRule != null
     require(edit.rule == null || repeats) { "“${task.title}” doesn't repeat. Only a new task can be made a repeating one." }
     require(edit.status == null || !repeats) { "“${task.title}” is a repeating task. Only its tasks for single days have a state." }
     val edited = task.copy(
         title = edit.title ?: task.title,
         contextTags = edit.contextTags ?: task.contextTags,
         note = edit.note ?: task.note,
-        recurrenceRule = if (repeats) edit.rule ?: task.recurrenceRule else null,
+        recurrenceRule = edit.rule ?: task.recurrenceRule,
     )
     val changed = if (edit.status == null || edit.status == task.status) edited else edited.moved(edit.status, now)
     return map { if (it.id == id) changed else it }
@@ -83,18 +87,18 @@ fun List<Task>.withStarted(id: String, now: Long): List<Task> =
 /** Removes a task, and with a repeating one also its tasks from [today] on. */
 fun List<Task>.withoutTask(id: String, today: LocalDate): List<Task> {
     val todayStart = RecurrenceEngine.startOfDay(today)
-    // Not if it once repeated: then its tasks for single days are no longer part of it
-    val repeats = any { it.id == id && it.recurrenceRule != null }
-    return filterNot {
-        it.id == id || (repeats && it.recurrenceTemplateId == id && (it.scheduledDate == null || it.scheduledDate >= todayStart))
-    }
+    return filterNot { it.id == id || (it.recurrenceTemplateId == id && (it.scheduledDate == null || it.scheduledDate >= todayStart)) }
 }
 
 /**
  * Puts [deleted] tasks back, unchanged and last. Throws a [TaskRestoreException] if one has the ID of another task, or
- * the tag of an unrelated one, whose time it would then get.
+ * the tag of an unrelated one, whose time it would then get. Also if the app can't have stored it.
  */
 fun List<Task>.withRestored(deleted: List<Task>): List<Task> = deleted.foldIndexed(this) { index, tasks, task ->
+    if (task.title.isBlank()) throw TaskRestoreException(index, "The title is blank.")
+    if (!TASK_TAG.matches(task.tag)) {
+        throw TaskRestoreException(index, "The tag \"${task.tag}\" isn't one that TimewGUI gives a task.")
+    }
     if (tasks.any { it.id == task.id }) throw TaskRestoreException(index, "A task with the ID ${task.id} already exists.")
     tasks.find { it.tag == task.tag && it.seriesId != task.seriesId }?.let {
         throw TaskRestoreException(index, "The tag ${task.tag} belongs to another task by now, “${it.title}”.")

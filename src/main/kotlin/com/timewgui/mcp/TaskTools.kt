@@ -4,6 +4,7 @@ import com.timewgui.domain.RecurrenceEngine
 import com.timewgui.domain.TaskEdit
 import com.timewgui.domain.TaskGoneException
 import com.timewgui.domain.TaskRestoreException
+import com.timewgui.domain.cleanContextTags
 import com.timewgui.domain.dateOf
 import com.timewgui.domain.model.RecurrenceEndType
 import com.timewgui.domain.model.RecurrenceFrequency
@@ -86,9 +87,9 @@ internal fun Server.addTaskTools(context: ToolContext) {
                 "note" to textField("Replaces the note. An empty text removes it."),
                 "status" to choiceField("The new status. Not for a repeating task, only for its tasks for single days.", STATUSES.keys),
                 "repeat" to repeatField(
-                    "Replaces the whole rule of a repeating task. Leave it out to keep the rule. null ends it: the task " +
-                        "becomes an ordinary one. Only a new task can be made a repeating one.",
-                    nullable = true
+                    "Replaces the whole rule of a repeating task. Leave it out to keep the rule. To end a repeating task, " +
+                        "give the same rule without count and with until as the last day, today at the earliest: it and " +
+                        "its earlier days stay. Only a new task can be made a repeating one."
                 ),
                 required = listOf("id")
             ),
@@ -102,14 +103,13 @@ internal fun Server.addTaskTools(context: ToolContext) {
     ) { context.deleteTask(it) }
 }
 
-private fun repeatField(description: String, nullable: Boolean = false) = objectField(
+private fun repeatField(description: String) = objectField(
     "$description Without until and count it never ends; give at most one of them.",
     "frequency" to choiceField("weekdays is Monday to Friday, weekly is on certain days of the week.", FREQUENCIES.keys),
     "days" to choicesField("The days for weekly, at least one. Not for the others.", DAYS.keys),
     "until" to dateField("The last day, such as 2027-01-31."),
-    "count" to numberField("After how many tasks it ends.", min = 1),
-    required = listOf("frequency"),
-    nullable = nullable
+    "count" to numberField("After how many tasks it ends, counting those it has already created.", min = 1),
+    required = listOf("frequency")
 )
 
 private suspend fun ToolContext.addTasks(input: ToolInput): JsonObject {
@@ -125,7 +125,7 @@ private suspend fun ToolContext.addTasks(input: ToolInput): JsonObject {
 }
 
 private suspend fun ToolContext.addNew(inputs: List<ToolInput>, time: CallTime): JsonObject {
-    val defaultTags = settings.defaultContextTags.cleaned()
+    val defaultTags = cleanContextTags(settings.defaultContextTags)
     val adds = inputs.map { it.newTask(defaultTags, time) }
     val today = time.today.toJavaLocalDate()
     var added = emptyList<Task>()
@@ -186,8 +186,7 @@ private fun changeOf(input: ToolInput): Change {
         contextTags = input.contextTags(),
         note = input.text("note"),
         status = input.choice("status", STATUSES),
-        rule = input.rule(),
-        stopsRepeating = input.isNull("repeat")
+        rule = input.rule()
     )
     if (edit == TaskEdit()) {
         throw input.refusal("id", "Nothing to change. Give at least one of title, context_tags, note, status and repeat.")
@@ -209,7 +208,14 @@ private fun List<Task>.with(change: Change, time: CallTime): List<Task> {
             field, e.message + template?.let { " This is only its task for one day. The repeating task has the ID ${it.id}." }.orEmpty()
         )
     }
-    newRule?.let { change.input.requireNotOver(it, time.today) }
+    if (newRule != null) {
+        change.input.requireNotOver(newRule, time.today)
+        val created = count { it.recurrenceTemplateId == task.id }
+        if (newRule.maxOccurrences != null && newRule.maxOccurrences <= created) throw change.input.refusal(
+            "repeat.count",
+            "It has already created $created of its tasks, which count too. Give a higher number, or until to end it."
+        )
+    }
     return changed
 }
 
@@ -231,13 +237,11 @@ private suspend fun ToolContext.changedTasks(name: String, changed: List<Task>, 
     }
 }
 
-private fun ToolInput.title(): String? =
-    text("title")?.trim()?.also { if (it.isEmpty()) throw refusal("title", "A task needs a title.") }
+/** In a single line, as in the app. */
+private fun ToolInput.title(): String? = text("title")?.replace(Regex("\\R|\t"), " ")?.trim()
+    ?.also { if (it.isEmpty()) throw refusal("title", "A task needs a title.") }
 
-private fun ToolInput.contextTags(): List<String>? = texts("context_tags")?.cleaned()
-
-/** As the app's dialog does it. */
-private fun List<String>.cleaned(): List<String> = map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+private fun ToolInput.contextTags(): List<String>? = texts("context_tags")?.let(::cleanContextTags)
 
 private fun ToolInput.rule(): RecurrenceRule? {
     val repeat = fields("repeat") ?: return null
