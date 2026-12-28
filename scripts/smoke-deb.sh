@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Install a built .deb and check that the app opens its window under Xvfb.
+# Install a built .deb and check that it answers as an MCP server and opens its window under Xvfb.
 # Installs packages system-wide, so it only runs when CI=true.
 # Usage: CI=true bash scripts/smoke-deb.sh <deb>
 
@@ -27,6 +27,9 @@ fi
 
 $SUDO apt-get update
 $SUDO env DEBIAN_FRONTEND=noninteractive apt-get install -y "$DEB" xvfb x11-utils
+
+# Before there is a display, which the server must not need
+python3 "$(dirname "$0")/smoke-mcp.py" /opt/timewgui/bin/TimewGUI
 
 WORK=$(mktemp -d)
 APP_LOG="$WORK/app.log"

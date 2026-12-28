@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Check that a packaged TimewGUI answers as an MCP server over stdin and stdout.
 
-Runs on temporary data, never on the user's own.
+Also that it has all its tools, refuses get_status while AI access is off, and doesn't load the window.
+Runs on temporary data, never on the user's own. Doesn't need timew.
 Usage: python3 scripts/smoke-mcp.py <launcher>
 """
 
@@ -18,6 +19,15 @@ from pathlib import Path
 ANSWER_SECONDS = 30
 EXIT_SECONDS = 10
 
+TOOLS = {
+    "get_status", "list_entries", "analyze_time", "list_tasks",
+    "start_timer", "stop_timer", "add_entry", "edit_entry", "delete_entry",
+    "add_tasks", "update_tasks", "delete_task",
+}
+
+CLASS_LOG = "classes.log"
+WINDOW_CLASSES = ("androidx.compose.", "org.jetbrains.skiko.", "java.awt.", "com.timewgui.viewmodel.")
+
 
 class SmokeError(Exception):
     pass
@@ -32,8 +42,14 @@ def isolated_environment(home):
     env.pop("WAYLAND_DISPLAY", None)
     env["HOME"] = env["USERPROFILE"] = str(home)
     env["TIMEWARRIORDB"] = str(database)
-    # On Linux, Java takes the home directory from the account, not from HOME
-    env["JAVA_TOOL_OPTIONS"] = f'"-Duser.home={home}" "-Djava.util.prefs.userRoot={home}"'
+    env["JAVA_TOOL_OPTIONS"] = " ".join([
+        # On Linux, Java takes the home directory from the account, not from HOME
+        f'"-Duser.home={home}"',
+        # Only Linux knows this one. Elsewhere the server reads the AI access setting of the current user.
+        f'"-Djava.util.prefs.userRoot={home}"',
+        # Relative to the working directory: -Xlog takes the colon in a Windows path for a separator
+        f"-Xlog:class+load:file={CLASS_LOG}:none",
+    ])
     return env
 
 
@@ -110,36 +126,67 @@ def check(process, started):
     if info.get("name") != "timewgui":
         raise SmokeError(f"unexpected serverInfo: {info}")
     client.send({"method": "notifications/initialized"})
-    tools = client.request(2, "tools/list", {}).get("tools")
-    if not tools:
-        raise SmokeError("the tool list is missing")
+    check_tools(client.request(2, "tools/list", {}))
+    check_access_is_off(client.request(3, "tools/call", {"name": "get_status", "arguments": {}}))
     client.close()
-    names = ", ".join(tool["name"] for tool in tools)
-    print(f"OK: timewgui {info.get('version')} answered after {startup:.2f} s, tools: {names}")
+    return f"timewgui {info.get('version')} answered after {startup:.2f} s"
+
+
+def check_tools(result):
+    names = {tool["name"] for tool in result.get("tools", [])}
+    if names != TOOLS:
+        raise SmokeError(f"wrong tools: missing {sorted(TOOLS - names)}, unexpected {sorted(names - TOOLS)}")
+
+
+def check_access_is_off(result):
+    content = result.get("content") or [{}]
+    text = content[0].get("text", "")
+    if result.get("isError") is not True or not text.startswith("AI access is off"):
+        raise SmokeError(f"get_status wasn't refused, although AI access is off by default: {result}")
+
+
+def check_loaded_classes(log):
+    if not log.is_file():
+        raise SmokeError("Java didn't log the classes it loaded")
+    # Each line is like `java.lang.Object source: jrt:/java.base`
+    classes = [line.split(" ", 1)[0] for line in log.read_text(errors="replace").splitlines()]
+    if not any(name.startswith("com.timewgui.") for name in classes):
+        raise SmokeError(f"the log of {len(classes)} loaded classes has none of TimewGUI")
+    unwanted = [name for name in classes if name.startswith(WINDOW_CLASSES)]
+    if unwanted:
+        raise SmokeError(f"the server loads {len(unwanted)} classes of the window, first {', '.join(unwanted[:5])}")
+    return len(classes)
 
 
 def main():
     if len(sys.argv) != 2:
         sys.exit(f"Usage: {sys.argv[0]} <launcher>")
+    launcher = os.path.abspath(sys.argv[1])  # The server gets another working directory
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as directory:
         home = Path(directory)
         with open(home / "stderr.log", "w+b") as log:
             started = time.monotonic()
             process = subprocess.Popen(
-                [sys.argv[1], "--mcp"],
+                [launcher, "--mcp"],
                 stdin=subprocess.PIPE,
                 stdout=subprocess.PIPE,
                 stderr=log,
+                cwd=home,
                 env=isolated_environment(home),
             )
             try:
-                check(process, started)
+                try:
+                    answer = check(process, started)
+                finally:
+                    process.kill()  # Does nothing if it has ended
+                    process.wait()
+                loaded = check_loaded_classes(home / CLASS_LOG)
             except SmokeError as error:
-                process.kill()
-                process.wait()
                 log.seek(0)
                 print(f"--- stderr\n{log.read().decode(errors='replace')}", file=sys.stderr)
                 sys.exit(f"ERROR: {error}")
+    print(f"OK: {answer}, has its {len(TOOLS)} tools, refuses get_status while AI access is off, "
+          f"and loads none of the window among {loaded} classes")
 
 
 if __name__ == "__main__":
