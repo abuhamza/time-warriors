@@ -1,0 +1,250 @@
+package com.timewgui.mcp
+
+import com.timewgui.domain.cli.TimewException
+import com.timewgui.domain.settings.SettingKeys
+import com.timewgui.domain.settings.StoredSettings
+import io.mockk.every
+import io.mockk.mockk
+import io.modelcontextprotocol.kotlin.sdk.server.Server
+import io.modelcontextprotocol.kotlin.sdk.types.ToolAnnotations
+import io.modelcontextprotocol.kotlin.sdk.types.ToolSchema
+import java.io.ByteArrayOutputStream
+import java.io.IOException
+import java.io.PrintStream
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.prefs.BackingStoreException
+import java.util.prefs.Preferences
+import kotlin.coroutines.cancellation.CancellationException
+import kotlin.test.Test
+import kotlin.test.assertContains
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
+import kotlin.test.assertNotEquals
+import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+
+class McpServerTest {
+
+    private val refusal = "AI access is off. Turn it on in TimewGUI under Settings, AI access."
+
+    private fun Server.probe(
+        context: ToolContext, kind: ToolKind = ToolKind.LOOK, input: ToolSchema = ToolSchema(),
+        run: suspend (ToolInput) -> JsonElement
+    ) = tool(context, "probe", kind, "For tests.", input, run)
+
+    private fun test(block: suspend () -> Unit) = runBlocking { withTimeout(30.seconds) { block() } }
+
+    @Test
+    fun `tools are listed but refuse while access is off`() = test {
+        val ran = AtomicBoolean()
+        val context = testContext(settings = testPreferences(aiAccess = false).let { StoredSettings { it } })
+        val client = testClient(context) {
+            for (kind in ToolKind.entries) {
+                tool(context, "probe_$kind", kind, "For tests.", ToolSchema()) {
+                    ran.set(true)
+                    JsonPrimitive("done")
+                }
+            }
+        }
+
+        val tools = client.listTools().tools.map { it.name }
+        assertContains(tools, "get_status")
+        // Whatever the input is, the refusal comes first
+        for (arguments in listOf(emptyMap(), mapOf("unknown" to "x"))) {
+            for (name in tools) {
+                val answer = client.callTool(name, arguments)
+                assertEquals(true, answer.isError, name)
+                assertEquals(refusal, answer.text, name)
+            }
+        }
+        assertFalse(ran.get())
+    }
+
+    @Test
+    fun `turning access off works during a session`() = test {
+        val preferences = testPreferences()
+        val client = testClient(testContext(settings = StoredSettings { preferences }))
+        assertNotEquals(true, client.callTool("get_status", emptyMap()).isError)
+
+        preferences.putBoolean(SettingKeys.AI_ACCESS, false)
+
+        assertEquals(refusal, client.callTool("get_status", emptyMap()).text)
+    }
+
+    @Test
+    fun `unreadable settings count as off`() = test {
+        val notFetched = mockk<Preferences> {
+            every { sync() } throws BackingStoreException("locked")
+            every { getBoolean(any(), any()) } returns true
+        }
+        val notRead = mockk<Preferences> {
+            every { sync() } returns Unit
+            every { getBoolean(any(), any()) } throws IllegalStateException("removed")
+        }
+        for (settings in listOf(StoredSettings { notFetched }, StoredSettings { notRead }, StoredSettings { null })) {
+            val client = testClient(testContext(settings = settings))
+            assertEquals(refusal, client.callTool("get_status", emptyMap()).text)
+        }
+    }
+
+    @Test
+    fun `a result is one compact text`() = test {
+        val context = testContext()
+        val client = testClient(context) {
+            probe(context) { buildJsonObject { put("title", "a b"); put("minutes", 5) } }
+        }
+
+        val answer = client.callTool("probe", emptyMap())
+
+        assertNotEquals(true, answer.isError)
+        assertEquals("""{"title":"a b","minutes":5}""", answer.text)
+    }
+
+    @Test
+    fun `tools say what they may do`() = test {
+        val context = testContext()
+        val client = testClient(context) {
+            for (kind in ToolKind.entries) tool(context, "$kind", kind, "For tests.", ToolSchema()) { JsonPrimitive("") }
+        }
+
+        val hints = client.listTools().tools.associate { it.name to it.annotations }
+
+        assertEquals(ToolAnnotations(readOnlyHint = true, destructiveHint = false, openWorldHint = false), hints["LOOK"])
+        assertEquals(ToolAnnotations(readOnlyHint = false, destructiveHint = false, openWorldHint = false), hints["CHANGE"])
+        assertEquals(ToolAnnotations(readOnlyHint = false, destructiveHint = true, openWorldHint = false), hints["DESTRUCTIVE"])
+    }
+
+    @Test
+    fun `the AI is told how to work with the data`() = test {
+        assertEquals(
+            "TimewGUI tracks the user's working time and tasks. Look before you change anything. Use existing tags. " +
+                "Ask before you delete. Times are local. A gap between entries may be a break: ask, don't assume. " +
+                "When you mention the overtime balance, also mention workdays without tracked time. If absence.io is on, " +
+                "these may be absences that haven't been synced yet.",
+            testClient(testContext()).serverInstructions
+        )
+    }
+
+    @Test
+    fun `wrong input is refused before the tool runs`() = test {
+        val ran = AtomicBoolean()
+        val context = testContext()
+        val client = testClient(context) {
+            probe(context, input = ToolSchema(properties = buildJsonObject { put("note", buildJsonObject { put("type", "string") }) })) {
+                ran.set(true)
+                JsonPrimitive("done")
+            }
+        }
+
+        val answer = client.callTool("probe", mapOf("nota" to "x"))
+
+        assertEquals(true, answer.isError)
+        assertEquals("nota is not a known field. Known fields: note.", answer.text)
+        assertFalse(ran.get())
+    }
+
+    @Test
+    fun `expected failures say what is wrong`() = test {
+        val failures = listOf<() -> Nothing>(
+            { throw ToolError("No entry starts then.") },
+            { throw TimewException("timew stop failed: There is no active time tracking.") },
+            { Result.failure<Nothing>(IOException("Your tasks can't be saved.")).orToolError() },
+        )
+        val context = testContext()
+        for ((fail, message) in failures.zip(
+            listOf("No entry starts then.", "timew stop failed: There is no active time tracking.", "Your tasks can't be saved.")
+        )) {
+            val answer = testClient(context) { probe(context) { fail() } }.callTool("probe", emptyMap())
+            assertEquals(true, answer.isError)
+            assertEquals(message, answer.text)
+        }
+    }
+
+    @Test
+    fun `an unexpected error doesn't show details`() = test {
+        val context = testContext()
+        for (error in listOf(IllegalStateException("secret"), StackOverflowError("secret"))) {
+            val client = testClient(context) { probe(context) { throw error } }
+
+            val (answer, log) = withStderr { client.callTool("probe", emptyMap()) }
+
+            assertEquals(true, answer.isError)
+            assertEquals("Something went wrong in TimewGUI.", answer.text)
+            assertContains(log, "probe")
+            assertContains(log, "secret")
+        }
+    }
+
+    @Test
+    fun `a tool that runs out of its own time answers`() = test {
+        val context = testContext()
+        val client = testClient(context) {
+            probe(context) { withTimeout(1) { CompletableDeferred<JsonElement>().await() } }
+        }
+
+        val (answer, _) = withStderr { client.callTool("probe", emptyMap()) }
+
+        assertEquals("Something went wrong in TimewGUI.", answer.text)
+    }
+
+    private suspend fun <T> withStderr(block: suspend () -> T): Pair<T, String> {
+        val original = System.err
+        val written = ByteArrayOutputStream()
+        System.setErr(PrintStream(written, true))
+        try {
+            return block() to written.toString()
+        } finally {
+            System.setErr(original)
+        }
+    }
+
+    @Test
+    fun `a started change is finished when the client leaves`() = test {
+        for (kind in listOf(ToolKind.CHANGE, ToolKind.DESTRUCTIVE)) {
+            val firstStep = CompletableDeferred<Unit>()
+            val mayGoOn = CompletableDeferred<Unit>()
+            val secondStep = CompletableDeferred<Unit>()
+            val context = testContext()
+            val client = testClient(context) {
+                probe(context, kind) {
+                    firstStep.complete(Unit)
+                    mayGoOn.await()
+                    secondStep.complete(Unit)
+                    JsonPrimitive("done")
+                }
+            }
+            runBlocking {
+                val call = async { runCatching { client.callTool("probe", emptyMap()) } }
+                firstStep.await()
+                client.close()
+                assertTrue(call.await().isFailure)
+
+                val end = async { context.changes.awaitEnd() }
+                assertFalse(end.isCompleted)
+                mayGoOn.complete(Unit)
+                end.await()
+            }
+            assertTrue(secondStep.isCompleted)
+        }
+    }
+
+    @Test
+    fun `no change starts once the process is about to end`() = test {
+        val changes = RunningChanges()
+        changes.awaitEnd()
+        val ran = AtomicBoolean()
+
+        assertFailsWith<CancellationException> { changes.runToEnd { ran.set(true) } }
+
+        assertFalse(ran.get())
+    }
+}

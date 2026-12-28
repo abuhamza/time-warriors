@@ -35,6 +35,8 @@ dependencies {
     testImplementation(kotlin("test"))
     testImplementation("io.mockk:mockk:1.13.16")
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.11.0")
+    testImplementation("io.modelcontextprotocol:kotlin-sdk-client:0.17.0")
+    testImplementation("io.modelcontextprotocol:kotlin-sdk-testing:0.17.0")
 }
 
 // The version the app shows in its sidebar
