@@ -19,6 +19,7 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -69,3 +70,8 @@ internal val TaskStatus.label: String get() = name.lowercase()
 internal fun List<String>.toJson(): JsonArray = mapToJson { JsonPrimitive(it) }
 
 internal fun <T> List<T>.mapToJson(transform: (T) -> JsonElement) = JsonArray(map(transform))
+
+/** For tools that also have an answer without the [tasks]. */
+internal fun JsonObjectBuilder.putReasonIfUnavailable(tasks: Result<List<Task>>) {
+    tasks.onFailure { put("tasks_unavailable", it.message ?: "Your tasks couldn't be read.") }
+}

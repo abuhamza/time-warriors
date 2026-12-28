@@ -15,6 +15,7 @@ import com.timewgui.domain.timeByTask
 import com.timewgui.domain.timerTags
 import com.timewgui.domain.withEdit
 import com.timewgui.domain.withNewTask
+import com.timewgui.domain.withStarted
 import com.timewgui.domain.withTasksForToday
 import com.timewgui.domain.withoutTask
 import java.io.File
@@ -155,11 +156,7 @@ class TaskViewModel(
             timewCli.start(tags = task.timerTags())
                 .onSuccess {
                     lastStartedTaskId = task.id
-                    launchChange { tasks ->
-                        // The task may have been finished or deleted while the timer started
-                        if (tasks.none { it.id == task.id && it.status == TaskStatus.TODO }) tasks
-                        else tasks.withEdit(task.id, TaskEdit(status = TaskStatus.IN_PROGRESS), System.currentTimeMillis())
-                    }
+                    launchChange { it.withStarted(task.id, System.currentTimeMillis()) }
                     timerViewModel.refreshActiveState()
                 }
                 .onFailure { e ->

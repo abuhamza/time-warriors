@@ -20,13 +20,10 @@ import com.timewgui.domain.model.sumDurations
 import com.timewgui.domain.settings.StoredSettings
 import com.timewgui.domain.taskOf
 import com.timewgui.domain.timeByTask
-import com.timewgui.domain.withTasksForToday
 import io.modelcontextprotocol.kotlin.sdk.server.Server
 import io.modelcontextprotocol.kotlin.sdk.types.ToolSchema
 import kotlin.time.Duration
 import kotlin.time.Instant
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import kotlinx.datetime.DatePeriod
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
@@ -34,7 +31,6 @@ import kotlinx.datetime.TimeZone
 import kotlinx.datetime.daysUntil
 import kotlinx.datetime.minus
 import kotlinx.datetime.toInstant
-import kotlinx.datetime.toJavaLocalDate
 import kotlinx.datetime.toLocalDateTime
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonNull
@@ -132,13 +128,6 @@ internal fun Server.addLookTools(context: ToolContext) {
     tool(context, "list_tasks", ToolKind.LOOK, LIST_TASKS, inputSchema("status" to status)) { input ->
         context.taskList(input.text("status")?.let(::statusOf))
     }
-}
-
-/** When a tool was called. Taken once, so that everything in its answer fits together. */
-private class CallTime(context: ToolContext) {
-    val now: Instant = context.clock.now()
-    val tz: TimeZone = context.zone()
-    val today: LocalDate = now.toLocalDateTime(tz).date
 }
 
 private suspend fun ToolContext.status(): JsonObject {
@@ -330,26 +319,4 @@ private fun ToolInput.range(): ClosedRange<LocalDate> {
     val to = required("to", date("to"))
     if (from > to) throw ToolError("from ($from) is after to ($to).")
     return from..to
-}
-
-private suspend fun ToolContext.allEntries(): List<Interval> {
-    database.requireExisting()
-    return timew.exportIntervals().orToolError()
-}
-
-private fun List<Interval>.running(): Interval? = find { it.isActive }
-
-private suspend fun ToolContext.readTasks(): Result<List<Task>> = withContext(Dispatchers.IO) { tasks.read() }
-
-/** Stores the tasks that repeating ones still have to create for [today], since the app may be closed. */
-private suspend fun ToolContext.tasksWithToday(today: LocalDate): List<Task> {
-    val stored = readTasks().orToolError()
-    val day = today.toJavaLocalDate()
-    return if (stored.withTasksForToday(day) == stored) stored
-    else tasks.change { it.withTasksForToday(day) }.orToolError()
-}
-
-/** For tools that also have an answer without the [tasks]. */
-private fun JsonObjectBuilder.putReasonIfUnavailable(tasks: Result<List<Task>>) {
-    tasks.onFailure { put("tasks_unavailable", it.message ?: "Your tasks couldn't be read.") }
 }

@@ -84,13 +84,15 @@ internal fun inputSchema(vararg fields: Pair<String, JsonObject>, required: List
 
 internal fun dateField(description: String): JsonObject = field("string", description) { put("format", "date") }
 
+internal fun textField(description: String): JsonObject = field("string", description)
+
 internal fun textsField(description: String): JsonObject =
     field("array", description) { putJsonObject("items") { put("type", "string") } }
 
 internal fun choiceField(description: String, choices: List<String>): JsonObject =
     field("string", description) { put("enum", JsonArray(choices.map { JsonPrimitive(it) })) }
 
-private fun field(type: String, description: String, more: JsonObjectBuilder.() -> Unit) = buildJsonObject {
+private fun field(type: String, description: String, more: JsonObjectBuilder.() -> Unit = {}) = buildJsonObject {
     put("type", type)
     put("description", description)
     more()

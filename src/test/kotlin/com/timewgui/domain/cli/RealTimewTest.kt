@@ -15,10 +15,22 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 
 /**
- * Runs [TimewCli] against the installed `timew`, on a new database per test. A wrapper script points `timew`
- * at that database, so the developer's own data is never touched, and at UTC, so date ranges mean the same
- * everywhere. Fails, rather than skips, without `timew`.
+ * Writes a script into [dir] that runs the installed `timew` on [database], so the developer's own data is never
+ * touched, and in the time zone [tz], so date ranges mean the same everywhere. Returns its path.
  */
+internal fun realTimew(dir: File, database: File, tz: String = "UTC"): String {
+    val wrapper = File(dir, "timew")
+    wrapper.writeText(
+        "#!/bin/sh\n" +
+            "export TIMEWARRIORDB='${database.path}'\n" +
+            "export TZ=$tz\n" +
+            "exec '${TimewCli.resolveTimewPath()}' \"$@\"\n"
+    )
+    check(wrapper.setExecutable(true))
+    return wrapper.path
+}
+
+/** Runs [TimewCli] against the installed `timew`, on a new database per test. Fails, rather than skips, without `timew`. */
 @Tag("integration")
 class RealTimewTest {
 
@@ -29,17 +41,7 @@ class RealTimewTest {
 
     @BeforeTest
     fun createDatabase() {
-        val database = File(dir, "db").apply { check(mkdir()) }
-        val wrapper = File(dir, "timew").apply {
-            writeText(
-                "#!/bin/sh\n" +
-                    "export TIMEWARRIORDB='${database.path}'\n" +
-                    "export TZ=UTC\n" +
-                    "exec '${TimewCli.resolveTimewPath()}' \"$@\"\n"
-            )
-            check(setExecutable(true))
-        }
-        cli = TimewCli(wrapper.path)
+        cli = TimewCli(realTimew(dir, File(dir, "db").apply { check(mkdir()) }))
     }
 
     @Test

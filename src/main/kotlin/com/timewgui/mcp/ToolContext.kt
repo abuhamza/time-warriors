@@ -1,13 +1,18 @@
 package com.timewgui.mcp
 
 import com.timewgui.domain.cli.TimewCli
+import com.timewgui.domain.model.Interval
+import com.timewgui.domain.model.Task
 import com.timewgui.domain.repository.TaskRepository
 import com.timewgui.domain.settings.StoredSettings
+import com.timewgui.domain.withTasksForToday
 import java.io.File
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Clock
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
+import kotlin.time.Instant
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -18,7 +23,10 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
+import kotlinx.datetime.toJavaLocalDate
+import kotlinx.datetime.toLocalDateTime
 
 /** What the tools work with. */
 class ToolContext(
@@ -30,6 +38,30 @@ class ToolContext(
     val database: TimewDatabase
 ) {
     internal val changes = RunningChanges()
+}
+
+/** When a tool was called. Taken once, so that everything in its answer fits together. */
+internal class CallTime(context: ToolContext) {
+    val now: Instant = context.clock.now()
+    val tz: TimeZone = context.zone()
+    val today: LocalDate = now.toLocalDateTime(tz).date
+}
+
+internal suspend fun ToolContext.allEntries(): List<Interval> {
+    database.requireExisting()
+    return timew.exportIntervals().orToolError()
+}
+
+internal fun List<Interval>.running(): Interval? = find { it.isActive }
+
+internal suspend fun ToolContext.readTasks(): Result<List<Task>> = withContext(Dispatchers.IO) { tasks.read() }
+
+/** Stores the tasks that repeating ones still have to create for [today], since the app may be closed. */
+internal suspend fun ToolContext.tasksWithToday(today: LocalDate): List<Task> {
+    val stored = readTasks().orToolError()
+    val day = today.toJavaLocalDate()
+    return if (stored.withTasksForToday(day) == stored) stored
+    else tasks.change { it.withTasksForToday(day) }.orToolError()
 }
 
 /** Where `timew` keeps its data. Only looks: `timew` itself would ask whether to create it, and wait for an answer. */

@@ -70,6 +70,11 @@ fun List<Task>.withEdit(id: String, edit: TaskEdit, now: Long): List<Task> {
     return map { if (it.id == id) changed else it }
 }
 
+/** For a task whose timer started. It may have been finished or deleted meanwhile, and then stays that way. */
+fun List<Task>.withStarted(id: String, now: Long): List<Task> =
+    if (none { it.id == id && it.status == TaskStatus.TODO }) this
+    else withEdit(id, TaskEdit(status = TaskStatus.IN_PROGRESS), now)
+
 /** Removes a task, and with a repeating one also its tasks from [today] on. */
 fun List<Task>.withoutTask(id: String, today: LocalDate): List<Task> {
     val todayStart = RecurrenceEngine.startOfDay(today)

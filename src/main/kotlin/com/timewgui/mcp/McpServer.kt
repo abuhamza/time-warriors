@@ -69,6 +69,7 @@ internal fun createServer(context: ToolContext): Server = Server(
     INSTRUCTIONS
 ) {
     addLookTools(context)
+    addTimeTools(context)
 }
 
 /** Returns once [transport] is closed and no change is running anymore. */
