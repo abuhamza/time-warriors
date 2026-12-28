@@ -327,6 +327,15 @@ jobs:
           git clone --depth 1 git@github.com:abuhamza/homebrew-tap.git "$RUNNER_TEMP/tap"
           cd "$RUNNER_TEMP/tap"
           mkdir -p Casks
+          # The tap can be ahead of main: the PR of a newer release may still be open.
+          if [[ -e Casks/timewgui.rb ]]; then
+            current=$(sed -nE 's/^  version "(.*)"$/\1/p' Casks/timewgui.rb)
+            newest=$(printf '%s\n' "$current" "$version" | sort -V | tail -n 1)
+            if [[ $newest != "$version" ]]; then
+              echo "::notice::The tap is already at the newer $current."
+              exit 0
+            fi
+          fi
           cp "$cask" Casks/
           git add Casks/timewgui.rb
           if git diff --cached --quiet; then
