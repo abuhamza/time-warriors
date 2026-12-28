@@ -15,7 +15,11 @@ class McpSetupTest {
     private val macApp = "/Applications/My Apps/TimewGUI.app/Contents/MacOS/TimewGUI"
     private val windowsApp = """C:\Program Files\TimewGUI\TimewGUI.exe"""
 
-    private fun setup(executable: String?, db: String? = null, windows: Boolean = false) = McpSetup(executable, db, windows)
+    private fun setup(executable: String?, db: String? = null, windows: Boolean = false) =
+        McpSetup(executable, db?.let { mapOf("TIMEWARRIORDB" to it) }.orEmpty(), windows)
+
+    /** What an app with these variables passes on. */
+    private fun passedOn(vararg variables: Pair<String, String>) = databaseEnvironment(mapOf(*variables)::get)
 
     private fun server(setup: McpSetup): JsonObject =
         Json.parseToJsonElement(setup.otherApps!!).jsonObject.getValue("mcpServers").jsonObject.getValue("timewgui").jsonObject
@@ -70,15 +74,45 @@ class McpSetupTest {
 
     @Test
     fun `a relative database becomes absolute`() {
-        assertEquals(File(System.getProperty("user.dir"), "my time").path, absoluteDatabase("my time"))
-        val absolute = File("time").absolutePath
-        assertEquals(absolute, absoluteDatabase(absolute))
+        val folder = System.getProperty("user.dir")
+        for (name in listOf("TIMEWARRIORDB", "XDG_DATA_HOME", "XDG_CONFIG_HOME")) {
+            assertEquals(mapOf(name to File(folder, "my time").path), passedOn(name to "my time"))
+            val absolute = File("time").absolutePath
+            assertEquals(mapOf(name to absolute), passedOn(name to absolute))
+        }
     }
 
     @Test
-    fun `no database doesn't become the current folder`() {
-        assertNull(absoluteDatabase(null))
-        assertNull(absoluteDatabase(""))
+    fun `an empty variable counts as none and doesn't become the current folder`() {
+        val data = File("data").absolutePath
+        assertEquals(emptyMap(), passedOn())
+        assertEquals(emptyMap(), passedOn("TIMEWARRIORDB" to "", "XDG_DATA_HOME" to "", "XDG_CONFIG_HOME" to ""))
+        assertEquals(mapOf("XDG_DATA_HOME" to data), passedOn("TIMEWARRIORDB" to "", "XDG_DATA_HOME" to data, "XDG_CONFIG_HOME" to ""))
+    }
+
+    @Test
+    fun `the folders for data and settings are passed on, unless there is a TIMEWARRIORDB`() {
+        val (data, config, db) = listOf("data", "config", "time").map { File(it).absolutePath }
+        val both = arrayOf("XDG_DATA_HOME" to data, "XDG_CONFIG_HOME" to config)
+
+        for (one in both) assertEquals(mapOf(one), passedOn(one))
+        assertEquals(mapOf(*both), passedOn(*both))
+        assertEquals(mapOf("TIMEWARRIORDB" to db), passedOn("TIMEWARRIORDB" to db, *both))
+    }
+
+    @Test
+    fun `both setup texts have all variables`() {
+        val setup = McpSetup(linuxApp, mapOf("XDG_DATA_HOME" to "/home/me/my data", "XDG_CONFIG_HOME" to "/home/me/config"), false)
+
+        assertEquals(
+            "claude mcp add --scope user timewgui -e 'XDG_DATA_HOME=/home/me/my data' -e XDG_CONFIG_HOME=/home/me/config -- " +
+                "/opt/timewgui/bin/TimewGUI --mcp",
+            setup.claudeCode
+        )
+        assertEquals(
+            Json.parseToJsonElement("""{"XDG_DATA_HOME": "/home/me/my data", "XDG_CONFIG_HOME": "/home/me/config"}"""),
+            server(setup)["env"]
+        )
     }
 
     @Test
@@ -110,12 +144,6 @@ class McpSetupTest {
             assertEquals(db, server.getValue("env").jsonObject.getValue("TIMEWARRIORDB").jsonPrimitive.content)
             assertNull(server(setup(app))["env"])
         }
-    }
-
-    @Test
-    fun `an empty database counts as none`() {
-        assertEquals(setup(linuxApp).claudeCode, setup(linuxApp, "").claudeCode)
-        assertEquals(setup(linuxApp).otherApps, setup(linuxApp, "").otherApps)
     }
 
     @Test

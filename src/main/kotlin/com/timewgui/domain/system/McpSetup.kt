@@ -13,14 +13,13 @@ import java.io.File
  * What the user gives an AI app so that it can start this app as its MCP server.
  *
  * @param executable the installed app, or null if this copy isn't one; see [packagedExecutable]
- * @param timewarriorDb the database this app uses, if it isn't the usual one: an AI app wouldn't pass it on by itself
+ * @param environment how this app finds its database, see [databaseEnvironment]: an AI app wouldn't pass it on by itself
  */
-class McpSetup(executable: String?, timewarriorDb: String?, private val windows: Boolean) {
-    private val database = timewarriorDb?.ifEmpty { null }
+class McpSetup(executable: String?, environment: Map<String, String>, private val windows: Boolean) {
 
     /** The command that adds it to Claude Code, or null if this copy isn't installed. */
     val claudeCode: String? = executable?.let { app ->
-        val env = database?.let { " -e " + quoted("TIMEWARRIORDB=$it") }.orEmpty()
+        val env = environment.map { (name, value) -> " -e " + quoted("$name=$value") }.joinToString("")
         "claude mcp add --scope user timewgui$env -- ${quoted(app)} --mcp"
     }
 
@@ -35,7 +34,7 @@ class McpSetup(executable: String?, timewarriorDb: String?, private val windows:
                 putJsonObject("timewgui") {
                     put("command", app)
                     putJsonArray("args") { add("--mcp") }
-                    database?.let { putJsonObject("env") { put("TIMEWARRIORDB", it) } }
+                    if (environment.isNotEmpty()) putJsonObject("env") { environment.forEach { (name, value) -> put(name, value) } }
                 }
             }
         }
@@ -59,11 +58,19 @@ class McpSetup(executable: String?, timewarriorDb: String?, private val windows:
 
         fun ofThisApp() = McpSetup(
             executable = packagedExecutable(),
-            timewarriorDb = absoluteDatabase(System.getenv("TIMEWARRIORDB")),
+            environment = databaseEnvironment(System::getenv),
             windows = System.getProperty("os.name").startsWith("Windows")
         )
     }
 }
 
-/** An AI app may start this one in another folder, where a relative path would lead elsewhere. Null if there is none. */
-internal fun absoluteDatabase(path: String?): String? = path?.ifEmpty { null }?.let { File(it).absolutePath }
+/**
+ * The variables by which `timew` finds its data and settings, as far as [env] has them. Absolute, since an AI app may
+ * start this one in another folder, where a relative path would lead elsewhere.
+ */
+internal fun databaseEnvironment(env: (String) -> String?): Map<String, String> {
+    fun paths(vararg names: String) = names.toList()
+        .mapNotNull { name -> env(name)?.ifEmpty { null }?.let { name to File(it).absolutePath } }.toMap()
+    // timew ignores the others if it has the first one
+    return paths("TIMEWARRIORDB").ifEmpty { paths("XDG_DATA_HOME", "XDG_CONFIG_HOME") }
+}
