@@ -667,6 +667,21 @@ class TimeToolsTest {
     }
 
     @Test
+    fun `an entry on a holiday doesn't break the running timer`() {
+        val today = LocalDate.now(ZoneOffset.UTC)
+        val holiday = today.minusDays(1)
+        File(home, "timewarrior/timewarrior.cfg")
+            .writeText("define holidays:\n  de:\n    ${holiday.toString().replace('-', '_')} = Holiday\n")
+        useTimew(TimeZone.UTC)
+        run("${today.minusDays(2)}T09:00", "a")
+
+        answer("add_entry", "start" to time("${holiday}T12:15"), "end" to time("${holiday}T12:45"), "tags" to listOf("b"))
+
+        assertTrue(entries().single { it.id == 1 }.isActive)
+        answer("stop_timer")
+    }
+
+    @Test
     fun `adding an entry leaves the running one alone without excluded times`() {
         // The same tags or the same note alone don't make them parts of one entry
         track("06:00", "07:00", "b", note = "Other")

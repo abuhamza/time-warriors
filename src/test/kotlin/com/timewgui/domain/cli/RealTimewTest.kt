@@ -21,6 +21,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNotEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 /**
  * Writes a script into [dir] that runs the installed `timew` on [database], so the developer's own data is never
@@ -300,6 +301,40 @@ class RealTimewTest {
         }
         assertEquals(before, intervals())
     }
+
+    @Test
+    fun `adding an interval on a holiday keeps the timer`() = runBlocking<Unit> {
+        val today = LocalDate.now(ZoneOffset.UTC)
+        val holiday = today.minusDays(1)
+        config.writeText("define holidays:\n  de:\n    ${holiday.toString().replace('-', '_')} = Holiday\n")
+        cli.start(listOf("work"), "${compact(today.minusDays(2))}T110000Z").getOrThrow()
+        val running = assertNotNull(cli.getActiveInterval().getOrThrow())
+
+        addInterval("${compact(holiday)}T121500Z", "${compact(holiday)}T124500Z").getOrThrow()
+
+        assertEquals(running, cli.getActiveInterval().getOrThrow())
+        cli.stop().getOrThrow()
+    }
+
+    /** `timew` then shows only ended parts of the timer, and the open one again once the excluded time is over. */
+    @Test
+    fun `adding an interval while the current time is excluded doesn't lose the timer`() = runBlocking<Unit> {
+        val day = excludeYesterdaysLunch()
+        val lunch = config.readText()
+        val today = LocalDate.now(ZoneOffset.UTC).toString().replace('-', '_')
+        config.appendText("define holidays:\n  de:\n    $today = Holiday\n")
+        cli.start(listOf("work"), "${day}T110000Z").getOrThrow()
+        val before = intervals()
+
+        val result = addInterval("${day}T121500Z", "${day}T124500Z")
+
+        assertTrue(result.isFailure)
+        assertEquals(before, intervals())
+        config.writeText(lunch)
+        assertEquals(time("${day}T130000Z"), cli.getActiveInterval().getOrThrow()?.start)
+    }
+
+    private fun compact(date: LocalDate) = date.toString().replace("-", "")
 
     private fun excludeYesterdaysLunch(): String {
         val yesterday = LocalDate.now(ZoneOffset.UTC).minusDays(1)

@@ -182,10 +182,9 @@ private suspend fun ToolContext.addEntry(input: ToolInput): JsonObject {
     val added = locked {
         val before = allEntries()
         timew.checkTexts(tags, note).orReason()
-        timew.trackKeepingTimer(before, start, end, tags).orReason()
+        val entries = timew.trackKeepingTimer(before, start, end, tags).orReason()
         // Not just all that changed: a terminal may have changed others, which must keep their notes. Of those that were
         // there before, timew only accepts one without length at the end of the new one.
-        val entries = entriesAfterChange()
         val added = entries.filter { entry ->
             entry.start >= start && entry.start < end && entry.end?.let { it <= end } == true && entry.hasTags(tags) &&
                 entry.annotation.isNullOrBlank()
