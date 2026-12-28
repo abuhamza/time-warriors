@@ -21,6 +21,20 @@ class OvertimeTest {
     private fun entries(start: Int, now: String, vararg intervals: Interval, excluded: Set<LocalDate> = emptySet()) =
         overtimeEntries(intervals.toList(), LocalDate(2026, 3, start), 8.hours, workdays, excluded, at(now), TimeZone.UTC)
 
+    /** The days of [overtimeBalance], with single days off. */
+    private fun overtimeEntries(
+        intervals: List<Interval>,
+        start: LocalDate,
+        dailyTarget: Duration,
+        workdays: Set<DayOfWeek>,
+        excluded: Set<LocalDate>,
+        now: Instant,
+        tz: TimeZone
+    ): List<DailyOvertimeEntry> {
+        val rules = TargetRules(dailyTarget, Duration.ZERO, workdays, excluded.map { ExcludedDateRange(it, it) }, start)
+        return overtimeBalance(intervals, start, rules, now, tz).entries
+    }
+
     private fun balances(entries: List<DailyOvertimeEntry>) = entries.map { it.overtime - it.deficit }
 
     @Test

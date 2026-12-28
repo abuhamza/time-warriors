@@ -2,7 +2,6 @@ package com.timewgui.domain.model
 
 import kotlin.time.Duration
 import kotlin.time.Instant
-import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
@@ -24,20 +23,6 @@ fun overtimeBalance(intervals: List<Interval>, start: LocalDate, rules: TargetRu
         net = totals.difference ?: Duration.ZERO,
         missingDays = totals.days.filter { it.isMissing }.map { it.date }
     )
-}
-
-/** The days of [overtimeBalance], with single days off. */
-fun overtimeEntries(
-    intervals: List<Interval>,
-    start: LocalDate,
-    dailyTarget: Duration,
-    workdays: Set<DayOfWeek>,
-    excluded: Set<LocalDate>,
-    now: Instant,
-    tz: TimeZone
-): List<DailyOvertimeEntry> {
-    val rules = TargetRules(dailyTarget, Duration.ZERO, workdays, excluded.map { ExcludedDateRange(it, it) }, start)
-    return overtimeBalance(intervals, start, rules, now, tz).entries
 }
 
 private fun ReportDay.overtimeEntry() = DailyOvertimeEntry(

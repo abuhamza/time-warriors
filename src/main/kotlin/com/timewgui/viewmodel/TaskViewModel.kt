@@ -63,7 +63,7 @@ class TaskViewModel(
     var timesFailed: Boolean by mutableStateOf(false)
         private set
 
-    /** Where the stored tasks are, if they can't be read. */
+    /** Where the stored tasks are, if they couldn't be read when the app started. */
     val unreadableFile: File? get() = taskRepository.unreadableFile
 
     private val refresher = Refresher(scope, ::loadTimes)
