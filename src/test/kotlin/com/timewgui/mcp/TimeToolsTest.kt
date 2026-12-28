@@ -609,6 +609,37 @@ class TimeToolsTest {
         assertEntry("${day}T13:00", "${day}T14:00", listOf("a"), null, answer("stop_timer", "end" to time("${day}T14:00")).entry("stopped"))
     }
 
+    @Test
+    fun `adding an entry leaves the running one alone without excluded times`() {
+        // The same tags or the same note alone don't make them parts of one entry
+        track("06:00", "07:00", "b", note = "Other")
+        track("07:00", "08:00", "a")
+        run("10:00", "b")
+        val log = File(home, "calls.log")
+        useTimew(before = "echo \"\$1\" >> '${log.path}'")
+
+        answer("add_entry", "start" to time("08:30"), "end" to time("09:00"), "tags" to listOf("c"))
+
+        val calls = log.readLines()
+        assertContains(calls, "track")
+        assertEquals(emptySet(), calls.toSet() - setOf("export", "tag", "track"))
+    }
+
+    /** Another program may have stored it. */
+    @Test
+    fun `an old note of the running entry doesn't keep others from being added`() {
+        track("06:00", "07:00", "a")
+        val data = File(home, "timewarrior/data")
+        File(data, "2026-01.data").appendText("inc 20260105T100000Z # b # \"today\"\n")
+        File(data, "tags.data").writeText("""{"a":{"count":1},"b":{"count":1}}""")
+
+        val added = answer("add_entry", "start" to time("08:00"), "end" to time("09:00"), "tags" to listOf("c")).one("added")
+
+        assertEntry("08:00", "09:00", listOf("c"), null, added)
+        assertEquals("today", entry("10:00").annotation)
+        assertTrue(entry("10:00").isActive)
+    }
+
     // edit_entry
 
     @Test

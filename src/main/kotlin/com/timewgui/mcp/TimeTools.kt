@@ -28,7 +28,7 @@ private const val START_TIMER =
         "the past must be after the start of the running entry and after the end of all others. If there is a field " +
         "task_not_updated, the timer runs, but the status of the task couldn't be changed: don't start it again."
 
-private const val STOP_TIMER = 
+private const val STOP_TIMER =
     "Stops the running timer, now or at an earlier time. Fails if no timer is running. If the user's Timewarrior settings " +
         "exclude times, such as a break, work before one is an entry of its own, and stopped is only the last one."
 
@@ -171,7 +171,7 @@ private suspend fun ToolContext.addEntry(input: ToolInput): JsonObject {
     val added = locked {
         val before = allEntries()
         timew.checkTexts(tags, note).orReason()
-        before.running()?.let { if (it.start >= end) storeAsShown(it) }
+        before.running()?.let { if (it.start >= end && before.hasPartOf(it, start)) storeAsShown(it) }
         timew.track(TimewarriorDateFormat.format(start), TimewarriorDateFormat.format(end), tags).orReason()
         val added = changedSince(before).ifEmpty { throw storedDifferently() }
         if (note.isEmpty()) return@locked added
@@ -182,6 +182,12 @@ private suspend fun ToolContext.addEntry(input: ToolInput): JsonObject {
         changedSince(before)
     }
     return answer(time) { json -> put("added", added.mapToJson(json)) }
+}
+
+/** Whether an entry that ended by [time] can belong to the same timer as the [running] one. Such parts have the same tags and note. */
+private fun List<Interval>.hasPartOf(running: Interval, time: Instant): Boolean = any {
+    val end = it.end
+    end != null && end <= time && it.tags == running.tags && it.annotation == running.annotation
 }
 
 /**
