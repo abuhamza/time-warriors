@@ -31,8 +31,6 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.datetime.TimeZone
 import kotlinx.serialization.json.JsonElement
-import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.put
 
 private const val INSTRUCTIONS =
     "TimewGUI tracks the user's working time and tasks. Look before you change anything. Use existing tags. " +
@@ -70,9 +68,7 @@ internal fun createServer(context: ToolContext): Server = Server(
     ServerOptions(ServerCapabilities(tools = ServerCapabilities.Tools(listChanged = false))),
     INSTRUCTIONS
 ) {
-    tool(context, "get_status", ToolKind.LOOK, "Returns the version of TimewGUI.", ToolSchema()) {
-        buildJsonObject { put("version", appVersion) }
-    }
+    addLookTools(context)
 }
 
 /** Returns once [transport] is closed and no change is running anymore. */

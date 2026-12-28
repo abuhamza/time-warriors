@@ -12,7 +12,11 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonObject
 
 /**
  * What the AI app sent to a tool. A field that isn't given, or is null, reads as null; one of the wrong type throws a
@@ -72,6 +76,24 @@ class ToolInput(private val json: JsonObject?, private val zone: TimeZone, priva
     private companion object {
         val MOMENT = Regex("""(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2})?)(Z|[+-]\d{2}:\d{2}(?::\d{2})?)?""")
     }
+}
+
+/** Describes the fields of a tool's input for the AI. */
+internal fun inputSchema(vararg fields: Pair<String, JsonObject>, required: List<String> = emptyList()) =
+    ToolSchema(properties = JsonObject(fields.toMap()), required = required)
+
+internal fun dateField(description: String): JsonObject = field("string", description) { put("format", "date") }
+
+internal fun textsField(description: String): JsonObject =
+    field("array", description) { putJsonObject("items") { put("type", "string") } }
+
+internal fun choiceField(description: String, choices: List<String>): JsonObject =
+    field("string", description) { put("enum", JsonArray(choices.map { JsonPrimitive(it) })) }
+
+private fun field(type: String, description: String, more: JsonObjectBuilder.() -> Unit) = buildJsonObject {
+    put("type", type)
+    put("description", description)
+    more()
 }
 
 /** Throws a [ToolError] for a field that this schema doesn't describe, so that a typo isn't silently ignored. */

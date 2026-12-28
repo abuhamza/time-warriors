@@ -107,10 +107,11 @@ fun runningTask(tasks: List<Task>, activeTags: List<String>, preferredId: String
 /** The tags of a timer for this task. */
 fun Task.timerTags(): List<String> = (contextTags + tag).distinct()
 
+val Task.isOpen: Boolean get() = status == TaskStatus.TODO || status == TaskStatus.IN_PROGRESS
+
 /** Whether the task was planned for a day before [today] and is still open. */
 fun Task.isOverdue(today: kotlinx.datetime.LocalDate): Boolean =
-    scheduledDate != null && dateOf(scheduledDate) < today &&
-        (status == TaskStatus.TODO || status == TaskStatus.IN_PROGRESS)
+    scheduledDate != null && dateOf(scheduledDate) < today && isOpen
 
 fun dateOf(epochMillis: Long): kotlinx.datetime.LocalDate =
     Instant.fromEpochMilliseconds(epochMillis).toLocalDateTime(TimeZone.currentSystemDefault()).date
