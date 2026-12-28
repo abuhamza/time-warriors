@@ -1,6 +1,8 @@
 package com.timewgui.ui.screens
 
 import com.timewgui.domain.RecurrenceEngine
+import com.timewgui.domain.dateOf
+import com.timewgui.domain.isOverdue
 import com.timewgui.domain.model.RecurrenceEndType
 import com.timewgui.domain.model.RecurrenceFrequency
 import com.timewgui.domain.model.RecurrenceRule
@@ -8,13 +10,10 @@ import com.timewgui.domain.model.Task
 import com.timewgui.domain.model.TaskStatus
 import com.timewgui.ui.components.formatDay
 import kotlinx.datetime.LocalDate
-import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toJavaLocalDate
-import kotlinx.datetime.toLocalDateTime
 import java.time.DayOfWeek
 import java.time.format.TextStyle
 import java.util.Locale
-import kotlin.time.Instant
 
 internal enum class TaskFilter(val label: String) {
     ALL("All"), IN_PROGRESS("In progress"), TODO("To do"), DONE("Done"), REPEATING("Repeating"), ARCHIVED("Archived")
@@ -55,14 +54,6 @@ internal fun taskSections(tasks: List<Task>, filter: TaskFilter, today: LocalDat
         )
     }.filter { it.tasks.isNotEmpty() }
 }
-
-internal fun dateOf(epochMillis: Long): LocalDate =
-    Instant.fromEpochMilliseconds(epochMillis).toLocalDateTime(TimeZone.currentSystemDefault()).date
-
-/** Whether the task was planned for a day before [today] and is still open. */
-internal fun Task.isOverdue(today: LocalDate): Boolean =
-    scheduledDate != null && dateOf(scheduledDate) < today &&
-        (status == TaskStatus.TODO || status == TaskStatus.IN_PROGRESS)
 
 /** What the date column says about the task, empty if it has no date. */
 internal fun Task.dateText(today: LocalDate): String {

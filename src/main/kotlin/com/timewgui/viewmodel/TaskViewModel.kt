@@ -3,21 +3,33 @@ package com.timewgui.viewmodel
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import com.timewgui.domain.RecurrenceEngine
+import com.timewgui.domain.TaskEdit
 import com.timewgui.domain.cli.TimewCli
 import com.timewgui.domain.model.RecurrenceRule
 import com.timewgui.domain.model.Task
 import com.timewgui.domain.model.TaskStatus
+import com.timewgui.domain.repository.FileStamp
 import com.timewgui.domain.repository.TaskRepository
+import com.timewgui.domain.runningTask
 import com.timewgui.domain.timeByTask
+import com.timewgui.domain.timerTags
+import com.timewgui.domain.withEdit
+import com.timewgui.domain.withNewTask
+import com.timewgui.domain.withTasksForToday
+import com.timewgui.domain.withoutTask
 import java.io.File
 import java.time.LocalDate
 import kotlin.time.Clock
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -26,11 +38,14 @@ class TaskViewModel(
     private val timewCli: TimewCli,
     /** Where all entries are added up. */
     private val worker: CoroutineDispatcher = Dispatchers.Default,
+    /** Where the stored tasks are checked for changes of another program. */
+    private val io: CoroutineDispatcher = Dispatchers.IO,
     /** For what goes wrong while something is loaded that the user didn't ask for. */
     private val onLoadError: ((String) -> Unit)? = null,
     private val onError: (String) -> Unit = {}
 ) {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val job = SupervisorJob()
+    private val scope = CoroutineScope(job + Dispatchers.Main.immediate)
 
     var tasks: List<Task> by mutableStateOf(emptyList())
         private set
@@ -49,97 +64,97 @@ class TaskViewModel(
     private var isStarting = false
     private var lastStartedTaskId: String? by mutableStateOf(null)
 
+    /** Of the file that [tasks] were read from. */
+    private var shownStamp: FileStamp? = null
+
+    /** True when the file couldn't be read the last time. Then its stamp doesn't tell whether it can be now. */
+    private var readFailed = false
+
     init {
         loadTasks()
         generateInstancesForToday()
+        scope.launch {
+            // Notices what another program changed
+            while (isActive) {
+                delay(POLL_INTERVAL)
+                readIfChanged()
+            }
+        }
     }
 
     private fun loadTasks() {
+        // Before reading, so that a change right after it isn't missed
+        shownStamp = taskRepository.stamp()
         tasks = taskRepository.load()
-        taskRepository.unreadableFile?.let { (onLoadError ?: onError)("Your tasks could not be read. The file was kept as $it") }
+        taskRepository.unreadableFile?.let {
+            readFailed = true
+            (onLoadError ?: onError)("Your tasks could not be read. The file was kept as $it")
+        }
+    }
+
+    private suspend fun readIfChanged() {
+        val before = shownStamp
+        val (stamp, result) = withContext(io) {
+            val stamp = taskRepository.stamp()
+            if (stamp == before && !readFailed) null else stamp to taskRepository.read()
+        } ?: return
+        // The app changed the tasks meanwhile, and shows a newer list than this one
+        if (shownStamp != before) return
+        result
+            .onSuccess {
+                show(it, stamp)
+                generateInstancesForToday()
+            }
+            .onFailure { e ->
+                // Once is enough when every poll fails
+                if (!readFailed) (onLoadError ?: onError)(e.message ?: "Your tasks couldn't be read.")
+                readFailed = true
+            }
+    }
+
+    private fun show(stored: List<Task>, stamp: FileStamp?) {
+        tasks = stored
+        shownStamp = stamp
+        readFailed = false
     }
 
     fun generateInstancesForToday() {
         val today = LocalDate.now()
-        val todayStart = RecurrenceEngine.startOfDay(today)
-        val templates = tasks.filter { it.recurrenceRule != null }
-        var current = tasks
-        var changed = false
-        for (template in templates) {
-            // Also when that instance was deleted since: it must not come back
-            if (template.lastGeneratedDate == todayStart) continue
-            val existingToday = current.any {
-                it.recurrenceTemplateId == template.id && it.scheduledDate == todayStart
-            }
-            if (existingToday) continue
-            val generatedCount = current.count { it.recurrenceTemplateId == template.id }
-            if (RecurrenceEngine.shouldGenerateForDate(template, today, generatedCount)) {
-                current = current.map { if (it.id == template.id) it.copy(lastGeneratedDate = todayStart) else it } +
-                    RecurrenceEngine.generateInstance(template, today)
-                changed = true
-            }
-        }
-        if (changed) change(current).onFailure(::report)
-    }
-
-    fun deleteTemplate(templateId: String) {
-        val todayStart = RecurrenceEngine.startOfDay(LocalDate.now())
-        change(
-            tasks.filter { task ->
-                when {
-                    task.id == templateId -> false
-                    task.recurrenceTemplateId == templateId ->
-                        task.scheduledDate != null && task.scheduledDate < todayStart
-                    else -> true
-                }
-            }
-        ).onFailure(::report)
+        if (tasks.withTasksForToday(today) != tasks) launchChange { it.withTasksForToday(today) }
     }
 
     /** Creates a task, or with a [rule] a repeating one, which creates its task for today right away. The caller tells the user about a failure. */
-    fun createTask(title: String, contextTags: List<String>, note: String = "", rule: RecurrenceRule? = null): Result<Unit> {
-        val task = Task(
-            id = java.util.UUID.randomUUID().toString(),
-            title = title,
-            tag = unusedTag(title),
-            contextTags = contextTags,
-            note = note,
-            createdAt = System.currentTimeMillis(),
-            sortOrder = tasks.size,
-            recurrenceRule = rule,
-        )
-        return change(tasks + task).onSuccess { if (rule != null) generateInstancesForToday() }
-    }
+    suspend fun createTask(title: String, contextTags: List<String>, note: String = "", rule: RecurrenceRule? = null): Result<Unit> =
+        changeOrReport {
+            it.withNewTask(title, contextTags, note, TaskStatus.TODO, rule, System.currentTimeMillis())
+                .withTasksForToday(LocalDate.now())
+        }
 
-    /** Replaces the task with the same id. A changed rule may create a task for today. The caller tells the user about a failure. */
-    fun updateTask(task: Task, status: TaskStatus = task.status): Result<Unit> {
-        val updated = if (status == task.status) task else task.moved(status)
-        return change(tasks.map { if (it.id == task.id) updated else it })
-            .onSuccess { if (task.recurrenceRule != null) generateInstancesForToday() }
-    }
+    /**
+     * Changes the fields that [input] names in the task that the user opened as [before]. A changed rule may create a
+     * task for today. The caller tells the user about a failure.
+     */
+    suspend fun updateTask(before: Task, input: TaskEdit): Result<Unit> =
+        changeOrReport { it.withEdit(before.id, input, System.currentTimeMillis()).withTasksForToday(LocalDate.now()) }
 
-    fun updateStatus(taskId: String, status: TaskStatus) {
-        change(tasks.map { if (it.id == taskId) it.moved(status) else it }).onFailure(::report)
-    }
+    fun updateStatus(taskId: String, status: TaskStatus) =
+        launchChange { it.withEdit(taskId, TaskEdit(status = status), System.currentTimeMillis()) }
 
-    private fun Task.moved(status: TaskStatus) = when (status) {
-        TaskStatus.DONE -> copy(status = status, completedAt = System.currentTimeMillis())
-        TaskStatus.TODO, TaskStatus.IN_PROGRESS -> copy(status = status, completedAt = null)
-        TaskStatus.ARCHIVED -> copy(status = status)
-    }
-
-    fun deleteTask(taskId: String) {
-        change(tasks.filter { it.id != taskId }).onFailure(::report)
-    }
+    /** Deletes a task, and with a repeating one also its task for today. */
+    fun deleteTask(taskId: String) = launchChange { it.withoutTask(taskId, LocalDate.now()) }
 
     fun startTimerForTask(task: Task, timerViewModel: TimerViewModel) {
         if (isStarting) return
         isStarting = true
         scope.launch {
-            timewCli.start(tags = (task.contextTags + task.tag).distinct())
+            timewCli.start(tags = task.timerTags())
                 .onSuccess {
                     lastStartedTaskId = task.id
-                    if (task.status == TaskStatus.TODO) updateStatus(task.id, TaskStatus.IN_PROGRESS)
+                    launchChange { tasks ->
+                        // The task may have been finished or deleted while the timer started
+                        if (tasks.none { it.id == task.id && it.status == TaskStatus.TODO }) tasks
+                        else tasks.withEdit(task.id, TaskEdit(status = TaskStatus.IN_PROGRESS), System.currentTimeMillis())
+                    }
                     timerViewModel.refreshActiveState()
                 }
                 .onFailure { e ->
@@ -149,17 +164,8 @@ class TaskViewModel(
         }
     }
 
-    /**
-     * The task the running timer belongs to, told by its tag. All days of a repeating task share one tag, so of those
-     * it is the one started here, or else the latest that is open.
-     */
-    fun runningTask(activeTags: List<String>): Task? {
-        val candidates = tasks.filter { it.recurrenceRule == null && it.tag in activeTags }
-        return candidates.find { it.id == lastStartedTaskId }
-            ?: candidates.maxWithOrNull(
-                compareBy({ it.status == TaskStatus.IN_PROGRESS }, { it.status == TaskStatus.TODO }, { it.scheduledDate ?: 0L })
-            )
-    }
+    /** The task the running timer belongs to. */
+    fun runningTask(activeTags: List<String>): Task? = runningTask(tasks, activeTags, preferredId = lastStartedTaskId)
 
     fun refreshTimeAggregation() {
         refresher.request()
@@ -177,15 +183,31 @@ class TaskViewModel(
         timesFailed = result.isFailure
     }
 
-    /** Time is counted by tag, so two tasks with the same title need different ones. */
-    private fun unusedTag(title: String): String {
-        val tag = taskRepository.generateTag(title)
-        val used = tasks.map { it.tag }.toSet()
-        return generateSequence(2) { it + 1 }.map { "$tag-$it" }.let { sequenceOf(tag) + it }.first { it !in used }
+    fun cancel() = job.cancel()
+
+    /** Changes take effect in the order of the calls, as the repository makes them one at a time. */
+    private fun launchChange(transform: (List<Task>) -> List<Task>) {
+        scope.launch { change(transform).onFailure(::report) }
     }
 
-    /** Shows [changed] only once it is stored, so that the list never promises more than the file has. */
-    private fun change(changed: List<Task>): Result<Unit> = taskRepository.save(changed).onSuccess { tasks = changed }
+    /** Goes on when the caller is gone, such as a closed dialog. Then a failure is reported here. */
+    private suspend fun changeOrReport(transform: (List<Task>) -> List<Task>): Result<Unit> {
+        val change = scope.async { change(transform) }
+        return try {
+            change.await()
+        } catch (e: CancellationException) {
+            scope.launch { change.await().onFailure(::report) }
+            throw e
+        }
+    }
+
+    /** Shows what is stored then, so that the list never promises more than the file has. */
+    private suspend fun change(transform: (List<Task>) -> List<Task>): Result<Unit> =
+        taskRepository.change(transform).map { show(it, taskRepository.changedStamp) }
 
     private fun report(e: Throwable) = onError(e.message ?: "Your tasks can't be saved.")
+
+    private companion object {
+        val POLL_INTERVAL = 10.seconds
+    }
 }

@@ -40,16 +40,19 @@ data class FileStamp(val modified: Long, val size: Long)
 /** The stored tasks. Other programs may change them too, so change them with [change] and never from a list read earlier. */
 open class TaskRepository(private val lockTimeout: Duration = 5.seconds) {
 
-    /** Where [load] put a file that it could not read, so that the next [save] or [change] does not overwrite it. */
+    /**
+     * Where [load] put a file that it could not read, so that the next [change] does not overwrite it. The file itself if
+     * it could not be copied either: then [change] fails until it can be read.
+     */
     var unreadableFile: File? = null
         private set
 
     /**
-     * Set when the stored file can neither be read nor copied. [save] then refuses, as it would destroy it. This stays so
-     * until the next start, even if the file can be read again: the tasks in it are not in the list that would replace it.
-     * [change] works again as soon as the file can be read, because it starts from the tasks in it.
+     * The [stamp] of what the last successful [change] returned. A [stamp] taken after it could already belong to a
+     * change of another program.
      */
-    private var blocked = false
+    var changedStamp: FileStamp? = null
+        private set
 
     private val json = Json {
         ignoreUnknownKeys = true
@@ -68,10 +71,7 @@ open class TaskRepository(private val lockTimeout: Duration = 5.seconds) {
             val copy = File(file.parentFile, "tasks-unreadable-${System.currentTimeMillis()}.json")
             runCatching { Files.copy(file.toPath(), copy.toPath()) }
                 .onSuccess { unreadableFile = copy }
-                .onFailure {
-                    blocked = true
-                    unreadableFile = file
-                }
+                .onFailure { unreadableFile = file }
             emptyList()
         }
     }
@@ -103,20 +103,19 @@ open class TaskRepository(private val lockTimeout: Duration = 5.seconds) {
     /** Differs from an earlier one if the tasks were changed in between. Null without a file. */
     open fun stamp(): FileStamp? =
         try {
-            val attributes = Files.readAttributes(storageFile.toPath(), BasicFileAttributes::class.java)
-            FileStamp(attributes.lastModifiedTime().toMillis(), attributes.size())
+            stampOf(storageFile)
         } catch (_: IOException) {
             null
         }
 
-    open fun save(tasks: List<Task>): Result<Unit> {
-        val file = storageFile
-        if (blocked) return Result.failure(IOException("Your tasks can't be saved, because $file couldn't be read. Check its access rights, then restart the app."))
-        return write(file, json.encodeToString(tasks))
+    private fun stampOf(file: File): FileStamp {
+        val attributes = Files.readAttributes(file.toPath(), BasicFileAttributes::class.java)
+        return FileStamp(attributes.lastModifiedTime().toMillis(), attributes.size())
     }
 
     private suspend fun changeStored(transform: (List<Task>) -> List<Task>): Result<List<Task>> = withContext(Dispatchers.IO) {
         val file = storageFile
+        val stamp = stamp()
         val stored = try {
             readStored(file)
         } catch (e: Exception) {
@@ -134,8 +133,11 @@ open class TaskRepository(private val lockTimeout: Duration = 5.seconds) {
         } catch (e: Exception) {
             return@withContext Result.failure(e)
         }
-        if (changed == stored.tasks) Result.success(changed)
-        else write(file, json.encodeToString(stored.encode(changed))).map { changed }
+        val written = if (changed == stored.tasks) Result.success(stamp) else write(file, json.encodeToString(stored.encode(changed)))
+        written.map {
+            changedStamp = it
+            changed
+        }
     }
 
     private fun Exception.isAboutContent() =
@@ -145,7 +147,7 @@ open class TaskRepository(private val lockTimeout: Duration = 5.seconds) {
     /** Whether [load] made a copy of the unreadable [file] as it is now. */
     private fun isKept(file: File): Boolean {
         val copy = unreadableFile
-        if (blocked || copy == null) return false
+        if (copy == null || copy == file) return false
         return try {
             Files.mismatch(file.toPath(), copy.toPath()) == -1L
         } catch (_: IOException) {
@@ -188,7 +190,8 @@ open class TaskRepository(private val lockTimeout: Duration = 5.seconds) {
 
     private fun JsonObject.unknownTo(serializer: KSerializer<*>) = filterKeys { it !in serializer.descriptor.elementNames }
 
-    private fun write(file: File, text: String): Result<Unit> {
+    /** Returns the [stamp] of what it wrote. */
+    private fun write(file: File, text: String): Result<FileStamp> {
         file.parentFile.mkdirs()
         // A name of its own, as another program may write at the same time where the lock file can't be used
         val tempFile = File(file.parentFile, "${file.name}.${UUID.randomUUID()}.tmp")
@@ -198,8 +201,10 @@ open class TaskRepository(private val lockTimeout: Duration = 5.seconds) {
                 // Or else a power cut could leave an empty file in place of the old one
                 it.fd.sync()
             }
+            // Before others can change it. Moving a file keeps both.
+            val stamp = stampOf(tempFile)
             replace(file, tempFile)
-            Result.success(Unit)
+            Result.success(stamp)
         } catch (e: Exception) {
             tempFile.delete()
             Result.failure(IOException("Your tasks can't be saved. Check the free space and the access rights of ${file.parentFile}.", e))
@@ -220,16 +225,6 @@ open class TaskRepository(private val lockTimeout: Duration = 5.seconds) {
                 Thread.sleep(20)
             }
         }
-    }
-
-    fun generateTag(title: String): String {
-        val slug = title
-            .lowercase()
-            .replace(Regex("[^a-z0-9]"), "-")
-            .replace(Regex("-+"), "-")
-            .trim('-')
-            .take(50)
-        return "task:$slug"
     }
 
     private companion object {

@@ -16,6 +16,7 @@ import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNotEquals
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertSame
 import kotlin.time.Duration.Companion.milliseconds
@@ -55,15 +56,6 @@ class TaskRepositoryTest {
     }
 
     @Test
-    fun `saving again replaces the stored tasks`() {
-        repo.save(listOf(Task(id = "1", title = "Old", tag = "task:old", createdAt = 0)))
-        repo.save(listOf(Task(id = "2", title = "New", tag = "task:new", createdAt = 0)))
-
-        assertEquals(listOf("New"), repo.load().map { it.title })
-        assertNull(repo.unreadableFile)
-    }
-
-    @Test
     fun `changing again starts from the stored tasks`() = runBlocking {
         assertEquals(listOf("Old"), repo.change { it + task("1", "Old") }.getOrThrow().map { it.title })
         val stored = repo.change { tasks -> tasks.map { it.copy(title = "New") } + task("2", "Other") }.getOrThrow()
@@ -72,17 +64,6 @@ class TaskRepositoryTest {
         assertEquals(stored, repo.read().getOrThrow())
         assertEquals(stored, repo.load())
         assertNull(repo.unreadableFile)
-    }
-
-    @Test
-    fun `an unreadable file is kept when tasks are saved`() {
-        file.parentFile.mkdirs()
-        file.writeText("[{ broken")
-
-        assertEquals(emptyList(), repo.load())
-        repo.save(emptyList())
-
-        assertEquals("[{ broken", repo.unreadableFile?.readText())
     }
 
     @Test
@@ -108,13 +89,6 @@ class TaskRepositoryTest {
     }
 
     @Test
-    fun `a file that can't be read or copied is never overwritten`() {
-        loadWithoutCopy()
-        assertTrue(repo.save(emptyList()).isFailure, "must refuse")
-        assertEquals("[{ broken", file.readText())
-    }
-
-    @Test
     fun `a change never overwrites a file that can't be read or copied`() = runBlocking {
         loadWithoutCopy()
         assertEquals(cantChange, repo.change { it + task("1") }.exceptionOrNull()?.message)
@@ -126,13 +100,6 @@ class TaskRepositoryTest {
         loadWithoutCopy()
         write("""[{"id":"1","title":"Title","tag":"task:1","createdAt":0}]""")
         assertEquals(listOf(task("1"), task("2")), repo.change { it + task("2") }.getOrThrow())
-    }
-
-    @Test
-    fun `a failed save is told and changes nothing`() {
-        // A file where the folder should be
-        File(home, ".config").writeText("")
-        assertTrue(repo.save(emptyList()).isFailure, "must fail")
     }
 
     @Test
@@ -361,36 +328,16 @@ class TaskRepositoryTest {
     }
 
     @Test
-    fun `generateTag normal title`() {
-        assertEquals("task:fix-login-bug", repo.generateTag("Fix Login Bug"))
-    }
+    fun `the stamp of a change is that of the list it returned`() = runBlocking {
+        repo.change { it + task("1") }.orFail()
+        val first = assertNotNull(repo.changedStamp)
+        assertEquals(repo.stamp(), first)
 
-    @Test
-    fun `generateTag special characters replaced with hyphens`() {
-        assertEquals("task:hello-world-2024", repo.generateTag("Hello, World! 2024"))
-    }
-
-    @Test
-    fun `generateTag leading and trailing hyphens stripped`() {
-        assertEquals("task:test-title", repo.generateTag("--test title--"))
-    }
-
-    @Test
-    fun `generateTag long title truncated to 50 chars`() {
-        val longTitle = "a".repeat(100)
-        val tag = repo.generateTag(longTitle)
-        val slug = tag.removePrefix("task:")
-        assertTrue(slug.length <= 50, "Slug should be at most 50 chars, was ${slug.length}")
-    }
-
-    @Test
-    fun `generateTag consecutive special chars collapsed to single hyphen`() {
-        assertEquals("task:foo-bar", repo.generateTag("foo!!!bar"))
-    }
-
-    @Test
-    fun `generateTag mixed case converted to lowercase`() {
-        assertEquals("task:my-awesome-task", repo.generateTag("My AWESOME Task"))
+        TaskRepository().change { it + task("2") }.orFail()
+        assertEquals(first, repo.changedStamp)
+        repo.change { it }.orFail()
+        assertEquals(repo.stamp(), repo.changedStamp)
+        assertNotEquals(first, repo.changedStamp)
     }
 
     private fun task(id: String, title: String = "Title") = Task(id = id, title = title, tag = "task:$id", createdAt = 0)
