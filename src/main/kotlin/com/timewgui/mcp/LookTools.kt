@@ -60,8 +60,8 @@ private const val GET_STATUS =
         "given to new tasks."
 
 private const val LIST_ENTRIES =
-    "Lists time entries, oldest first: what was done when, with tags, note and task. For sums use analyze_time instead, " +
-        "since the minutes of each entry are rounded down. An entry is identified by its start. end is null while it is running. " +
+    "Lists time entries, oldest first: what was done when, with tags, note and task. " +
+        "An entry is identified by its start. end is null while it is running. " +
         "Returns at most 500 entries, but always whole days, so a single day can have more. If continue_from is a date, there " +
         "are more entries: call again with it as from. An entry over midnight is returned whole if it touches the range, " +
         "so it can start before from, and can come again on the next page."
@@ -141,7 +141,8 @@ private suspend fun ToolContext.status(): JsonObject {
         put("now", time.now.toOutput(time.tz))
         put("time_zone", time.tz.id)
         put("database", database.label)
-        put("running", entries.running()?.let { entryJson(it, tasks.getOrDefault(emptyList()), time.now, time.tz) } ?: JsonNull)
+        val running = entriesJson(listOfNotNull(entries.running()), entries, tasks.getOrDefault(emptyList()), time)
+        put("running", running.singleOrNull() ?: JsonNull)
         putReasonIfUnavailable(tasks)
         putJsonObject("today") {
             put("worked_minutes", today.worked.inWholeMinutes)
@@ -175,8 +176,9 @@ private fun localTime(stored: String, tz: TimeZone): String? =
 
 private suspend fun ToolContext.entries(days: ClosedRange<LocalDate>, tags: List<String>): JsonObject {
     val time = CallTime(this)
+    val all = allEntries()
     // Not by timew, which would read a tag such as "week" as a date
-    val byDay = allEntries()
+    val byDay = all
         .filter { it.tags.containsAll(tags) && it.touches(days, time) }
         .sortedBy { it.start }
         .groupBy { maxOf(it.start.toLocalDateTime(time.tz).date, days.start) }
@@ -186,9 +188,7 @@ private suspend fun ToolContext.entries(days: ClosedRange<LocalDate>, tags: List
     val sizes = byDay.runningFold(0) { sum, (_, ofDay) -> sum + ofDay.size }.drop(1)
     val fitting = sizes.count { it <= MAX_LISTED }.coerceAtLeast(1)
     return buildJsonObject {
-        put("entries", byDay.take(fitting).flatMap { it.second }.mapToJson {
-            entryJson(it, tasks.getOrDefault(emptyList()), time.now, time.tz)
-        })
+        put("entries", entriesJson(byDay.take(fitting).flatMap { it.second }, all, tasks.getOrDefault(emptyList()), time))
         put("continue_from", byDay.getOrNull(fitting)?.first?.toString())
         putReasonIfUnavailable(tasks)
     }

@@ -173,24 +173,36 @@ internal fun TargetRules.days(entries: List<ReportEntry>, first: LocalDate, last
 
 /** What was tracked from [first] to [lastDay], cut at midnight, in whole minutes that add up to each day's total. */
 internal fun List<Interval>.entriesPerDay(first: LocalDate, lastDay: LocalDate, now: Instant, tz: TimeZone): List<ReportEntry> =
-    sortedBy { it.start }
-        .flatMap { it.pieces(first, lastDay, now, tz) }
-        .groupBy({ it.first }, { it.second })
-        .toSortedMap()
-        .flatMap { (_, ofDay) -> ofDay.withWholeMinutes() }
+    piecesPerDay(first, lastDay, now, tz).map { it.second }
 
 /** The same for all days that have something. */
-internal fun List<Interval>.entriesPerDay(now: Instant, tz: TimeZone): List<ReportEntry> {
+internal fun List<Interval>.entriesPerDay(now: Instant, tz: TimeZone): List<ReportEntry> = piecesPerDay(now, tz).map { it.second }
+
+/** The time of each of these intervals, which is the sum of its [entriesPerDay]. */
+internal fun List<Interval>.wholeMinutes(now: Instant, tz: TimeZone): Map<Interval, Duration> =
+    piecesPerDay(now, tz).groupBy({ it.first }, { it.second }).mapValues { (_, pieces) -> pieces.sumDurations { it.worked } }
+
+private fun List<Interval>.piecesPerDay(now: Instant, tz: TimeZone): List<Pair<Interval, ReportEntry>> {
     if (isEmpty()) return emptyList()
     val first = minOf { it.start }.toLocalDateTime(tz).date
     val last = maxOf { maxOf(it.start, it.end ?: now) }.toLocalDateTime(tz).date
-    return entriesPerDay(first, last, now, tz)
+    return piecesPerDay(first, last, now, tz)
 }
 
+/** The [entriesPerDay], each with the interval that it is a part of. */
+private fun List<Interval>.piecesPerDay(
+    first: LocalDate, lastDay: LocalDate, now: Instant, tz: TimeZone
+): List<Pair<Interval, ReportEntry>> =
+    sortedBy { it.start }
+        .flatMap { interval -> interval.pieces(first, lastDay, now, tz).map { interval to it } }
+        .groupBy { (_, piece) -> piece.date }
+        .toSortedMap()
+        .flatMap { (_, ofDay) -> ofDay.map { it.first }.zip(ofDay.map { it.second }.withWholeMinutes()) }
+
 /** The parts of this interval on each day from [first] to [lastDay], with their exact duration. */
-private fun Interval.pieces(first: LocalDate, lastDay: LocalDate, now: Instant, tz: TimeZone): List<Pair<LocalDate, ReportEntry>> {
+private fun Interval.pieces(first: LocalDate, lastDay: LocalDate, now: Instant, tz: TimeZone): List<ReportEntry> {
     val last = end ?: maxOf(now, start)
-    val pieces = mutableListOf<Pair<LocalDate, ReportEntry>>()
+    val pieces = mutableListOf<ReportEntry>()
     var date = maxOf(start.toLocalDateTime(tz).date, first)
     while (date <= lastDay) {
         val dayStart = date.atStartOfDayIn(tz)
@@ -198,7 +210,7 @@ private fun Interval.pieces(first: LocalDate, lastDay: LocalDate, now: Instant, 
         val startsHere = start >= dayStart
         // An interval that ends at midnight has no part on the next day, but an empty one still shows up
         if (last <= dayStart && !startsHere) break
-        pieces += date to ReportEntry(
+        pieces += ReportEntry(
             date = date,
             start = maxOf(start, dayStart),
             end = if (end == null && last < dayEnd) null else minOf(last, dayEnd),

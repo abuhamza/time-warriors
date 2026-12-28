@@ -13,6 +13,8 @@ import com.timewgui.domain.model.buildReport
 import com.timewgui.domain.model.overtimeBalance
 import com.timewgui.domain.settings.SettingKeys
 import com.timewgui.domain.settings.StoredSettings
+import com.timewgui.ui.screens.DashboardRow
+import com.timewgui.ui.screens.dayRows
 import com.timewgui.viewmodel.StubTimewCli
 import java.io.File
 import java.util.prefs.Preferences
@@ -252,6 +254,43 @@ class LookToolsTest {
         assertEquals(emptyList(), starts("2026-12-24"))
         val whole = context.answer("list_entries", "from" to "2026-12-23", "to" to "2026-12-23").list("entries").first()
         assertEquals(240, whole.number("minutes"))
+    }
+
+    /** Three entries of 20:40 minutes, of which only two get a minute more. */
+    @Test
+    fun `the minutes of the entries of a day add up to its time`() {
+        val entries = List(3) { entry(at(28, 9 + it), at(28, 9 + it, 20) + 40.seconds, if (it == 1) "mail" else "work") }
+        val day = arrayOf("from" to "2026-12-28", "to" to "2026-12-28")
+        // The app sorts them by their start, too
+        val context = context(entries.reversed())
+        fun minutes(vararg tags: String) =
+            context.answer("list_entries", *day, "tags" to tags.toList()).list("entries").map { it.number("minutes") }
+
+        assertEquals(listOf(21, 21, 20), minutes())
+        assertEquals(62, context.answer("analyze_time", *day).number("worked_minutes"))
+        assertEquals(listOf(21, 20), minutes("work"))
+        assertEquals(listOf(21), minutes("mail"))
+    }
+
+    @Test
+    fun `an entry over midnight has the minutes of its two rows in the app`() {
+        val overnight = entry(at(22, 23) + 20.seconds, at(23, 1, 1) + 40.seconds)
+        val entries = listOf(entry(at(22, 9), at(22, 9, 30) + 20.seconds), overnight, entry(at(23, 9), at(23, 10) + 30.seconds))
+        val rows = listOf(22, 23).flatMap { dayRows(entries, LocalDate(2026, 12, it), tz, now) }.filterIsInstance<DashboardRow.Entry>()
+        val expected = rows.filter { it.interval == overnight }.map { it.worked.inWholeMinutes.toInt() }
+
+        // Rounded down on its own it would have 121. Only the second day is asked for, but the first one counts as well.
+        val listed = context(entries).answer("list_entries", "from" to "2026-12-23", "to" to "2026-12-23").list("entries").first()
+
+        assertEquals(listOf(60, 62), expected)
+        assertEquals(122, listed.number("minutes"))
+    }
+
+    @Test
+    fun `the running entry has its share of the day's minutes`() {
+        val entries = listOf(entry(at(28, 9), at(28, 9, 20) + 20.seconds), entry(at(28, 14, 39) + 20.seconds, null))
+
+        assertEquals(21, context(entries).answer("get_status").getValue("running").jsonObject.number("minutes"))
     }
 
     @Test

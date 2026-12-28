@@ -8,11 +8,10 @@ import com.timewgui.domain.model.RecurrenceFrequency
 import com.timewgui.domain.model.RecurrenceRule
 import com.timewgui.domain.model.Task
 import com.timewgui.domain.model.TaskStatus
-import com.timewgui.domain.model.durationWithin
+import com.timewgui.domain.model.wholeMinutes
 import com.timewgui.domain.taskOf
 import com.timewgui.domain.timeByTask
 import kotlin.time.Duration
-import kotlin.time.Instant
 import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
@@ -25,11 +24,17 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
-/** An entry as all tools show it, whole and never with its `timew` ID. */
-internal fun entryJson(interval: Interval, tasks: List<Task>, now: Instant, tz: TimeZone): JsonObject = buildJsonObject {
+/** The [shown] ones of [entries], which are all that there were at that moment, as all tools show them. */
+internal fun entriesJson(shown: List<Interval>, entries: List<Interval>, tasks: List<Task>, time: CallTime): JsonArray {
+    val minutes = entries.wholeMinutes(time.now, time.tz)
+    return shown.mapToJson { entryJson(it, minutes.getValue(it), tasks, time.tz) }
+}
+
+/** An entry as a whole and never with its `timew` ID. */
+private fun entryJson(interval: Interval, worked: Duration, tasks: List<Task>, tz: TimeZone): JsonObject = buildJsonObject {
     put("start", interval.start.toOutput(tz))
     put("end", interval.end?.toOutput(tz))
-    put("minutes", interval.durationWithin(interval.start, interval.end ?: now, now).inWholeMinutes)
+    put("minutes", worked.inWholeMinutes)
     put("tags", interval.tags.toJson())
     put("note", interval.annotation?.takeIf { it.isNotBlank() })
     val task = taskOf(interval, tasks, tz)

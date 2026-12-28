@@ -13,6 +13,7 @@ import com.timewgui.domain.withStarted
 import io.modelcontextprotocol.kotlin.sdk.server.Server
 import kotlin.time.Instant
 import kotlinx.datetime.TimeZone
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonObjectBuilder
@@ -117,21 +118,27 @@ private suspend fun ToolContext.startTimer(input: ToolInput): JsonObject {
     val stored = if (moved?.isSuccess == true) moved else readTasks()
     val shown = stored.getOrDefault(listOfNotNull(work.task))
     return buildJsonObject {
-        put("started", started.mapToJson { entryJson(it, shown, time.now, time.tz) })
-        put("ended", ended?.let { entryJson(it, shown, time.now, time.tz) } ?: JsonNull)
+        put("started", started.json(shown, time))
+        put("ended", ended.json(shown, time).singleOrNull() ?: JsonNull)
         moved?.onFailure { put("task_not_updated", it.message ?: "Your tasks can't be changed.") }
         if (work.task == null) putReasonIfUnavailable(stored)
     }
 }
 
+/** Some entries to [show], and [all] that there were at the same moment, which decide on their minutes. */
+private class Found(val show: List<Interval>, val all: List<Interval>) {
+    fun json(tasks: List<Task>, time: CallTime): JsonArray = entriesJson(show, all, tasks, time)
+}
+
 /** Returns the entries of the timer, and the one that ran before if that ended. */
-private suspend fun ToolContext.start(tags: List<String>, start: Instant?, time: CallTime): Pair<List<Interval>, Interval?> {
-    val running = allEntries().running()
+private suspend fun ToolContext.start(tags: List<String>, start: Instant?, time: CallTime): Pair<Found, Found> {
+    val before = allEntries()
+    val running = before.running()
     if (running != null) {
         val runsSince = running.start.toOutput(time.tz)
         if (running.hasTags(tags)) {
             // timew would change nothing either, but would confirm the new start
-            if (start == null || start == running.start) return listOf(running) to null
+            if (start == null || start == running.start) return Found(listOf(running), before) to Found(emptyList(), before)
             throw ToolError("A timer with these tags has been running since $runsSince. Use edit_entry to change its start.")
         }
         // At the same second timew would drop the running entry
@@ -146,7 +153,8 @@ private suspend fun ToolContext.start(tags: List<String>, start: Instant?, time:
     timew.start(tags, start?.let(TimewarriorDateFormat::format)).orReason()
     val entries = entriesAfterChange()
     val started = entries.filter { it.start >= from && it.hasTags(tags) }.ifEmpty { throw storedDifferently() }
-    return started to running?.let { entries.find { entry -> entry.start == it.start && !entry.isActive } }
+    val ended = running?.let { entries.find { entry -> entry.start == it.start && !entry.isActive } }
+    return Found(started, entries) to Found(listOfNotNull(ended), entries)
 }
 
 private suspend fun ToolContext.stopTimer(input: ToolInput): JsonObject {
@@ -156,9 +164,11 @@ private suspend fun ToolContext.stopTimer(input: ToolInput): JsonObject {
         val running = allEntries().running() ?: throw ToolError("No timer is running.")
         if (end != null) requireOrder(running.start, end, time.tz)
         timew.stop(end?.let(TimewarriorDateFormat::format)).orReason()
-        entriesAfterChange().find { it.start == running.start && !it.isActive } ?: throw storedDifferently()
+        val entries = entriesAfterChange()
+        val entry = entries.find { it.start == running.start && !it.isActive } ?: throw storedDifferently()
+        Found(listOf(entry), entries)
     }
-    return answer(time) { json -> put("stopped", json(stopped)) }
+    return answer(time) { json -> put("stopped", json(stopped).single()) }
 }
 
 private suspend fun ToolContext.addEntry(input: ToolInput): JsonObject {
@@ -175,19 +185,21 @@ private suspend fun ToolContext.addEntry(input: ToolInput): JsonObject {
         timew.track(TimewarriorDateFormat.format(start), TimewarriorDateFormat.format(end), tags).orReason()
         // Not just all that changed: a terminal may have changed others, which must keep their notes. Of those that were
         // there before, timew only accepts one without length at the end of the new one.
-        val added = entriesAfterChange().filter { entry ->
+        val entries = entriesAfterChange()
+        val added = entries.filter { entry ->
             entry.start >= start && entry.start < end && entry.end?.let { it <= end } == true && entry.hasTags(tags) &&
                 entry.annotation.isNullOrBlank()
         }.ifEmpty { throw storedDifferently() }
-        if (note.isEmpty()) return@locked added
+        if (note.isEmpty()) return@locked Found(added, entries)
         val starts = added.map { it.start }
         for (entry in added) {
             timew.onInterval(entry) { id -> timew.annotate(id, note) }
                 .onFailure { throw stoppedHalfway("The entry was added, but its note couldn't be stored. ${it.reason()}", time, before, starts) }
         }
-        entriesAfterChange().filter { it.start in starts }
+        val withNote = entriesAfterChange()
+        Found(withNote.filter { it.start in starts }, withNote)
     }
-    return answer(time) { json -> put("added", added.mapToJson(json)) }
+    return answer(time) { json -> put("added", json(added)) }
 }
 
 /** Whether an entry that ended by [time] can belong to the same timer as the [running] one. Such parts have the same tags and note. */
@@ -216,7 +228,7 @@ private suspend fun ToolContext.editEntry(input: ToolInput): JsonObject {
         throw ToolError("Nothing to change. Give at least one of new_start, new_end, tags and note.")
     }
 
-    val (entry, after) = locked {
+    val (old, new) = locked {
         val before = allEntries()
         val entry = before.startingAt(at, time.tz)
         if (newEnd != null && entry.isActive) throw ToolError("This entry is still running. Use stop_timer to end it.")
@@ -243,16 +255,17 @@ private suspend fun ToolContext.editEntry(input: ToolInput): JsonObject {
             // The new time is free, so it can only be on the way there
             throw stoppedHalfway(if (it.isOverlap()) IN_THE_WAY else it.reason(), time, before, listOf(entry.start, start))
         }
-        val after = entriesAfterChange().filter {
+        val entries = entriesAfterChange()
+        val after = entries.filter {
             // A running one may be several now
             it.start == start ||
                 entry.isActive && it.start > start && it.hasTags(tags) && it.annotation.orEmpty() == note.orEmpty()
         }
-        entry to after.ifEmpty { throw storedDifferently() }
+        Found(listOf(entry), before) to Found(after.ifEmpty { throw storedDifferently() }, entries)
     }
     return answer(time) { json ->
-        put("before", json(entry))
-        put("after", after.mapToJson(json))
+        put("before", json(old).single())
+        put("after", json(new))
     }
 }
 
@@ -261,11 +274,12 @@ private suspend fun ToolContext.deleteEntry(input: ToolInput): JsonObject {
     val time = CallTime(this)
     val at = input.required("start", input.moment("start"))
     val deleted = locked {
-        val entry = allEntries().startingAt(at, time.tz)
+        val before = allEntries()
+        val entry = before.startingAt(at, time.tz)
         timew.onInterval(entry) { id -> timew.deleteInterval(id) }.orReason()
-        entry
+        Found(listOf(entry), before)
     }
-    return answer(time) { json -> put("deleted", json(deleted)) }
+    return answer(time) { json -> put("deleted", json(deleted).single()) }
 }
 
 /** What to track: the [tags], which are those of the [task] if one was given. */
@@ -353,7 +367,7 @@ private suspend fun ToolContext.stoppedHalfway(
     val entries = timew.exportIntervals().getOrNull()
         ?: return ToolError(if (LOOK_FIRST in reason) reason else "$reason $LOOK_FIRST")
     val tasks = readTasks().getOrDefault(emptyList())
-    val changed = entries.filter { it.start in starts }.without(before).mapToJson { entryJson(it, tasks, time.now, time.tz) }
+    val changed = entriesJson(entries.filter { it.start in starts }.without(before), entries, tasks, time)
     return ToolError(
         when (changed.size) {
             0 -> reason
@@ -363,13 +377,13 @@ private suspend fun ToolContext.stoppedHalfway(
     )
 }
 
-/** Built by [fields], which get what shows an entry. */
+/** Built by [fields], which get what shows entries. */
 private suspend fun ToolContext.answer(
-    time: CallTime, fields: JsonObjectBuilder.(json: (Interval) -> JsonObject) -> Unit
+    time: CallTime, fields: JsonObjectBuilder.(json: (Found) -> JsonArray) -> Unit
 ): JsonObject {
     val tasks = readTasks()
     return buildJsonObject {
-        fields { entryJson(it, tasks.getOrDefault(emptyList()), time.now, time.tz) }
+        fields { it.json(tasks.getOrDefault(emptyList()), time) }
         putReasonIfUnavailable(tasks)
     }
 }

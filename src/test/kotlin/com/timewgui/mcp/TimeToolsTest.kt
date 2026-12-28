@@ -549,6 +549,34 @@ class TimeToolsTest {
         assertFalse("The entry is now" in refusal("edit_entry", "start" to time("08:00"), "note" to "Note"))
     }
 
+    /** Rounded down on its own, an entry would have a minute less wherever 21 is expected. */
+    @Test
+    fun `answers have the minutes of the day at that moment`() {
+        useTimew(TimeZone.UTC)
+        val nine = "start" to time("09:00")
+        val ten = "start" to time("10:00")
+        fun JsonObject.minutes() = string("minutes")
+
+        assertEquals("20", answer("add_entry", nine, "end" to "2026-01-05T09:20:20").one("added").minutes())
+        answer("start_timer", ten, "tags" to listOf("a"))
+        assertEquals("21", answer("stop_timer", "end" to "2026-01-05T10:20:40").entry("stopped").minutes())
+        assertEquals("21", answer("add_entry", "start" to time("11:00"), "end" to "2026-01-05T11:20:50").one("added").minutes())
+        answer("delete_entry", "start" to time("11:00"))
+
+        // 20:20 and 20:40 before, 20:20 and 20:20 after
+        val shorter = answer("edit_entry", ten, "new_end" to "2026-01-05T10:20:20")
+        assertEquals("21" to "20", shorter.entry("before").minutes() to shorter.one("after").minutes())
+        // 20:50 and 20:20 after
+        val longer = answer("edit_entry", nine, "new_end" to "2026-01-05T09:20:50")
+        assertEquals("20" to "21", longer.entry("before").minutes() to longer.one("after").minutes())
+        // Without the other one it would have 20
+        assertEquals("21", answer("delete_entry", nine).entry("deleted").minutes())
+
+        run("12:00", "b")
+        val next = answer("start_timer", "start" to "2026-01-05T12:20:50", "tags" to listOf("c"))
+        assertEquals("21", next.entry("ended").minutes())
+    }
+
     // Times that the settings of timew exclude
 
     @Test
