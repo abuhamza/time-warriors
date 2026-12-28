@@ -46,8 +46,14 @@ tasks.processResources {
 
 tasks.test { useJUnitPlatform { excludeTags("integration") } }
 
-// Tests save tag colors and archived tags, which must not end up in the developer's own preferences
-tasks.withType<Test>().configureEach { systemProperty("java.util.prefs.userRoot", temporaryDir.path) }
+// Tests clear and save settings, which must not touch the developer's own preferences. Only Linux can move them to
+// another directory, so on other systems tests keep them in memory.
+tasks.withType<Test>().configureEach {
+    systemProperty("java.util.prefs.userRoot", temporaryDir.path)
+    if (System.getProperty("os.name") != "Linux") {
+        systemProperty("java.util.prefs.PreferencesFactory", "com.timewgui.InMemoryPreferencesFactory")
+    }
+}
 
 tasks.register<Test>("integrationTest") {
     group = "verification"

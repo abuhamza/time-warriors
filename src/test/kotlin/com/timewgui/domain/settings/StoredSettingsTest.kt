@@ -1,5 +1,6 @@
 package com.timewgui.domain.settings
 
+import com.timewgui.InMemoryPreferences
 import com.timewgui.domain.model.ExcludedDateRange
 import com.timewgui.domain.model.ExclusionSource
 import com.timewgui.domain.model.TargetRules
@@ -10,6 +11,7 @@ import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.plus
 import kotlinx.datetime.todayIn
+import org.junit.jupiter.api.Assumptions.assumeTrue
 import java.io.File
 import java.util.prefs.BackingStoreException
 import java.util.prefs.Preferences
@@ -130,6 +132,51 @@ class StoredSettingsTest {
         assertTrue(StoredSettings.ofApp().aiAccess)
     }
 
+    /** As they are on the disk of users: a changed name or form would lose their settings. */
+    @Test
+    fun `stored names and forms are still read`() {
+        fun stored(vararg values: Pair<String, String>): StoredSettings {
+            prefs.clear()
+            values.forEach { (key, value) -> prefs.put(key, value) }
+            return StoredSettings.ofApp()
+        }
+
+        val settings = stored(
+            "ai_access" to "true",
+            "daily_target_hours" to "6.5",
+            "weekly_target_hours" to "32.0",
+            "workdays" to "1,2,3",
+            "default_context_tags" to """["Meier, Schmidt","docs"]""",
+            "excluded_date_ranges" to """[{"start":"2025-01-06","end":"2025-01-07","label":"Holiday"}]""",
+            "overtime_enabled" to "true",
+            "overtime_start_date" to "2025-01-06",
+            "absence_io_enabled" to "true",
+            "absence_io_last_sync" to "2025-01-06T09:00:00Z"
+        )
+        val holiday = ExcludedDateRange(monday, monday.plus(DatePeriod(days = 1)), "Holiday")
+        assertTrue(settings.aiAccess)
+        assertEquals(6.5, settings.dailyTargetHours)
+        assertEquals(32.0, settings.weeklyTargetHours)
+        assertEquals(setOf(DayOfWeek.MONDAY, DayOfWeek.TUESDAY, DayOfWeek.WEDNESDAY), settings.workdays)
+        assertEquals(listOf("Meier, Schmidt", "docs"), settings.defaultContextTags)
+        assertEquals(listOf(holiday), settings.excludedDateRanges)
+        assertTrue(settings.overtimeEnabled)
+        assertEquals(monday, settings.overtimeStartDate)
+        assertTrue(settings.absenceIoEnabled)
+        assertEquals("2025-01-06T09:00:00Z", settings.absenceIoLastSync)
+
+        val older = stored(
+            // No fixed workdays
+            "workdays" to "",
+            "default_context_tags" to "docs,design system",
+            "excluded_date_ranges" to """[{"start":"2025-01-06","end":"2025-01-07",""",
+            "excluded_date_ranges_1" to """"label":"Holiday","source":"ABSENCE_IO"}]"""
+        )
+        assertEquals(emptySet(), older.workdays)
+        assertEquals(listOf("docs", "design system"), older.defaultContextTags)
+        assertEquals(listOf(holiday.copy(source = ExclusionSource.ABSENCE_IO)), older.excludedDateRanges)
+    }
+
     @Test
     fun `values that can't be parsed fall back to the defaults`() {
         listOf("ai_access", "daily_target_hours", "overtime_start_date", "excluded_date_ranges").forEach { prefs.put(it, "?") }
@@ -142,6 +189,10 @@ class StoredSettingsTest {
 
     @Test
     fun `refresh sees every change that another process makes`() {
+        assumeTrue(
+            System.getProperty("os.name") == "Linux" && Preferences.userRoot() !is InMemoryPreferences,
+            "needs preferences in files that another process can change"
+        )
         prefs.putBoolean("ai_access", false)
         prefs.flush()
         val settings = StoredSettings.ofApp()
