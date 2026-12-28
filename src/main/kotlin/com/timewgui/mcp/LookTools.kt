@@ -3,21 +3,16 @@ package com.timewgui.mcp
 import com.timewgui.domain.dateOf
 import com.timewgui.domain.entriesByTask
 import com.timewgui.domain.isOpen
-import com.timewgui.domain.isOverdue
 import com.timewgui.domain.model.DayPattern
 import com.timewgui.domain.model.DayStatus
 import com.timewgui.domain.model.Interval
 import com.timewgui.domain.model.PeriodKind
 import com.timewgui.domain.model.RangeFigures
-import com.timewgui.domain.model.RecurrenceEndType
-import com.timewgui.domain.model.RecurrenceFrequency
-import com.timewgui.domain.model.RecurrenceRule
 import com.timewgui.domain.model.ReportDay
 import com.timewgui.domain.model.ReportPeriod
 import com.timewgui.domain.model.Task
 import com.timewgui.domain.model.TaskStatus
 import com.timewgui.domain.model.dayPatterns
-import com.timewgui.domain.model.durationWithin
 import com.timewgui.domain.model.entriesPerDay
 import com.timewgui.domain.model.overtimeBalance
 import com.timewgui.domain.model.rangeFigures
@@ -33,7 +28,6 @@ import kotlin.time.Instant
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.datetime.DatePeriod
-import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.TimeZone
@@ -43,11 +37,9 @@ import kotlinx.datetime.toInstant
 import kotlinx.datetime.toJavaLocalDate
 import kotlinx.datetime.toLocalDateTime
 import kotlinx.serialization.json.JsonArray
-import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonObjectBuilder
-import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
@@ -85,22 +77,29 @@ private const val ANALYZE_TIME =
         "minutes. The range can have at most 366 days. " +
         "difference_minutes compares worked time with the target, but only on days that count: not before the overtime " +
         "balance starts, and not today until its target is reached. So it can differ from worked_minutes minus " +
-        "target_minutes, and both are null if no day counts. week_target_minutes is only given for exactly one week from " +
-        "Monday to Sunday. tags: an entry with several tags counts for each of them, so they can add up to more than 100 " +
-        "percent; tag null is time without a tag. tasks: those with time in the range and all open ones. range_minutes is " +
-        "their time in the range, tracked_minutes all their time. One with repeats true has the sum of its single days, " +
-        "which are listed too, so don't add both. " +
+        "target_minutes, and both are null if no day counts. " +
+        "workdays_without_time are the past workdays on which nothing was tracked; if missing_days_count is false, " +
+        "target_minutes and difference_minutes leave out some or all of them, because overtime is off or its balance starts " +
+        "later, so a difference of 0 then doesn't mean that the target was met. " +
+        "week_target_minutes is the separate weekly target from the settings, reduced by days off, and only given for " +
+        "exactly one week from Monday to Sunday; difference_minutes doesn't use it. " +
+        "tags: an entry with several tags counts for each of them, so they can add up to more than 100 percent; tag null is " +
+        "time without a tag. tasks: those with time in the range and all open ones. range_minutes is their time in the " +
+        "range, tracked_minutes all their time. One with repeats true has the sum of its single days, which are listed too, " +
+        "so don't add both. " +
         "Up to 31 days you get days and gaps, for more only weeks, from Monday to Sunday and cut at the ends of the range. " +
-        "Days to come are left out. switches is how often the work changed to other tags. longest_block_minutes is the longest " +
-        "work with the same tags, with pauses under 5 minutes. untracked_minutes is all time between the first and the last " +
-        "entry of a day that has no entry, and gaps are its parts of 5 minutes or more. A gap is untracked time, which isn't " +
-        "necessarily lost time: it may be a break or work that wasn't tracked."
+        "Days to come are left out, so the current week ends today. switches is how often the work changed to other tags. " +
+        "longest_block_minutes is the longest work with the same tags, with pauses under 5 minutes. untracked_minutes is " +
+        "all time between the first and the last entry of a day that has no entry, and gaps are its parts of 5 minutes or " +
+        "more. A gap is untracked time, which isn't necessarily lost time: it may be a break or work that wasn't tracked."
 
 private const val LIST_TASKS =
     "Lists the user's tasks, the newest first, at most 500; more is true if there are others. tracked_minutes is all time " +
         "tracked for the task, in whole minutes. Entries belong to a task by its tag. overdue means planned for a day " +
         "before today and still open. A task with repeat is a repeating one: it creates a task for each of its days, which " +
-        "names it in recurrence_template_id. It has the sum of their time, and its own status means nothing."
+        "names it in recurrence_template_id. It has the sum of their time, and its own status means nothing. " +
+        "The running one can be the task of an earlier day that is still in progress, while the minutes count for the task of " +
+        "the day on which they were tracked."
 
 /** The tools that only look. */
 internal fun Server.addLookTools(context: ToolContext) {
@@ -216,13 +215,17 @@ private suspend fun ToolContext.analysis(days: ClosedRange<LocalDate>): JsonObje
     val time = CallTime(this)
     val entries = allEntries()
     val tasks = tasksWithToday(time.today)
-    val figures = rangeFigures(entries, days.start, days.endInclusive, settings.targetRules(), time.today, time.now, time.tz)
+    val rules = settings.targetRules()
+    val figures = rangeFigures(entries, days.start, days.endInclusive, rules, time.today, time.now, time.tz)
     val totals = figures.totals
 
     return buildJsonObject {
         put("worked_minutes", totals.worked.inWholeMinutes)
         put("target_minutes", totals.target.inWholeMinutes.takeIf { totals.difference != null })
         put("difference_minutes", totals.difference?.inWholeMinutes)
+        val daysWithoutTime = totals.days.filter { it.isWorkday && it.worked == Duration.ZERO && it.date < time.today }
+        put("workdays_without_time", daysWithoutTime.map { it.date.toString() }.toJson())
+        put("missing_days_count", rules.balanceStart != null && daysWithoutTime.all { it.status == DayStatus.COUNTED })
         put("week_target_minutes", figures.weekTarget?.target?.inWholeMinutes)
         put("tags", figures.tags.mapToJson { share ->
             buildJsonObject {
@@ -279,7 +282,9 @@ private fun JsonObjectBuilder.putPatterns(figures: RangeFigures, days: ClosedRan
         put("weeks", weeks.toList().mapToJson { (week, ofWeek) ->
             buildJsonObject {
                 put("from", maxOf(week.start, days.start).toString())
-                put("to", minOf(week.end, days.endInclusive).toString())
+                // Its figures don't go beyond today, unless a later day has time
+                val lastDay = maxOf(time.today, ofWeek.last().date)
+                put("to", minOf(week.end, days.endInclusive, lastDay).toString())
                 putWork(ofWeek, patterns)
             }
         })
@@ -317,49 +322,6 @@ private suspend fun ToolContext.taskList(status: TaskStatus?): JsonObject {
     }
 }
 
-/** An entry as all tools show it, whole and never with its `timew` ID. */
-internal fun entryJson(interval: Interval, tasks: List<Task>, now: Instant, tz: TimeZone): JsonObject = buildJsonObject {
-    put("start", interval.start.toOutput(tz))
-    put("end", interval.end?.toOutput(tz))
-    put("minutes", interval.durationWithin(interval.start, interval.end ?: now, now).inWholeMinutes)
-    put("tags", interval.tags.toJson())
-    put("note", interval.annotation?.takeIf { it.isNotBlank() })
-    val task = taskOf(interval, tasks, tz)
-    put("task", task?.let { buildJsonObject { put("id", it.id); put("title", it.title) } } ?: JsonNull)
-}
-
-/** A task as all tools show it. [tracked] is all its time. */
-internal fun taskJson(task: Task, tracked: Duration, running: Boolean, today: LocalDate): JsonObject = buildJsonObject {
-    put("id", task.id)
-    put("title", task.title)
-    put("tag", task.tag)
-    put("context_tags", task.contextTags.toJson())
-    put("status", task.status.label)
-    put("note", task.note)
-    put("created_at", dateOf(task.createdAt).toString())
-    put("completed_at", task.completedAt?.let { dateOf(it).toString() })
-    put("sort_order", task.sortOrder)
-    put("repeat", task.recurrenceRule?.let(::repeatJson) ?: JsonNull)
-    put("recurrence_template_id", task.recurrenceTemplateId)
-    put("scheduled_date", task.scheduledDate?.let { dateOf(it).toString() })
-    put("last_generated_date", task.lastGeneratedDate?.let { dateOf(it).toString() })
-    put("tracked_minutes", tracked.inWholeMinutes)
-    put("running", running)
-    put("overdue", task.isOverdue(today))
-}
-
-/** Only with the fields that count for this [rule]. */
-private fun repeatJson(rule: RecurrenceRule): JsonObject = buildJsonObject {
-    put("frequency", rule.frequency.name.lowercase())
-    if (rule.frequency == RecurrenceFrequency.WEEKLY) {
-        put("days", DayOfWeek.entries.filter { it.ordinal + 1 in rule.daysOfWeek }.map { it.name.take(3).lowercase() }.toJson())
-    }
-    if (rule.endType == RecurrenceEndType.UNTIL_DATE) rule.endDate?.let { put("until", dateOf(it).toString()) }
-    if (rule.endType == RecurrenceEndType.AFTER_OCCURRENCES) rule.maxOccurrences?.let { put("count", it) }
-}
-
-private val TaskStatus.label: String get() = name.lowercase()
-
 private fun statusOf(label: String): TaskStatus = TaskStatus.entries.find { it.label == label }
     ?: throw ToolError("status must be one of: ${TaskStatus.entries.joinToString { it.label }}.")
 
@@ -391,7 +353,3 @@ private suspend fun ToolContext.tasksWithToday(today: LocalDate): List<Task> {
 private fun JsonObjectBuilder.putReasonIfUnavailable(tasks: Result<List<Task>>) {
     tasks.onFailure { put("tasks_unavailable", it.message ?: "Your tasks couldn't be read.") }
 }
-
-private fun List<String>.toJson(): JsonArray = mapToJson { JsonPrimitive(it) }
-
-private fun <T> List<T>.mapToJson(transform: (T) -> JsonElement) = JsonArray(map(transform))

@@ -1,0 +1,71 @@
+package com.timewgui.mcp
+
+import com.timewgui.domain.dateOf
+import com.timewgui.domain.isOverdue
+import com.timewgui.domain.model.Interval
+import com.timewgui.domain.model.RecurrenceEndType
+import com.timewgui.domain.model.RecurrenceFrequency
+import com.timewgui.domain.model.RecurrenceRule
+import com.timewgui.domain.model.Task
+import com.timewgui.domain.model.TaskStatus
+import com.timewgui.domain.model.durationWithin
+import com.timewgui.domain.taskOf
+import kotlin.time.Duration
+import kotlin.time.Instant
+import kotlinx.datetime.DayOfWeek
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.TimeZone
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+
+/** An entry as all tools show it, whole and never with its `timew` ID. */
+internal fun entryJson(interval: Interval, tasks: List<Task>, now: Instant, tz: TimeZone): JsonObject = buildJsonObject {
+    put("start", interval.start.toOutput(tz))
+    put("end", interval.end?.toOutput(tz))
+    put("minutes", interval.durationWithin(interval.start, interval.end ?: now, now).inWholeMinutes)
+    put("tags", interval.tags.toJson())
+    put("note", interval.annotation?.takeIf { it.isNotBlank() })
+    val task = taskOf(interval, tasks, tz)
+    put("task", task?.let { buildJsonObject { put("id", it.id); put("title", it.title) } } ?: JsonNull)
+}
+
+/** A task as all tools show it. [tracked] is all its time. */
+internal fun taskJson(task: Task, tracked: Duration, running: Boolean, today: LocalDate): JsonObject = buildJsonObject {
+    put("id", task.id)
+    put("title", task.title)
+    put("tag", task.tag)
+    put("context_tags", task.contextTags.toJson())
+    put("status", task.status.label)
+    put("note", task.note)
+    put("created_at", dateOf(task.createdAt).toString())
+    put("completed_at", task.completedAt?.let { dateOf(it).toString() })
+    put("sort_order", task.sortOrder)
+    put("repeat", task.recurrenceRule?.let(::repeatJson) ?: JsonNull)
+    put("recurrence_template_id", task.recurrenceTemplateId)
+    put("scheduled_date", task.scheduledDate?.let { dateOf(it).toString() })
+    put("last_generated_date", task.lastGeneratedDate?.let { dateOf(it).toString() })
+    put("tracked_minutes", tracked.inWholeMinutes)
+    put("running", running)
+    put("overdue", task.isOverdue(today))
+}
+
+/** Only with the fields that count for this [rule]. */
+private fun repeatJson(rule: RecurrenceRule): JsonObject = buildJsonObject {
+    put("frequency", rule.frequency.name.lowercase())
+    if (rule.frequency == RecurrenceFrequency.WEEKLY) {
+        put("days", DayOfWeek.entries.filter { it.ordinal + 1 in rule.daysOfWeek }.map { it.name.take(3).lowercase() }.toJson())
+    }
+    if (rule.endType == RecurrenceEndType.UNTIL_DATE) rule.endDate?.let { put("until", dateOf(it).toString()) }
+    if (rule.endType == RecurrenceEndType.AFTER_OCCURRENCES) rule.maxOccurrences?.let { put("count", it) }
+}
+
+internal val TaskStatus.label: String get() = name.lowercase()
+
+internal fun List<String>.toJson(): JsonArray = mapToJson { JsonPrimitive(it) }
+
+internal fun <T> List<T>.mapToJson(transform: (T) -> JsonElement) = JsonArray(map(transform))

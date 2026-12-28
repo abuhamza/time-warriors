@@ -382,6 +382,53 @@ class LookToolsTest {
     }
 
     @Test
+    fun `workdays without time are named, also if they aren't compared`() {
+        val oneDay = listOf(entry(at(21, 9), at(21, 17), "work"))
+        fun week(preferences: Preferences) =
+            context(oneDay, preferences = preferences).answer("analyze_time", "from" to "2026-12-21", "to" to "2026-12-27")
+                .only("target_minutes", "difference_minutes", "workdays_without_time", "missing_days_count")
+        val empty = """["2026-12-22", "2026-12-23", "2026-12-24", "2026-12-25"]"""
+
+        assertEquals(
+            json("""{"target_minutes": 480, "difference_minutes": 0, "workdays_without_time": $empty, "missing_days_count": false}"""),
+            week(preferences())
+        )
+        assertEquals(
+            json("""{"target_minutes": 2400, "difference_minutes": -1920, "workdays_without_time": $empty, "missing_days_count": true}"""),
+            week(preferences(overtimeSince = "2026-12-21"))
+        )
+        // Tuesday and Wednesday are before the start of the balance
+        assertEquals(
+            json("""{"target_minutes": 960, "difference_minutes": -960, "workdays_without_time": $empty, "missing_days_count": false}"""),
+            week(preferences(overtimeSince = "2026-12-24"))
+        )
+    }
+
+    @Test
+    fun `days off, today and days to come are no workdays without time`() {
+        for (since in listOf(null, "2026-12-21")) {
+            val preferences = preferences(since).apply {
+                put(SettingKeys.EXCLUDED_DATE_RANGES, """[{"start":"2026-12-24","end":"2026-12-25"}]""")
+            }
+
+            val analysis = context(lastWeek, preferences = preferences).answer("analyze_time", "from" to "2026-12-21", "to" to "2026-12-31")
+
+            assertEquals(json("""["2026-12-21"]"""), analysis["workdays_without_time"])
+        }
+    }
+
+    @Test
+    fun `the current week ends today, or with a later entry`() {
+        val planned = entry(at(30, 9), at(30, 10), "work")
+        fun lastWeek(entries: List<Interval>) = context(entries)
+            .answer("analyze_time", "from" to "2026-11-20", "to" to "2027-01-10").list("weeks").last()
+            .let { it.string("from") to it.string("to") }
+
+        assertEquals("2026-12-28" to "2026-12-28", lastWeek(monday))
+        assertEquals("2026-12-28" to "2026-12-30", lastWeek(monday + planned))
+    }
+
+    @Test
     fun `only an exact week has the weekly target`() {
         val context = context()
         fun target(from: String, to: String) = context.answer("analyze_time", "from" to from, "to" to to)["week_target_minutes"]

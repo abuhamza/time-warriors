@@ -42,6 +42,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.timewgui.domain.isOpen
 import com.timewgui.domain.isOverdue
 import com.timewgui.domain.model.Task
 import com.timewgui.domain.model.TaskStatus
@@ -81,7 +82,7 @@ internal fun TaskRow(
 ) {
     val colors = LocalTimewColors.current
     val repeating = task.recurrenceRule != null
-    val open = task.status == TaskStatus.TODO || task.status == TaskStatus.IN_PROGRESS
+    val open = task.isOpen
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val wide = maxWidth >= WideTasks
         Row(
