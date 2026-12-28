@@ -419,7 +419,6 @@ class TimeToolsTest {
         assertContains(message, "“Title of standup” is a repeating task")
         assertContains(message, today.id)
         assertEquals(emptyList(), entries())
-        assertContains(refusal("add_entry", "start" to time("08:00"), "end" to time("09:00"), "task_id" to "standup"), today.id)
         assertContains(refusal("start_timer", "task_id" to "done"), "no task for today")
         assertEntry(
             "10:00", null, listOf("office", "task:standup"), null,
@@ -497,6 +496,36 @@ class TimeToolsTest {
         assertEntry("09:00", "10:00", listOf("office", "task:docs"), null, added)
         assertEquals("docs", added.entry("task").string("id"))
         assertEquals(TaskStatus.TODO, status("docs"))
+    }
+
+    @Test
+    fun `an entry for a repeating task needs the task of its day`() {
+        val daily = RecurrenceRule(RecurrenceFrequency.DAILY)
+        val yesterday = LocalDate.now().minusDays(1)
+        val template = task("standup", rule = daily)
+        val past = RecurrenceEngine.generateInstance(template, yesterday)
+        store(template, past, task("done", rule = daily).copy(lastGeneratedDate = RecurrenceEngine.startOfDay(LocalDate.now())))
+        fun span(day: LocalDate) = arrayOf("start" to "${day}T00:00:00", "end" to "${day}T00:00:01")
+
+        assertEquals(
+            "“Title of standup” is a repeating task. Use its task for $yesterday, with the ID ${past.id}.",
+            refusal("add_entry", *span(yesterday), "task_id" to "standup")
+        )
+        val before = yesterday.minusDays(1)
+        assertEquals(
+            "“Title of standup” is a repeating task. It has no task for $before. Give its tag \"task:standup\" in tags instead.",
+            refusal("add_entry", *span(before), "task_id" to "standup")
+        )
+        val message = error("add_entry", *span(LocalDate.now()), "task_id" to "standup")
+        val todays = tasks().single { it.recurrenceTemplateId == "standup" && it.id != past.id }
+        assertContains(message, "Use its task for today, with the ID ${todays.id}.")
+        assertEquals(
+            "“Title of done” is a repeating task. It has no task for today. Give its tag \"task:done\" in tags instead.",
+            refusal("add_entry", *span(LocalDate.now()), "task_id" to "done")
+        )
+
+        val added = answer("add_entry", *span(yesterday), "task_id" to past.id).one("added")
+        assertEquals(past.id, added.entry("task").string("id"))
     }
 
     @Test

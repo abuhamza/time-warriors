@@ -13,6 +13,7 @@ import com.timewgui.domain.withStarted
 import io.modelcontextprotocol.kotlin.sdk.server.Server
 import kotlin.time.Instant
 import kotlinx.datetime.TimeZone
+import kotlinx.datetime.toLocalDateTime
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
@@ -176,7 +177,7 @@ private suspend fun ToolContext.addEntry(input: ToolInput): JsonObject {
     val start = input.required("start", input.pastMoment("start", time))
     val end = input.required("end", input.pastMoment("end", time))
     requireOrder(start, end, time.tz)
-    val tags = work(input, time).tags
+    val tags = work(input, time, entryStart = start).tags
     val note = input.note().orEmpty()
     val added = locked {
         val before = allEntries()
@@ -285,19 +286,25 @@ private suspend fun ToolContext.deleteEntry(input: ToolInput): JsonObject {
 /** What to track: the [tags], which are those of the [task] if one was given. */
 private class Work(val tags: List<String>, val task: Task?)
 
-private suspend fun ToolContext.work(input: ToolInput, time: CallTime): Work {
+/** For an entry that is over, [entryStart] is when it starts. Otherwise a timer is to be started. */
+private suspend fun ToolContext.work(input: ToolInput, time: CallTime, entryStart: Instant? = null): Work {
     val tags = input.tags()
     val id = input.text("task_id") ?: return Work(tags.orEmpty(), null)
     if (tags != null) throw ToolError("Give either tags or task_id, not both.")
-    val task = readTasks().orToolError().find { it.id == id }
+    val stored = readTasks().orToolError()
+    val task = stored.find { it.id == id }
         ?: throw ToolError("No task has the ID $id. list_tasks shows the tasks.")
     if (task.recurrenceRule != null) {
-        val ofToday = tasksWithToday(time.today)
-            .find { it.recurrenceTemplateId == id && it.scheduledDate?.let(::dateOf) == time.today }
-        throw ToolError(
-            "“${task.title}” is a repeating task. " +
-                if (ofToday == null) "It has no task for today." else "Use its task for today, with the ID ${ofToday.id}."
-        )
+        val day = entryStart?.toLocalDateTime(time.tz)?.date ?: time.today
+        val ofDay = (if (day == time.today) tasksWithToday(day) else stored)
+            .find { it.recurrenceTemplateId == id && it.scheduledDate?.let(::dateOf) == day }
+        val dayName = if (day == time.today) "today" else day.toString()
+        val advice = when {
+            ofDay != null -> "Use its task for $dayName, with the ID ${ofDay.id}."
+            entryStart == null -> "It has no task for today."
+            else -> "It has no task for $dayName. Give its tag \"${task.tag}\" in tags instead."
+        }
+        throw ToolError("“${task.title}” is a repeating task. $advice")
     }
     if (task.status == TaskStatus.ARCHIVED) throw ToolError("“${task.title}” is archived, so no time can be tracked for it.")
     return Work(task.timerTags().map { it.asStored() }, task)
