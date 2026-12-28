@@ -1,0 +1,57 @@
+name: Switch trial
+
+# Temporary: the check of release.yml, and the AI access switch, on packaged apps.
+on:
+  push:
+    branches: [feat/mcp-server]
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  package:
+    name: Switch (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest
+            task: packageDmg
+            launcher: TimewGUI.app/Contents/MacOS/TimewGUI
+          - os: macos-15-intel
+            task: packageDmg
+            launcher: TimewGUI.app/Contents/MacOS/TimewGUI
+          - os: windows-latest
+            task: packageMsi
+            launcher: TimewGUI/TimewGUI.exe
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    env:
+      LAUNCHER: build/compose/binaries/main/app/${{ matrix.launcher }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          java-version: '21'
+          distribution: temurin
+          cache: gradle
+
+      - name: Test and package
+        env:
+          PACKAGE_TASK: ${{ matrix.task }}
+        run: ./gradlew build "$PACKAGE_TASK"
+
+      - name: Check the MCP server
+        run: |
+          ./gradlew createDistributable
+          python3 scripts/smoke-mcp.py "$LAUNCHER"
+
+      - name: Turn the switch on and off
+        run: python3 .github/trial/switch.py "$LAUNCHER"
