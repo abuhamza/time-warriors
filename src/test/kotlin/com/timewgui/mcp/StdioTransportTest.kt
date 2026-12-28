@@ -145,9 +145,11 @@ class StdioTransportTest {
             finished.set(true)
         }
         val context = testContext(home)
+        val lookStarted = CompletableDeferred<Unit>()
         val lookEnded = CompletableDeferred<Unit>()
         val look: suspend () -> Unit = {
             try {
+                lookStarted.complete(Unit)
                 awaitCancellation()
             } finally {
                 lookEnded.complete(Unit)
@@ -159,6 +161,7 @@ class StdioTransportTest {
         ) { serving ->
             send(call(1, "change"), call(2, "look"))
             started.await()
+            lookStarted.await()
             broken.set(true)
             // Its answer hits the closed stdout, which ends the session
             send(call(3, "fast"))
