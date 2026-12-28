@@ -173,10 +173,10 @@ private suspend fun ToolContext.addEntry(input: ToolInput): JsonObject {
         timew.checkTexts(tags, note).orReason()
         before.running()?.let { if (it.start >= end && before.hasPartOf(it, start)) storeAsShown(it) }
         timew.track(TimewarriorDateFormat.format(start), TimewarriorDateFormat.format(end), tags).orReason()
-        // Not just all that changed: a terminal may have changed others, which must keep their notes. Those that were
-        // there before can't be in this range, as timew would have refused the new one.
+        // Not just all that changed: a terminal may have changed others, which must keep their notes. Of those that were
+        // there before, timew only accepts one without length at the end of the new one.
         val added = entriesAfterChange().filter { entry ->
-            entry.start >= start && entry.end?.let { it <= end } == true && entry.hasTags(tags) &&
+            entry.start >= start && entry.start < end && entry.end?.let { it <= end } == true && entry.hasTags(tags) &&
                 entry.annotation.isNullOrBlank()
         }.ifEmpty { throw storedDifferently() }
         if (note.isEmpty()) return@locked added
@@ -306,8 +306,12 @@ private fun ToolInput.tags(): List<String>? {
 
 private fun ToolInput.note(): String? = text("note")?.asStored()
 
-/** The way `timew` stores a tag or a note, so that it can be recognized afterwards. */
-private fun String.asStored(): String = replace(Regex("[\\t\\n\\u000B\\f\\r]"), " ").trim()
+/** The way `timew` stores a tag or a note, so that it can be recognized afterwards: with spaces for control characters. */
+private fun String.asStored(): String {
+    // It ends the text of an argument, so Java refuses to run such a command
+    if ('\u0000' in this) throw ToolError("Tags and notes can't have the character U+0000. Leave it out.")
+    return replace(Regex("[\\u0001-\\u001F]"), " ").trim()
+}
 
 /** Their order means nothing. */
 private fun Interval.hasTags(tags: List<String>): Boolean = this.tags.toSet() == tags.toSet()

@@ -833,15 +833,39 @@ class TimeToolsTest {
         assertEquals(listOf("${day}T09:00", "${day}T13:00").map(::time), after.map { it.string("start") })
     }
 
+    /** `timew` accepts a new entry that ends where one without length is. */
     @Test
-    fun `line breaks and tabs in tags and notes become spaces, as timew stores them`() {
-        val tags = listOf("two\nlines", "a\tb")
+    fun `an entry without length at the end of a new one is not taken for it`() {
+        track("09:00", "09:00", "a")
 
-        val added = answer("add_entry", "start" to time("08:00"), "end" to time("09:00"), "tags" to tags, "note" to "One\nTwo").one("added")
+        val added = answer("add_entry", "start" to time("08:00"), "end" to time("09:00"), "tags" to listOf("a"), "note" to "New")
 
-        assertEquals(setOf("two lines", "a b"), added.tags().toSet())
-        assertEquals("One Two", added.string("note"))
-        assertEquals(setOf("two lines", "a b"), answer("start_timer", "tags" to tags).one("started").tags().toSet())
+        assertEntry("08:00", "09:00", listOf("a"), "New", added.one("added"))
+        assertEquals(listOf("New", null), entries().map { it.annotation })
+    }
+
+    @Test
+    fun `control characters in tags and notes become spaces, as timew stores them`() {
+        val controls = ('\u0001'..'\u001F').joinToString("") { "x$it" } + "x"
+        val stored = List(32) { "x" }.joinToString(" ")
+        val tags = listOf(controls, "a\u007Fb")
+
+        val added = answer("add_entry", "start" to time("08:00"), "end" to time("09:00"), "tags" to tags, "note" to controls).one("added")
+
+        assertEquals(setOf(stored, "a\u007Fb"), added.tags().toSet())
+        assertEquals(stored, added.string("note"))
+        assertEquals(setOf(stored, "a\u007Fb"), answer("start_timer", "tags" to tags).one("started").tags().toSet())
+    }
+
+    @Test
+    fun `a text with the character that no command can have is refused`() {
+        track("08:00", "09:00", "a")
+        val eight = "start" to time("08:00")
+        val free = arrayOf("start" to time("10:00"), "end" to time("11:00"))
+
+        assertContains(refusal("start_timer", "tags" to listOf("a\u0000b")), "U+0000")
+        assertContains(refusal("add_entry", *free, "note" to "a\u0000b"), "U+0000")
+        assertContains(refusal("edit_entry", eight, "new_end" to time("08:30"), "note" to "a\u0000b"), "U+0000")
     }
 
     // delete_entry
