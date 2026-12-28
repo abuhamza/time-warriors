@@ -301,7 +301,7 @@ private suspend fun ToolContext.taskList(status: TaskStatus?): JsonObject {
     val entries = allEntries()
     val tasks = tasksWithToday(time.today)
     val tracked = timeByTask(tasks, entries, time.now, time.tz)
-    val running = entries.running()?.let { taskOf(it, tasks, time.now, time.tz) }
+    val running = entries.running()?.let { taskOf(it, tasks, time.tz) }
 
     val listed = tasks
         .filter {
@@ -324,7 +324,7 @@ internal fun entryJson(interval: Interval, tasks: List<Task>, now: Instant, tz: 
     put("minutes", interval.durationWithin(interval.start, interval.end ?: now, now).inWholeMinutes)
     put("tags", interval.tags.toJson())
     put("note", interval.annotation?.takeIf { it.isNotBlank() })
-    val task = taskOf(interval, tasks, now, tz)
+    val task = taskOf(interval, tasks, tz)
     put("task", task?.let { buildJsonObject { put("id", it.id); put("title", it.title) } } ?: JsonNull)
 }
 

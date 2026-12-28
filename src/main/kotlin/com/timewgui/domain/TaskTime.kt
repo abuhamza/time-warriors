@@ -42,13 +42,15 @@ fun entriesByTask(tasks: List<Task>, entries: List<ReportEntry>, tz: TimeZone): 
 }
 
 /**
- * The task that [interval] was tracked for. Of a repeating task it is the one that gets the time of the day on which the
- * interval starts. If several tasks remain, they are told apart as for a running timer.
+ * The task that [interval] was tracked for. While it is running, that is the [runningTask]. Afterwards, of a repeating
+ * task it is the one that gets the time of the day on which the interval starts, whatever state its days are in.
  */
-fun taskOf(interval: Interval, tasks: List<Task>, now: Instant, tz: TimeZone): Task? {
+fun taskOf(interval: Interval, tasks: List<Task>, tz: TimeZone): Task? {
+    val end = interval.end ?: return runningTask(tasks, interval.tags)
     val tagged = tasks.filter { it.tag in interval.tags }
     if (tagged.isEmpty()) return null
     val date = interval.start.toLocalDateTime(tz).date
-    val ids = entriesByTask(tagged, listOf(interval).entriesPerDay(date, date, now, tz), tz).keys
+    val ids = entriesByTask(tagged, listOf(interval).entriesPerDay(date, date, end, tz), tz).keys
+    // Several may remain if it has the tags of several tasks
     return runningTask(tagged.filter { it.id in ids }, interval.tags)
 }

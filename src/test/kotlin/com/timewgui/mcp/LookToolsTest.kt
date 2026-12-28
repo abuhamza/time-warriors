@@ -302,6 +302,24 @@ class LookToolsTest {
         assertEquals(listOf<String?>(first.id, second.id), tasks)
     }
 
+    @Test
+    fun `every tool names the running task that the app shows`() {
+        val older = RecurrenceEngine.generateInstance(standup, LocalDate(2026, 12, 27).toJavaLocalDate())
+            .copy(status = TaskStatus.IN_PROGRESS)
+        val todays = RecurrenceEngine.generateInstance(standup, today.toJavaLocalDate())
+        val context = context(listOf(entry(at(28, 14), null, "task:standup")), listOf(standup, older, todays))
+
+        val status = context.answer("get_status").getValue("running").jsonObject
+        val listed = context.answer("list_entries", *range).list("entries").single()
+        val tasks = context.answer("list_tasks").list("tasks")
+
+        assertEquals(older.id, status.getValue("task").jsonObject.string("id"))
+        assertEquals(older.id, listed.getValue("task").jsonObject.string("id"))
+        assertEquals(listOf<String?>(older.id), tasks.filter { it.string("running") == "true" }.map { it.string("id") })
+        // The time still counts for the task of its day
+        assertEquals(listOf(0, 60), listOf(older, todays).map { task -> tasks.single { it.string("id") == task.id }.number("tracked_minutes") })
+    }
+
     // analyze_time
 
     @Test
