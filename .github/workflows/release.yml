@@ -304,6 +304,40 @@ jobs:
           gh workflow run ci.yml --ref "$branch"
           gh pr merge "$branch" --auto --squash
 
+      # Last, so that a problem here can't hold up the PR, and also after one there. The cask on main
+      # stays for everyone who installed from this repository.
+      - name: Copy the cask to abuhamza/homebrew-tap
+        if: ${{ !cancelled() && steps.update.outcome == 'success' }}
+        env:
+          DEPLOY_KEY: ${{ secrets.HOMEBREW_TAP_DEPLOY_KEY }} # Can only write to that repository
+        run: |
+          if [[ -z $DEPLOY_KEY ]]; then
+            echo "::error::The secret HOMEBREW_TAP_DEPLOY_KEY is missing."
+            exit 1
+          fi
+          cask=$PWD/Casks/timewgui.rb
+          version=$(sed -nE 's/^  version "(.*)"$/\1/p' "$cask")
+
+          ssh=$(mktemp -d)
+          (umask 077 && printf '%s\n' "$DEPLOY_KEY" > "$ssh/key")
+          # From https://api.github.com/meta
+          echo "github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl" > "$ssh/known_hosts"
+          export GIT_SSH_COMMAND="ssh -i $ssh/key -o IdentitiesOnly=yes -o UserKnownHostsFile=$ssh/known_hosts"
+
+          git clone --depth 1 git@github.com:abuhamza/homebrew-tap.git "$RUNNER_TEMP/tap"
+          cd "$RUNNER_TEMP/tap"
+          mkdir -p Casks
+          cp "$cask" Casks/
+          git add Casks/timewgui.rb
+          if git diff --cached --quiet; then
+            echo "::notice::The tap already has $version."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git commit -m "chore: update timewgui to v$version"
+          git push
+
   apt:
     name: APT repository
     needs: [plan, publish]
