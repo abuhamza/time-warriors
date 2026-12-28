@@ -2,10 +2,18 @@ package com.timewgui.domain.cli
 
 import com.timewgui.domain.model.Interval
 import com.timewgui.domain.model.TimewarriorDateFormat
+import com.timewgui.viewmodel.DirectDispatcher
+import com.timewgui.viewmodel.TimelineViewModel
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.setMain
 import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.io.TempDir
 import java.io.File
+import java.time.LocalDate
+import java.time.ZoneOffset
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertContains
@@ -13,6 +21,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNotEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 /**
  * Writes a script into [dir] that runs the installed `timew` on [database], so the developer's own data is never
@@ -38,10 +47,13 @@ class RealTimewTest {
     lateinit var dir: File
 
     private lateinit var cli: TimewCli
+    private lateinit var config: File
 
     @BeforeTest
     fun createDatabase() {
-        cli = TimewCli(realTimew(dir, File(dir, "db").apply { check(mkdir()) }))
+        val database = File(dir, "db").apply { check(mkdir()) }
+        config = File(database, "timewarrior.cfg").apply { writeText("") }
+        cli = TimewCli(realTimew(dir, database))
     }
 
     @Test
@@ -71,6 +83,56 @@ class RealTimewTest {
         val stopped = intervals().single()
         assertNotNull(stopped.end)
         assertEquals(listOf("foo"), stopped.tags)
+    }
+
+    @Test
+    fun `adding an interval during excluded time keeps the timer visible and stoppable`() = runBlocking<Unit> {
+        val day = excludeYesterdaysLunch()
+        cli.start(listOf("work"), "${day}T110000Z").getOrThrow()
+        val running = assertNotNull(cli.getActiveInterval().getOrThrow())
+        assertEquals(time("${day}T130000Z"), running.start)
+
+        addInterval("${day}T121500Z", "${day}T124500Z").getOrThrow()
+
+        assertEquals(running, cli.getActiveInterval().getOrThrow())
+        cli.stop("${day}T140000Z").getOrThrow()
+        assertNull(cli.getActiveInterval().getOrThrow())
+        assertEquals(
+            listOf(
+                Interval(3, time("${day}T110000Z"), time("${day}T120000Z"), listOf("work")),
+                Interval(2, time("${day}T121500Z"), time("${day}T124500Z"), listOf("lunch")),
+                Interval(1, time("${day}T130000Z"), time("${day}T140000Z"), listOf("work"))
+            ),
+            intervals().sortedBy { it.start }
+        )
+    }
+
+    @Test
+    fun `without exclusions adding an interval takes one undo even with matching work on both sides`() = runBlocking<Unit> {
+        track("20260105T080000Z", "20260105T100000Z", "work")
+        val earlier = intervals()
+        cli.start(listOf("work"), "20260105T130000Z").getOrThrow()
+        val before = intervals()
+
+        addInterval("20260105T121500Z", "20260105T124500Z").getOrThrow()
+        assertEquals(3, intervals().size)
+        cli.undo().getOrThrow()
+        assertEquals(before, intervals())
+        cli.undo().getOrThrow()
+        assertEquals(earlier, intervals())
+    }
+
+    @Test
+    fun `adding the whole excluded time reports that nothing was stored`() = runBlocking<Unit> {
+        val day = excludeYesterdaysLunch()
+        cli.start(listOf("work"), "${day}T110000Z").getOrThrow()
+        val before = intervals()
+
+        val result = addInterval("${day}T120000Z", "${day}T130000Z")
+
+        assertContains(result.exceptionOrNull()?.message.orEmpty(), "excluded")
+        assertEquals(before, intervals())
+        cli.stop("${day}T140000Z").getOrThrow()
     }
 
     @Test
@@ -238,6 +300,59 @@ class RealTimewTest {
             cli.replaceTags(1, listOf("foo")).getOrThrow()
         }
         assertEquals(before, intervals())
+    }
+
+    @Test
+    fun `adding an interval on a holiday keeps the timer`() = runBlocking<Unit> {
+        val today = LocalDate.now(ZoneOffset.UTC)
+        val holiday = today.minusDays(1)
+        config.writeText("define holidays:\n  de:\n    ${holiday.toString().replace('-', '_')} = Holiday\n")
+        cli.start(listOf("work"), "${compact(today.minusDays(2))}T110000Z").getOrThrow()
+        val running = assertNotNull(cli.getActiveInterval().getOrThrow())
+
+        addInterval("${compact(holiday)}T121500Z", "${compact(holiday)}T124500Z").getOrThrow()
+
+        assertEquals(running, cli.getActiveInterval().getOrThrow())
+        cli.stop().getOrThrow()
+    }
+
+    /** `timew` then shows only ended parts of the timer, and the open one again once the excluded time is over. */
+    @Test
+    fun `adding an interval while the current time is excluded doesn't lose the timer`() = runBlocking<Unit> {
+        val day = excludeYesterdaysLunch()
+        val lunch = config.readText()
+        val today = LocalDate.now(ZoneOffset.UTC).toString().replace('-', '_')
+        config.appendText("define holidays:\n  de:\n    $today = Holiday\n")
+        cli.start(listOf("work"), "${day}T110000Z").getOrThrow()
+        val before = intervals()
+
+        val result = addInterval("${day}T121500Z", "${day}T124500Z")
+
+        assertTrue(result.isFailure)
+        assertEquals(before, intervals())
+        config.writeText(lunch)
+        assertEquals(time("${day}T130000Z"), cli.getActiveInterval().getOrThrow()?.start)
+    }
+
+    private fun compact(date: LocalDate) = date.toString().replace("-", "")
+
+    private fun excludeYesterdaysLunch(): String {
+        val yesterday = LocalDate.now(ZoneOffset.UTC).minusDays(1)
+        config.writeText("define exclusions:\n  ${yesterday.dayOfWeek.name.lowercase()} = 12:00-13:00\n")
+        return yesterday.toString().replace("-", "")
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private suspend fun addInterval(start: String, end: String): Result<Unit> {
+        Dispatchers.setMain(DirectDispatcher)
+        try {
+            val timeline = TimelineViewModel(cli)
+            val result = timeline.addInterval(time(start), time(end), listOf("lunch"))
+            timeline.refreshIntervals().join()
+            return result
+        } finally {
+            Dispatchers.resetMain()
+        }
     }
 
     private suspend fun track(start: String, end: String, vararg tags: String) =
