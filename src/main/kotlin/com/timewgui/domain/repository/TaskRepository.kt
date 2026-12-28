@@ -1,22 +1,29 @@
 package com.timewgui.domain.repository
 
+import com.timewgui.domain.model.RecurrenceRule
 import com.timewgui.domain.model.Task
 import com.timewgui.domain.system.LockFileException
 import com.timewgui.domain.system.SharedLock
 import com.timewgui.domain.system.configFile
 import java.io.File
+import java.io.FileOutputStream
 import java.io.IOException
-import java.nio.file.AccessDeniedException
+import java.nio.charset.CharacterCodingException
+import java.nio.file.FileSystemException
 import java.nio.file.Files
 import java.nio.file.NoSuchFileException
 import java.nio.file.StandardCopyOption.ATOMIC_MOVE
 import java.nio.file.attribute.BasicFileAttributes
+import java.util.UUID
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.KSerializer
 import kotlinx.serialization.descriptors.elementNames
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -83,14 +90,14 @@ open class TaskRepository(private val lockTimeout: Duration = 5.seconds) {
      * Stores what [transform] makes of the tasks as they are stored now, while no other program can change them. Returns
      * what is stored then. If [transform] throws, nothing is written and the result is that exception.
      */
-    open suspend fun change(transform: (List<Task>) -> List<Task>): Result<List<Task>> {
+    open suspend fun change(transform: (List<Task>) -> List<Task>): Result<List<Task>> = changes.withLock {
         var locked = false
         val result = SharedLock(configFile("tasks.lock"), lockTimeout).withLock {
             locked = true
             changeStored(transform)
         }
         // Where the lock file can't be used, tasks still have to work
-        return if (!locked && result.exceptionOrNull() is LockFileException) changeStored(transform) else result
+        if (!locked && result.exceptionOrNull() is LockFileException) changeStored(transform) else result
     }
 
     /** Differs from an earlier one if the tasks were changed in between. Null without a file. */
@@ -113,7 +120,9 @@ open class TaskRepository(private val lockTimeout: Duration = 5.seconds) {
         val stored = try {
             readStored(file)
         } catch (e: Exception) {
-            if (!isKept(file)) return@withContext Result.failure(
+            // After any other error the file may be fine, and so may be its copy
+            val startsAnew = e.isAboutContent() && isKept(file)
+            if (!startsAnew) return@withContext Result.failure(
                 IOException("Your tasks can't be changed, because $file couldn't be read. Check it, then try again.", e)
             )
             StoredTasks()
@@ -129,6 +138,10 @@ open class TaskRepository(private val lockTimeout: Duration = 5.seconds) {
         else write(file, json.encodeToString(stored.encode(changed))).map { changed }
     }
 
+    private fun Exception.isAboutContent() =
+        this is IllegalArgumentException || // From the parser, which has it as the parent of its own exceptions
+            this is CharacterCodingException
+
     /** Whether [load] made a copy of the unreadable [file] as it is now. */
     private fun isKept(file: File): Boolean {
         val copy = unreadableFile
@@ -143,10 +156,12 @@ open class TaskRepository(private val lockTimeout: Duration = 5.seconds) {
     /** [objects] are the [tasks] as they are in the file, with the fields that only a newer version knows. */
     private class StoredTasks(val tasks: List<Task> = emptyList(), val objects: List<JsonObject> = emptyList())
 
+    /** Not [File.readText]: on Windows it keeps other programs from replacing the file meanwhile. */
+    protected open fun readText(file: File): String = Files.readString(file.toPath())
+
     private fun readStored(file: File): StoredTasks {
         val text = try {
-            // Not File.readText: on Windows it keeps other programs from replacing the file meanwhile
-            Files.readString(file.toPath())
+            readText(file)
         } catch (_: NoSuchFileException) {
             return StoredTasks()
         }
@@ -156,16 +171,33 @@ open class TaskRepository(private val lockTimeout: Duration = 5.seconds) {
 
     /** Keeps the fields this version doesn't know: it may still run after an update of the app, which then uses them. */
     private fun StoredTasks.encode(changed: List<Task>): JsonArray {
-        val known = Task.serializer().descriptor.elementNames.toSet()
-        val unknownById = tasks.zip(objects).associate { (task, stored) -> task.id to stored.filterKeys { it !in known } }
-        return JsonArray(changed.map { JsonObject(json.encodeToJsonElement(it).jsonObject + unknownById[it.id].orEmpty()) })
+        val storedById = tasks.zip(objects).associateBy { (task, _) -> task.id }
+        return JsonArray(changed.map { task ->
+            val (before, stored) = storedById[task.id] ?: return@map json.encodeToJsonElement(task)
+            if (task == before) stored else encode(task, stored)
+        })
     }
+
+    private fun encode(task: Task, stored: JsonObject): JsonObject {
+        val encoded = json.encodeToJsonElement(task).jsonObject + stored.unknownTo(Task.serializer())
+        val rule = encoded[RULE] as? JsonObject
+        val storedRule = stored[RULE] as? JsonObject
+        if (rule == null || storedRule == null) return JsonObject(encoded)
+        return JsonObject(encoded + (RULE to JsonObject(rule + storedRule.unknownTo(RecurrenceRule.serializer()))))
+    }
+
+    private fun JsonObject.unknownTo(serializer: KSerializer<*>) = filterKeys { it !in serializer.descriptor.elementNames }
 
     private fun write(file: File, text: String): Result<Unit> {
         file.parentFile.mkdirs()
-        val tempFile = File(file.parentFile, "${file.name}.tmp")
+        // A name of its own, as another program may write at the same time where the lock file can't be used
+        val tempFile = File(file.parentFile, "${file.name}.${UUID.randomUUID()}.tmp")
         return try {
-            tempFile.writeText(text)
+            FileOutputStream(tempFile).use {
+                it.write(text.toByteArray())
+                // Or else a power cut could leave an empty file in place of the old one
+                it.fd.sync()
+            }
             replace(file, tempFile)
             Result.success(Unit)
         } catch (e: Exception) {
@@ -182,8 +214,9 @@ open class TaskRepository(private val lockTimeout: Duration = 5.seconds) {
                 // Not REPLACE_EXISTING: it deletes the old file first, so a reader could find none
                 Files.move(newFile.toPath(), file.toPath(), ATOMIC_MOVE)
                 return
-            } catch (e: AccessDeniedException) {
-                if (deadline.hasPassedNow()) throw e
+            } catch (e: FileSystemException) {
+                // Which type it is on Windows depends on how the other program opened the file
+                if (e is NoSuchFileException || deadline.hasPassedNow()) throw e
                 Thread.sleep(20)
             }
         }
@@ -197,5 +230,12 @@ open class TaskRepository(private val lockTimeout: Duration = 5.seconds) {
             .trim('-')
             .take(50)
         return "task:$slug"
+    }
+
+    private companion object {
+        const val RULE = "recurrenceRule"
+
+        /** Lets one change at a time run in this program, also where the lock file can't be used. */
+        val changes = Mutex()
     }
 }

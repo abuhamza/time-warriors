@@ -1,23 +1,30 @@
 package com.timewgui.domain.repository
 
+import com.timewgui.domain.model.RecurrenceFrequency
+import com.timewgui.domain.model.RecurrenceRule
 import com.timewgui.domain.model.Task
 import com.timewgui.domain.system.SharedLock
 import com.timewgui.domain.system.configFile
 import java.io.File
+import java.io.IOException
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
+import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNotEquals
 import kotlin.test.assertNull
 import kotlin.test.assertSame
 import kotlin.time.Duration.Companion.milliseconds
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
@@ -174,6 +181,20 @@ class TaskRepositoryTest {
     }
 
     @Test
+    fun `two repositories lose nothing without a usable lock file`() = runBlocking {
+        configFile("tasks.lock").mkdirs()
+        lateinit var second: Deferred<Result<List<Task>>>
+        repo.change {
+            second = async(Dispatchers.IO) { TaskRepository().change { it + task("2") } }
+            // Long enough for the second to be through, if nothing held it back
+            Thread.sleep(200)
+            it + task("1")
+        }.orFail()
+        assertEquals(listOf(task("1"), task("2")), second.await().getOrThrow())
+        assertEquals(listOf(task("1"), task("2")), repo.read().getOrThrow())
+    }
+
+    @Test
     fun `reading while the file is replaced never fails`() = runBlocking {
         repo.change { it + task("1") }.orFail()
         val done = AtomicBoolean()
@@ -204,6 +225,92 @@ class TaskRepositoryTest {
         assertEquals(listOf("New", "Two", "Title"), repo.read().getOrThrow().map { it.title })
         // Back to its default, so it is no longer stored
         assertEquals("", repo.read().getOrThrow().first().note)
+    }
+
+    @Test
+    fun `fields of a newer version survive in the rule of a repeating task`() = runBlocking {
+        val rule = """{"frequency":"WEEKLY","daysOfWeek":[1],"interval":2}"""
+        write((1..4).joinToString(",", "[", "]") { """{"id":"$it","title":"Title","tag":"task:$it","createdAt":0,"recurrenceRule":$rule}""" })
+
+        repo.change { (untouched, renamed, moved, once) ->
+            listOf(
+                untouched,
+                renamed.copy(title = "New"),
+                moved.copy(recurrenceRule = RecurrenceRule(RecurrenceFrequency.DAILY)),
+                once.copy(recurrenceRule = null)
+            )
+        }.orFail()
+
+        val rules = Json.parseToJsonElement(file.readText()).jsonArray.map { it.jsonObject["recurrenceRule"]?.toString() }
+        assertEquals(listOf(rule, rule, """{"frequency":"DAILY","interval":2}""", null), rules)
+    }
+
+    @Test
+    fun `a task that didn't change is stored as it was`() = runBlocking {
+        // A default that this version would leave out, but that may be another one in a newer version
+        val stored = """{"id":"1","title":"Title","tag":"task:1","note":"","createdAt":0}"""
+        write("[$stored]")
+        repo.change { it + task("2") }.orFail()
+        assertEquals(stored, Json.parseToJsonElement(file.readText()).jsonArray.first().toString())
+    }
+
+    @Test
+    fun `an error while reading never makes the tasks start anew`() = runBlocking {
+        repo.change { it + task("1") }.orFail()
+        val before = file.readText()
+        var fails = true
+        val unlucky = object : TaskRepository() {
+            override fun readText(file: File) = if (fails) throw IOException("Input/output error") else super.readText(file)
+        }
+        assertEquals(emptyList(), unlucky.load())
+        assertEquals(before, unlucky.unreadableFile?.readText())
+
+        assertEquals(cantChange, unlucky.change { it + task("2") }.exceptionOrNull()?.message)
+        assertEquals(before, file.readText())
+
+        fails = false
+        assertEquals(listOf(task("1"), task("2")), unlucky.change { it + task("2") }.getOrThrow())
+    }
+
+    @Test
+    fun `tasks can start anew when the file is not even text`() = runBlocking {
+        val bytes = byteArrayOf(0xFF.toByte(), 0xFE.toByte(), 0)
+        write("")
+        file.writeBytes(bytes)
+
+        assertEquals(emptyList(), repo.load())
+        assertEquals(listOf(task("1")), repo.change { it + task("1") }.getOrThrow())
+        assertContentEquals(bytes, repo.unreadableFile?.readBytes())
+    }
+
+    @Test
+    fun `a file that can't be replaced for a moment is replaced after it`() = runBlocking {
+        // A folder in its place, as only Windows refuses to replace a file that is open
+        val stored = repo.change {
+            file.mkdirs()
+            launch(Dispatchers.IO) {
+                delay(200)
+                file.delete()
+            }
+            it + task("1")
+        }.getOrThrow()
+        assertEquals(stored, repo.read().getOrThrow())
+    }
+
+    @Test
+    fun `a change that can't be stored leaves no temporary file`() = runBlocking {
+        val message = repo.change { file.mkdirs(); it + task("1") }.exceptionOrNull()?.message
+        assertEquals("Your tasks can't be saved. Check the free space and the access rights of ${file.parentFile}.", message)
+        assertEquals(listOf(file.name), folder() - "tasks.lock")
+    }
+
+    @Test
+    fun `a temporary file of another program is left alone`() = runBlocking {
+        val other = configFile("tasks.json.tmp")
+        write("[]")
+        other.writeText("half writ")
+        repo.change { it + task("1") }.orFail()
+        assertEquals("half writ", other.readText())
     }
 
     @Test
