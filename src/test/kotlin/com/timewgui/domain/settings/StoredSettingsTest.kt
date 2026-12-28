@@ -7,7 +7,9 @@ import com.timewgui.viewmodel.AppState
 import kotlinx.datetime.DatePeriod
 import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalDate
+import kotlinx.datetime.TimeZone
 import kotlinx.datetime.plus
+import kotlinx.datetime.todayIn
 import java.io.File
 import java.util.prefs.BackingStoreException
 import java.util.prefs.Preferences
@@ -17,6 +19,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Clock
 import kotlin.time.Duration.Companion.hours
 
 class StoredSettingsTest {
@@ -78,12 +81,20 @@ class StoredSettingsTest {
             updateOvertimeStartDate(monday)
         }
         val settings = StoredSettings.ofApp()
+        // Overtime is off, so the stored start date doesn't count
+        assertEquals(monday, settings.overtimeStartDate)
         assertEquals(TargetRules(7.hours, 35.hours, weekdays, daysOff.take(2), balanceStart = null), settings.targetRules())
         assertEquals(state.targetRules(), settings.targetRules())
 
         state.updateOvertimeEnabled(true)
         assertEquals(monday, settings.targetRules().balanceStart)
         assertEquals(state.targetRules(), settings.targetRules())
+
+        // Older versions turned overtime on without storing a start date
+        prefs.remove("overtime_start_date")
+        assertNull(settings.overtimeStartDate)
+        assertEquals(Clock.System.todayIn(TimeZone.currentSystemDefault()), settings.targetRules().balanceStart)
+        assertEquals(AppState().targetRules(), settings.targetRules())
     }
 
     @Test

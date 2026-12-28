@@ -4,9 +4,12 @@ import com.timewgui.domain.model.ExcludedDateRange
 import com.timewgui.domain.model.TargetRules
 import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalDate
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.todayIn
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import java.util.prefs.Preferences
+import kotlin.time.Clock
 import kotlin.time.Duration.Companion.hours
 
 /** The names of the settings that the app writes and [StoredSettings] reads. */
@@ -85,7 +88,7 @@ class StoredSettings(
         weekly = weeklyTargetHours.hours,
         workdays = workdays,
         daysOff = excludedDateRanges,
-        balanceStart = overtimeStartDate.takeIf { overtimeEnabled }
+        balanceStart = overtimeStartDate.orToday().takeIf { overtimeEnabled }
     )
 
     private fun text(key: String): String? = node()?.get(key, null)
@@ -104,6 +107,9 @@ class StoredSettings(
         }
     }
 }
+
+/** The day the overtime balance starts. Without a stored one it starts today. */
+internal fun LocalDate?.orToday(): LocalDate = this ?: Clock.System.todayIn(TimeZone.currentSystemDefault())
 
 /** Tags may contain any character, so they are stored as JSON. */
 internal fun encodeTags(tags: Collection<String>): String = Json.encodeToString(tags)

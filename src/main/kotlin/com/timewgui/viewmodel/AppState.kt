@@ -11,6 +11,7 @@ import com.timewgui.domain.model.mergedPerLabel
 import com.timewgui.domain.settings.SettingKeys
 import com.timewgui.domain.settings.StoredSettings
 import com.timewgui.domain.settings.encodeTags
+import com.timewgui.domain.settings.orToday
 import com.timewgui.domain.settings.putLongText
 import com.timewgui.domain.system.SharedLock
 import com.timewgui.domain.system.configFile
@@ -81,7 +82,7 @@ class AppState {
     var overtimeEnabled: Boolean by mutableStateOf(stored.overtimeEnabled)
 
     /** Today as long as none is stored, so the balance would start over every day; see [overtimeStartDateMissing]. */
-    var overtimeStartDate: LocalDate by mutableStateOf(stored.overtimeStartDate ?: Clock.System.todayIn(TimeZone.currentSystemDefault()))
+    var overtimeStartDate: LocalDate by mutableStateOf(stored.overtimeStartDate.orToday())
 
     /** Overtime was turned on by a version that didn't store the start date. The user has to say which day it should be. */
     var overtimeStartDateMissing: Boolean by mutableStateOf(overtimeEnabled && stored.overtimeStartDate == null)
