@@ -15,6 +15,16 @@ TimewGUI requires Timewarrior (`timew` on your PATH). The Homebrew and apt insta
 
 In **Settings**, set your daily target and workdays, then enable **Overtime tracking** and choose a start date. On **Home**, select a day on the balance chart to see what you logged. Use **Fill** to add time you missed.
 
+## Use it with your AI
+
+You can talk to an AI app such as Claude about your time, and it works with your entries and tasks in TimewGUI. Say, for example:
+
+- “Recap my week.”
+- “I stopped working 10 minutes ago.”
+- “Add ‘Prepare the demo’ to my tasks.”
+
+Turn it on in the installed app under **Settings → AI access**, which also shows how to connect your AI app. The AI can also change and delete entries and tasks. What it reads goes to the provider of that AI.
+
 ## Run from source
 
 With JDK 21 and `timew` installed, run `make run` from the repository root. Use `make test` for unit tests and `make integration-test` to test against Timewarrior.
