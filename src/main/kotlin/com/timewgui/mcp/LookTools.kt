@@ -18,8 +18,6 @@ import com.timewgui.domain.model.overtimeBalance
 import com.timewgui.domain.model.rangeFigures
 import com.timewgui.domain.model.sumDurations
 import com.timewgui.domain.settings.StoredSettings
-import com.timewgui.domain.taskOf
-import com.timewgui.domain.timeByTask
 import io.modelcontextprotocol.kotlin.sdk.server.Server
 import io.modelcontextprotocol.kotlin.sdk.types.ToolSchema
 import kotlin.time.Duration
@@ -123,10 +121,10 @@ internal fun Server.addLookTools(context: ToolContext) {
 
     val status = choiceField(
         "Only tasks with this status, without repeating ones. If left out, you get all but archived ones.",
-        TaskStatus.entries.map { it.label }
+        STATUSES.keys
     )
     tool(context, "list_tasks", ToolKind.LOOK, LIST_TASKS, inputSchema("status" to status)) { input ->
-        context.taskList(input.text("status")?.let(::statusOf))
+        context.taskList(input.choice("status", STATUSES))
     }
 }
 
@@ -294,9 +292,6 @@ private suspend fun ToolContext.taskList(status: TaskStatus?): JsonObject {
     val time = CallTime(this)
     val entries = allEntries()
     val tasks = tasksWithToday(time.today)
-    val tracked = timeByTask(tasks, entries, time.now, time.tz)
-    val running = entries.running()?.let { taskOf(it, tasks, time.tz) }
-
     val listed = tasks
         .filter {
             val repeats = it.recurrenceRule != null
@@ -304,15 +299,10 @@ private suspend fun ToolContext.taskList(status: TaskStatus?): JsonObject {
         }
         .sortedByDescending { it.createdAt }
     return buildJsonObject {
-        put("tasks", listed.take(MAX_LISTED).mapToJson {
-            taskJson(it, tracked[it.id] ?: Duration.ZERO, it.id == running?.id, time.today)
-        })
+        put("tasks", tasksJson(listed.take(MAX_LISTED), tasks, entries, time))
         put("more", listed.size > MAX_LISTED)
     }
 }
-
-private fun statusOf(label: String): TaskStatus = TaskStatus.entries.find { it.label == label }
-    ?: throw ToolError("status must be one of: ${TaskStatus.entries.joinToString { it.label }}.")
 
 private fun ToolInput.range(): ClosedRange<LocalDate> {
     val from = required("from", date("from"))

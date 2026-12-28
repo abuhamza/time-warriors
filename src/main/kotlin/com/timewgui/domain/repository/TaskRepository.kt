@@ -1,10 +1,14 @@
 package com.timewgui.domain.repository
 
+import com.timewgui.domain.TaskGoneException
+import com.timewgui.domain.TaskRestoreException
 import com.timewgui.domain.model.RecurrenceRule
 import com.timewgui.domain.model.Task
 import com.timewgui.domain.system.LockFileException
 import com.timewgui.domain.system.SharedLock
 import com.timewgui.domain.system.configFile
+import com.timewgui.domain.withRestored
+import com.timewgui.domain.withoutTask
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
@@ -14,6 +18,7 @@ import java.nio.file.Files
 import java.nio.file.NoSuchFileException
 import java.nio.file.StandardCopyOption.ATOMIC_MOVE
 import java.nio.file.attribute.BasicFileAttributes
+import java.time.LocalDate
 import java.util.UUID
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Duration
@@ -37,7 +42,7 @@ import kotlinx.serialization.json.jsonObject
 /** Tells whether the task file was replaced since. */
 data class FileStamp(val modified: Long, val size: Long)
 
-/** The stored tasks. Other programs may change them too, so change them with [change] and never from a list read earlier. */
+/** The stored tasks. Other programs may change them too, so never change them from a list read earlier. */
 open class TaskRepository(
     private val lockTimeout: Duration = 5.seconds,
     /** Where the file of a name is. Tests keep theirs apart from the user's. */
@@ -52,7 +57,7 @@ open class TaskRepository(
         private set
 
     /**
-     * The [stamp] of what the last successful [change] returned. A [stamp] taken after it could already belong to a
+     * The [stamp] of the file after the last successful change. A [stamp] taken after it could already belong to a
      * change of another program.
      */
     var changedStamp: FileStamp? = null
@@ -94,14 +99,43 @@ open class TaskRepository(
      * Stores what [transform] makes of the tasks as they are stored now, while no other program can change them. Returns
      * what is stored then. If [transform] throws, nothing is written and the result is that exception.
      */
-    open suspend fun change(transform: (List<Task>) -> List<Task>): Result<List<Task>> = changes.withLock {
+    open suspend fun change(transform: (List<Task>) -> List<Task>): Result<List<Task>> = locked { stored ->
+        val changed = transform(stored.tasks)
+        Change(if (changed == stored.tasks) stored.objects else stored.encode(changed), changed)
+    }
+
+    /**
+     * Deletes what [withoutTask] removes. Returns it as it was stored, with the fields that only a newer version knows,
+     * for [restore]. Fails with a [TaskGoneException] if there is no such task.
+     */
+    open suspend fun delete(id: String, today: LocalDate): Result<List<JsonObject>> = locked { stored ->
+        if (stored.tasks.none { it.id == id }) throw TaskGoneException()
+        val left = stored.tasks.withoutTask(id, today).toSet()
+        val (kept, deleted) = stored.tasks.zip(stored.objects).partition { (task, _) -> task in left }
+        Change(kept.map { it.second }, deleted.map { it.second })
+    }
+
+    /** Stores [deleted] tasks again exactly as [delete] returned them, all or none. Returns all tasks that are stored then. */
+    open suspend fun restore(deleted: List<JsonObject>): Result<List<Task>> = locked { stored ->
+        val tasks = deleted.mapIndexed { index, task ->
+            try {
+                json.decodeFromJsonElement<Task>(task)
+            } catch (_: IllegalArgumentException) {
+                throw TaskRestoreException(index, "This isn't a valid task.")
+            }
+        }
+        Change(stored.objects + deleted, stored.tasks.withRestored(tasks))
+    }
+
+    /** Makes a [change] while no other program can change the tasks. */
+    private suspend fun <T> locked(change: (StoredTasks) -> Change<T>): Result<T> = changes.withLock {
         var locked = false
         val result = SharedLock(fileOf("tasks.lock"), lockTimeout).withLock {
             locked = true
-            changeStored(transform)
+            changeStored(change)
         }
         // Where the lock file can't be used, tasks still have to work
-        if (!locked && result.exceptionOrNull() is LockFileException) changeStored(transform) else result
+        if (!locked && result.exceptionOrNull() is LockFileException) changeStored(change) else result
     }
 
     /** Differs from an earlier one if the tasks were changed in between. Null without a file. */
@@ -117,7 +151,7 @@ open class TaskRepository(
         return FileStamp(attributes.lastModifiedTime().toMillis(), attributes.size())
     }
 
-    private suspend fun changeStored(transform: (List<Task>) -> List<Task>): Result<List<Task>> = withContext(Dispatchers.IO) {
+    private suspend fun <T> changeStored(change: (StoredTasks) -> Change<T>): Result<T> = withContext(Dispatchers.IO) {
         val file = storageFile
         val stamp = stamp()
         val stored = try {
@@ -131,16 +165,17 @@ open class TaskRepository(
             StoredTasks()
         }
         val changed = try {
-            transform(stored.tasks)
+            change(stored)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             return@withContext Result.failure(e)
         }
-        val written = if (changed == stored.tasks) Result.success(stamp) else write(file, json.encodeToString(stored.encode(changed)))
+        val written = if (changed.objects == stored.objects) Result.success(stamp)
+        else write(file, json.encodeToString(JsonArray(changed.objects)))
         written.map {
             changedStamp = it
-            changed
+            changed.result
         }
     }
 
@@ -162,6 +197,9 @@ open class TaskRepository(
     /** [objects] are the [tasks] as they are in the file, with the fields that only a newer version knows. */
     private class StoredTasks(val tasks: List<Task> = emptyList(), val objects: List<JsonObject> = emptyList())
 
+    /** The [objects] to store, and what the caller gets once they are. */
+    private class Change<T>(val objects: List<JsonObject>, val result: T)
+
     /** Not [File.readText]: on Windows it keeps other programs from replacing the file meanwhile. */
     protected open fun readText(file: File): String = Files.readString(file.toPath())
 
@@ -176,12 +214,12 @@ open class TaskRepository(
     }
 
     /** Keeps the fields this version doesn't know: it may still run after an update of the app, which then uses them. */
-    private fun StoredTasks.encode(changed: List<Task>): JsonArray {
+    private fun StoredTasks.encode(changed: List<Task>): List<JsonObject> {
         val storedById = tasks.zip(objects).associateBy { (task, _) -> task.id }
-        return JsonArray(changed.map { task ->
-            val (before, stored) = storedById[task.id] ?: return@map json.encodeToJsonElement(task)
+        return changed.map { task ->
+            val (before, stored) = storedById[task.id] ?: return@map json.encodeToJsonElement(task).jsonObject
             if (task == before) stored else encode(task, stored)
-        })
+        }
     }
 
     private fun encode(task: Task, stored: JsonObject): JsonObject {

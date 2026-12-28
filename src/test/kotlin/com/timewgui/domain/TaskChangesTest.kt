@@ -77,6 +77,21 @@ class TaskChangesTest {
     }
 
     @Test
+    fun `a task that stops repeating is an ordinary one`() {
+        val current = RecurrenceEngine.generateInstance(template, today)
+        val stops = TaskEdit(stopsRepeating = true, status = TaskStatus.DONE)
+
+        val tasks = listOf(template, current).withEdit("t", stops, now = 5)
+
+        val ordinary = template.copy(recurrenceRule = null, status = TaskStatus.DONE, completedAt = 5)
+        assertEquals(listOf(ordinary, current), tasks)
+        assertEquals(tasks, tasks.withTasksForToday(today))
+        // Its task for today is no longer part of it
+        assertEquals(listOf(current), tasks.withoutTask("t", today))
+        assertEquals(listOf(task), listOf(task).withEdit("1", TaskEdit(stopsRepeating = true), now = 5))
+    }
+
+    @Test
     fun `deleting a repeating task keeps its earlier days`() {
         val yesterday = RecurrenceEngine.generateInstance(template, today.minusDays(1))
         val done = RecurrenceEngine.generateInstance(template, today).copy(status = TaskStatus.DONE)
@@ -89,6 +104,34 @@ class TaskChangesTest {
     fun `deleting one day of a repeating task keeps the rest`() {
         val instance = RecurrenceEngine.generateInstance(template, today)
         assertEquals(listOf(task, template), listOf(task, template, instance).withoutTask(instance.id, today))
+    }
+
+    @Test
+    fun `deleted tasks come back unchanged and last`() {
+        val yesterday = RecurrenceEngine.generateInstance(template, today.minusDays(1))
+        val current = RecurrenceEngine.generateInstance(template, today)
+
+        // Those of a repeating task share its tag, whichever of them are still there
+        assertEquals(listOf(task, yesterday, template, current), listOf(task, yesterday).withRestored(listOf(template, current)))
+        assertEquals(listOf(template, current), listOf(template).withRestored(listOf(current)))
+        assertEquals(listOf(yesterday, current), listOf(yesterday).withRestored(listOf(current)))
+    }
+
+    @Test
+    fun `a task can't come back if its ID or tag is taken`() {
+        fun refused(tasks: List<Task>, vararg restored: Task) =
+            assertFailsWith<TaskRestoreException> { tasks.withRestored(restored.toList()) }.run { index to message }
+        val other = task.copy(id = "2", title = "Other")
+        val current = RecurrenceEngine.generateInstance(template, today)
+
+        assertEquals(0 to "A task with the ID 1 already exists.", refused(listOf(task), task))
+        assertEquals(1 to "A task with the ID 1 already exists.", refused(emptyList(), task, task))
+        val tagTaken = "The tag task:title belongs to another task by now, “Other”."
+        assertEquals(0 to tagTaken, refused(listOf(other), task))
+        assertEquals(1 to tagTaken, refused(emptyList(), other, task))
+        assertEquals(0, refused(listOf(other.copy(tag = "task:standup")), current).first)
+        assertEquals(0, refused(listOf(current), template.copy(id = "u")).first)
+        assertEquals(0, refused(listOf(current), current.copy(id = "3", recurrenceTemplateId = "u")).first)
     }
 
     @Test

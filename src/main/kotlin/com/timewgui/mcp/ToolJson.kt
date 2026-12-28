@@ -10,6 +10,7 @@ import com.timewgui.domain.model.Task
 import com.timewgui.domain.model.TaskStatus
 import com.timewgui.domain.model.durationWithin
 import com.timewgui.domain.taskOf
+import com.timewgui.domain.timeByTask
 import kotlin.time.Duration
 import kotlin.time.Instant
 import kotlinx.datetime.DayOfWeek
@@ -35,8 +36,17 @@ internal fun entryJson(interval: Interval, tasks: List<Task>, now: Instant, tz: 
     put("task", task?.let { buildJsonObject { put("id", it.id); put("title", it.title) } } ?: JsonNull)
 }
 
-/** A task as all tools show it. [tracked] is all its time. */
-internal fun taskJson(task: Task, tracked: Duration, running: Boolean, today: LocalDate): JsonObject = buildJsonObject {
+/** The [shown] ones of [tasks] as all tools show them. Without the [entries], their time and which one is running are null. */
+internal fun tasksJson(shown: List<Task>, tasks: List<Task>, entries: List<Interval>?, time: CallTime): JsonArray {
+    val tracked = entries?.let { timeByTask(tasks, it, time.now, time.tz) }
+    val running = entries?.running()?.let { taskOf(it, tasks, time.tz) }
+    return shown.mapToJson { task ->
+        taskJson(task, tracked?.let { it[task.id] ?: Duration.ZERO }, entries?.let { task.id == running?.id }, time.today)
+    }
+}
+
+/** [tracked] is all its time. */
+private fun taskJson(task: Task, tracked: Duration?, running: Boolean?, today: LocalDate): JsonObject = buildJsonObject {
     put("id", task.id)
     put("title", task.title)
     put("tag", task.tag)
@@ -50,22 +60,27 @@ internal fun taskJson(task: Task, tracked: Duration, running: Boolean, today: Lo
     put("recurrence_template_id", task.recurrenceTemplateId)
     put("scheduled_date", task.scheduledDate?.let { dateOf(it).toString() })
     put("last_generated_date", task.lastGeneratedDate?.let { dateOf(it).toString() })
-    put("tracked_minutes", tracked.inWholeMinutes)
+    put("tracked_minutes", tracked?.inWholeMinutes)
     put("running", running)
     put("overdue", task.isOverdue(today))
 }
 
 /** Only with the fields that count for this [rule]. */
-private fun repeatJson(rule: RecurrenceRule): JsonObject = buildJsonObject {
+internal fun repeatJson(rule: RecurrenceRule): JsonObject = buildJsonObject {
     put("frequency", rule.frequency.name.lowercase())
     if (rule.frequency == RecurrenceFrequency.WEEKLY) {
-        put("days", DayOfWeek.entries.filter { it.ordinal + 1 in rule.daysOfWeek }.map { it.name.take(3).lowercase() }.toJson())
+        put("days", DayOfWeek.entries.filter { it.ordinal + 1 in rule.daysOfWeek }.map { it.label }.toJson())
     }
     if (rule.endType == RecurrenceEndType.UNTIL_DATE) rule.endDate?.let { put("until", dateOf(it).toString()) }
     if (rule.endType == RecurrenceEndType.AFTER_OCCURRENCES) rule.maxOccurrences?.let { put("count", it) }
 }
 
 internal val TaskStatus.label: String get() = name.lowercase()
+
+internal val DayOfWeek.label: String get() = name.take(3).lowercase()
+
+/** The words for a status. */
+internal val STATUSES: Map<String, TaskStatus> = TaskStatus.entries.associateBy { it.label }
 
 internal fun List<String>.toJson(): JsonArray = mapToJson { JsonPrimitive(it) }
 

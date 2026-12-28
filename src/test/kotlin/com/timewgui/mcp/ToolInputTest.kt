@@ -4,8 +4,10 @@ import io.modelcontextprotocol.kotlin.sdk.types.ToolSchema
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertNotEquals
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 import kotlin.time.Instant
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
@@ -76,6 +78,46 @@ class ToolInputTest {
         assertFailsWith<ToolError> { input("""{"tags": ["work", 5]}""").texts("tags") }
         assertFailsWith<ToolError> { input("""{"tags": ["work", null]}""").texts("tags") }
         assertFailsWith<ToolError> { input("""{"tasks": [{}, "x"]}""").objects("tasks") }
+    }
+
+    @Test
+    fun `only a whole number is one`() {
+        assertEquals(3, input("""{"count": 3}""").number("count"))
+        assertNull(input("""{"count": null}""").number("count"))
+        for (value in listOf("3.5", "\"3\"", "true", "[3]", "99999999999")) {
+            assertEquals("count must be a whole number, such as 3.", errorOf { input("""{"count": $value}""").number("count") }, value)
+        }
+    }
+
+    @Test
+    fun `only the given words can be chosen`() {
+        val words = mapOf("mon" to 1, "tue" to 2)
+
+        assertEquals(2, input("""{"day": "tue"}""").choice("day", words))
+        assertEquals(listOf(2, 1), input("""{"days": ["tue", "mon"]}""").choices("days", words))
+        for (value in listOf("\"Tue\"", "2", "[\"tue\"]")) {
+            assertEquals("day must be one of: mon, tue.", errorOf { input("""{"day": $value}""").choice("day", words) }, value)
+        }
+        for (value in listOf("\"tue\"", "[2]", "[\"tue\", \"wed\"]")) {
+            assertEquals("days must be a list of any of: mon, tue.", errorOf { input("""{"days": $value}""").choices("days", words) }, value)
+        }
+    }
+
+    @Test
+    fun `an object is read with its place`() {
+        val task = input("""{"tasks": [{"repeat": {"count": "3"}}]}""").objects("tasks")!!.single()
+
+        assertEquals("tasks[0].repeat.count must be a whole number, such as 3.", errorOf { task.fields("repeat")!!.number("count") })
+        assertEquals("tasks[0].repeat.count: Too few.", task.fields("repeat")!!.refusal("count", "Too few.").message)
+        assertEquals("repeat must be an object, such as { … }.", errorOf { input("""{"repeat": "daily"}""").fields("repeat") })
+    }
+
+    @Test
+    fun `null can be told from what isn't given`() {
+        assertTrue(input("""{"repeat": null}""").isNull("repeat"))
+        assertFalse(input("""{"repeat": {}}""").isNull("repeat"))
+        assertFalse(input("{}").isNull("repeat"))
+        assertFalse(ToolInput(null, berlin).isNull("repeat"))
     }
 
     @Test

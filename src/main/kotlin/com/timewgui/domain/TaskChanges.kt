@@ -21,9 +21,14 @@ data class TaskEdit(
     val status: TaskStatus? = null,
     /** Only for a repeating task. */
     val rule: RecurrenceRule? = null,
+    /** Makes a repeating task an ordinary one, which can have a [status]. Its tasks for single days stay. */
+    val stopsRepeating: Boolean = false,
 )
 
 class TaskGoneException : Exception("This task was deleted in the meantime.")
+
+/** A deleted task can't be put back. [index] is its place among those that should be. */
+class TaskRestoreException(val index: Int, message: String) : Exception(message)
 
 fun taskTag(title: String): String {
     val slug = title
@@ -57,14 +62,14 @@ fun List<Task>.withNewTask(
 /** Changes only what [edit] names. Throws a [TaskGoneException], or an [IllegalArgumentException] if the task can't have it. */
 fun List<Task>.withEdit(id: String, edit: TaskEdit, now: Long): List<Task> {
     val task = find { it.id == id } ?: throw TaskGoneException()
-    val repeats = task.recurrenceRule != null
+    val repeats = task.recurrenceRule != null && !edit.stopsRepeating
     require(edit.rule == null || repeats) { "“${task.title}” doesn't repeat. Only a new task can be made a repeating one." }
     require(edit.status == null || !repeats) { "“${task.title}” is a repeating task. Only its tasks for single days have a state." }
     val edited = task.copy(
         title = edit.title ?: task.title,
         contextTags = edit.contextTags ?: task.contextTags,
         note = edit.note ?: task.note,
-        recurrenceRule = edit.rule ?: task.recurrenceRule,
+        recurrenceRule = if (repeats) edit.rule ?: task.recurrenceRule else null,
     )
     val changed = if (edit.status == null || edit.status == task.status) edited else edited.moved(edit.status, now)
     return map { if (it.id == id) changed else it }
@@ -78,7 +83,23 @@ fun List<Task>.withStarted(id: String, now: Long): List<Task> =
 /** Removes a task, and with a repeating one also its tasks from [today] on. */
 fun List<Task>.withoutTask(id: String, today: LocalDate): List<Task> {
     val todayStart = RecurrenceEngine.startOfDay(today)
-    return filterNot { it.id == id || (it.recurrenceTemplateId == id && (it.scheduledDate == null || it.scheduledDate >= todayStart)) }
+    // Not if it once repeated: then its tasks for single days are no longer part of it
+    val repeats = any { it.id == id && it.recurrenceRule != null }
+    return filterNot {
+        it.id == id || (repeats && it.recurrenceTemplateId == id && (it.scheduledDate == null || it.scheduledDate >= todayStart))
+    }
+}
+
+/**
+ * Puts [deleted] tasks back, unchanged and last. Throws a [TaskRestoreException] if one has the ID of another task, or
+ * the tag of an unrelated one, whose time it would then get.
+ */
+fun List<Task>.withRestored(deleted: List<Task>): List<Task> = deleted.foldIndexed(this) { index, tasks, task ->
+    if (tasks.any { it.id == task.id }) throw TaskRestoreException(index, "A task with the ID ${task.id} already exists.")
+    tasks.find { it.tag == task.tag && it.seriesId != task.seriesId }?.let {
+        throw TaskRestoreException(index, "The tag ${task.tag} belongs to another task by now, “${it.title}”.")
+    }
+    tasks + task
 }
 
 /** Adds the tasks that the repeating ones still have to create for [today]. */
@@ -120,6 +141,9 @@ fun Task.isOverdue(today: kotlinx.datetime.LocalDate): Boolean =
 
 fun dateOf(epochMillis: Long): kotlinx.datetime.LocalDate =
     Instant.fromEpochMilliseconds(epochMillis).toLocalDateTime(TimeZone.currentSystemDefault()).date
+
+/** The same for a repeating task and its tasks for single days, which share its tag. */
+private val Task.seriesId: String get() = recurrenceTemplateId ?: id
 
 private fun Task.moved(status: TaskStatus, now: Long) = when (status) {
     TaskStatus.DONE -> copy(status = status, completedAt = now)

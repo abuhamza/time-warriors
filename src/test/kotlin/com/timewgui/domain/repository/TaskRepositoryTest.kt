@@ -1,5 +1,8 @@
 package com.timewgui.domain.repository
 
+import com.timewgui.domain.RecurrenceEngine
+import com.timewgui.domain.TaskGoneException
+import com.timewgui.domain.TaskRestoreException
 import com.timewgui.domain.model.RecurrenceFrequency
 import com.timewgui.domain.model.RecurrenceRule
 import com.timewgui.domain.model.Task
@@ -7,6 +10,7 @@ import com.timewgui.domain.system.SharedLock
 import com.timewgui.domain.system.configFile
 import java.io.File
 import java.io.IOException
+import java.time.LocalDate
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.test.AfterTest
@@ -15,6 +19,7 @@ import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertIs
 import kotlin.test.assertNotEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
@@ -29,6 +34,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import org.junit.jupiter.api.Assumptions.assumeTrue
@@ -222,6 +229,47 @@ class TaskRepositoryTest {
     }
 
     @Test
+    fun `deleted tasks are returned and restored as they were stored`() = runBlocking {
+        val today = LocalDate.of(2026, 12, 28)
+        // With a default and fields that this version wouldn't write
+        val template = """{"id":"t","title":"Title","tag":"task:t","note":"","createdAt":0,"recurrenceRule":{"frequency":"DAILY","interval":2}}"""
+        val instance = """{"id":"i","title":"Title","tag":"task:t","createdAt":0,"recurrenceTemplateId":"t","scheduledDate":${RecurrenceEngine.startOfDay(today)},"priority":"HIGH"}"""
+        val other = """{"id":"1","title":"Title","tag":"task:1","createdAt":0,"priority":"LOW"}"""
+        write("[$template,$other,$instance]")
+
+        val deleted = repo.delete("t", today).getOrThrow()
+
+        assertEquals(listOf(template, instance), deleted.map { it.toString() })
+        assertEquals(listOf(other), objects())
+        assertEquals(repo.stamp(), repo.changedStamp)
+
+        val stored = repo.restore(deleted).getOrThrow()
+        assertEquals(listOf(other, template, instance), objects())
+        assertEquals(stored, repo.read().getOrThrow())
+    }
+
+    @Test
+    fun `what can't be deleted or restored changes nothing`() = runBlocking {
+        repo.change { listOf(task("1"), task("2")) }.orFail()
+        val deleted = repo.delete("1", LocalDate.now()).getOrThrow().single()
+        val before = file.readText()
+
+        assertIs<TaskGoneException>(repo.delete("1", LocalDate.now()).exceptionOrNull())
+        assertRefused(1, listOf(deleted, deleted))
+        assertRefused(1, listOf(deleted, JsonObject(deleted - "title")))
+        assertRefused(0, listOf(JsonObject(deleted + ("createdAt" to JsonPrimitive("today")))))
+        assertEquals(before, file.readText())
+
+        write("[{ broken")
+        assertEquals(cantChange, repo.delete("2", LocalDate.now()).exceptionOrNull()?.message)
+        assertEquals(cantChange, repo.restore(listOf(deleted)).exceptionOrNull()?.message)
+        assertEquals("[{ broken", file.readText())
+    }
+
+    private suspend fun assertRefused(index: Int, tasks: List<JsonObject>) =
+        assertEquals(index, assertIs<TaskRestoreException>(repo.restore(tasks).exceptionOrNull()).index)
+
+    @Test
     fun `an error while reading never makes the tasks start anew`() = runBlocking {
         repo.change { it + task("1") }.orFail()
         val before = file.readText()
@@ -352,6 +400,9 @@ class TaskRepositoryTest {
         file.parentFile.mkdirs()
         file.writeText(text)
     }
+
+    /** The tasks as they are in the file. */
+    private fun objects() = Json.parseToJsonElement(file.readText()).jsonArray.map { it.toString() }
 
     private fun folder() = file.parentFile.list().orEmpty().toList()
 

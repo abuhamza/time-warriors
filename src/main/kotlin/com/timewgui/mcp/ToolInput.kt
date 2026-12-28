@@ -32,6 +32,19 @@ class ToolInput(private val json: JsonObject?, private val zone: TimeZone, priva
         (value as? JsonArray)?.map { it.asText() ?: return@read null }
     }
 
+    fun number(name: String): Int? = read(name, "a whole number, such as 3") { value ->
+        (value as? JsonPrimitive)?.takeIf { !it.isString }?.content?.toIntOrNull()
+    }
+
+    /** What one of the [words] stands for. */
+    fun <T : Any> choice(name: String, words: Map<String, T>): T? =
+        read(name, "one of: ${words.keys.joinToString()}") { value -> value.asText()?.let(words::get) }
+
+    fun <T : Any> choices(name: String, words: Map<String, T>): List<T>? =
+        read(name, "a list of any of: ${words.keys.joinToString()}") { value ->
+            (value as? JsonArray)?.map { it.asText()?.let(words::get) ?: return@read null }
+        }
+
     fun date(name: String): LocalDate? = read(name, "a date, such as \"2026-12-28\"") { value ->
         value.asText()?.let { orNull { LocalDate.parse(it) } }
     }
@@ -48,14 +61,26 @@ class ToolInput(private val json: JsonObject?, private val zone: TimeZone, priva
         instant
     }
 
-    fun objects(name: String): List<ToolInput>? = read(name, "a list of objects, such as [{ … }, { … }]") { value ->
-        (value as? JsonArray)?.mapIndexed { index, item ->
-            ToolInput(item as? JsonObject ?: return@read null, zone, "$path$name[$index].")
-        }
+    fun objects(name: String): List<ToolInput>? =
+        rawObjects(name)?.mapIndexed { index, item -> ToolInput(item, zone, "$path$name[$index].") }
+
+    /** For objects that are only passed on. */
+    fun rawObjects(name: String): List<JsonObject>? = read(name, "a list of objects, such as [{ … }, { … }]") { value ->
+        (value as? JsonArray)?.map { it as? JsonObject ?: return@read null }
     }
+
+    /** The fields of a single object. */
+    fun fields(name: String): ToolInput? =
+        read(name, "an object, such as { … }") { value -> (value as? JsonObject)?.let { ToolInput(it, zone, "$path$name.") } }
+
+    /** Whether the field is given as null, for fields where that isn't the same as leaving it out. */
+    fun isNull(name: String): Boolean = json?.get(name) is JsonNull
 
     /** The [value] that was read from the field [name], which must be given. */
     fun <T : Any> required(name: String, value: T?): T = value ?: throw ToolError("$path$name is missing.")
+
+    /** To throw if the field [name] was read, but can't be used for this [reason]. */
+    fun refusal(name: String, reason: String) = ToolError("$path$name: $reason")
 
     /** [convert] returns null if the value isn't [expected]. */
     private inline fun <T : Any> read(name: String, expected: String, convert: (JsonElement) -> T?): T? {
@@ -89,8 +114,40 @@ internal fun textField(description: String): JsonObject = field("string", descri
 internal fun textsField(description: String): JsonObject =
     field("array", description) { putJsonObject("items") { put("type", "string") } }
 
-internal fun choiceField(description: String, choices: List<String>): JsonObject =
-    field("string", description) { put("enum", JsonArray(choices.map { JsonPrimitive(it) })) }
+internal fun choiceField(description: String, choices: Collection<String>): JsonObject =
+    field("string", description) { put("enum", choices.toEnum()) }
+
+internal fun choicesField(description: String, choices: Collection<String>): JsonObject =
+    field("array", description) { putJsonObject("items") { put("type", "string"); put("enum", choices.toEnum()) } }
+
+internal fun numberField(description: String, min: Int): JsonObject = field("integer", description) { put("minimum", min) }
+
+/** An object with these [fields]. If [nullable], null means something else than leaving it out. */
+internal fun objectField(
+    description: String, vararg fields: Pair<String, JsonObject>, required: List<String>, nullable: Boolean = false
+): JsonObject = buildJsonObject {
+    put("type", if (nullable) JsonArray(listOf(JsonPrimitive("object"), JsonPrimitive("null"))) else JsonPrimitive("object"))
+    put("description", description)
+    putFields(fields, required)
+}
+
+/** A list of objects with these [fields], or with any if there are none. */
+internal fun objectsField(
+    description: String, vararg fields: Pair<String, JsonObject>, required: List<String> = emptyList()
+): JsonObject = field("array", description) {
+    put("minItems", 1)
+    putJsonObject("items") {
+        put("type", "object")
+        if (fields.isNotEmpty()) putFields(fields, required)
+    }
+}
+
+private fun JsonObjectBuilder.putFields(fields: Array<out Pair<String, JsonObject>>, required: List<String>) {
+    put("properties", JsonObject(fields.toMap()))
+    put("required", JsonArray(required.map { JsonPrimitive(it) }))
+}
+
+private fun Collection<String>.toEnum() = JsonArray(map { JsonPrimitive(it) })
 
 private fun field(type: String, description: String, more: JsonObjectBuilder.() -> Unit = {}) = buildJsonObject {
     put("type", type)
