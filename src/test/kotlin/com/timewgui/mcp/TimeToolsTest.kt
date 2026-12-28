@@ -11,6 +11,7 @@ import com.timewgui.domain.model.TaskStatus
 import com.timewgui.domain.model.TimewarriorDateFormat
 import java.io.File
 import java.time.LocalDate
+import java.time.ZoneOffset
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertContains
@@ -20,7 +21,9 @@ import kotlin.test.assertNotEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 import kotlin.time.Clock
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.days
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 import kotlinx.coroutines.runBlocking
@@ -45,18 +48,29 @@ class TimeToolsTest {
     private lateinit var context: ToolContext
 
     // The one of the system, as the days of repeating tasks are always stored in that
-    private val tz = TimeZone.currentSystemDefault()
+    private var tz = TimeZone.currentSystemDefault()
 
     @BeforeTest
     fun createContext() = useTimew()
 
-    /** [before] are lines of a shell script that run before each command. */
-    private fun useTimew(tz: TimeZone = this.tz, before: String = "") {
-        context = testContext(home, zone = tz, timew = { lock ->
+    /** [before] are lines of a shell script that run before each command. They can use `"$TIMEW" "$@"` for the command itself. */
+    private fun useTimew(tz: TimeZone = this.tz, before: String = "", timeout: Duration = 30.seconds, clock: Clock = Clock.System) {
+        this.tz = tz
+        context = testContext(home, zone = tz, clock = clock, timew = { lock ->
             val script = realTimew(home, File(home, "timewarrior"), tz.id)
-            if (before.isNotEmpty()) File(script).run { writeText(readText().replaceFirst("\n", "\n$before\n")) }
-            TimewCli(script, sharedLock = lock)
+            // After the lines that choose the database
+            val lines = "TIMEW='${TimewCli.resolveTimewPath()}'\n$before"
+            File(script).run { writeText(readText().replaceFirst("\nexec ", "\n$lines\nexec ")) }
+            TimewCli(script, timeout = timeout, sharedLock = lock)
         })
+    }
+
+    /** Excludes 12:00 to 13:00 yesterday, in UTC. Returns yesterday's date. */
+    private fun excludeYesterdaysLunch(): String {
+        val yesterday = LocalDate.now(ZoneOffset.UTC).minusDays(1)
+        File(home, "timewarrior/timewarrior.cfg").writeText("exclusions.${yesterday.dayOfWeek.name.lowercase()} = 12:00-13:00\n")
+        useTimew(TimeZone.UTC)
+        return yesterday.toString()
     }
 
     private fun call(tool: String, arguments: Array<out Pair<String, Any?>>) = runBlocking {
@@ -121,6 +135,11 @@ class TimeToolsTest {
 
     private fun JsonObject.entry(name: String): JsonObject = getValue(name).jsonObject
 
+    private fun JsonObject.list(name: String): List<JsonObject> = getValue(name).jsonArray.map { it.jsonObject }
+
+    /** The only one in the list. */
+    private fun JsonObject.one(name: String): JsonObject = list(name).single()
+
     private fun JsonObject.tags(): List<String> = getValue("tags").jsonArray.map { it.jsonPrimitive.content }
 
     private fun assertEntry(start: String, end: String?, tags: List<String>, note: String?, actual: JsonObject) {
@@ -146,6 +165,11 @@ class TimeToolsTest {
         for (name in listOf("edit_entry", "delete_entry")) {
             assertEquals(false to true, hints.getValue(name)?.let { it.readOnlyHint to it.destructiveHint }, name)
         }
+    }
+
+    @Test
+    fun `the note of a deleted running entry comes back with edit_entry`() = runBlocking {
+        assertContains(testClient(context).listTools().tools.single { it.name == "delete_entry" }.description.orEmpty(), "edit_entry")
     }
 
     @Test
@@ -250,6 +274,18 @@ class TimeToolsTest {
     }
 
     @Test
+    fun `after a time-out the change may have been made`() {
+        useTimew(before = "[ \"\$1\" = track ] && \"\$TIMEW\" \"\$@\" && sleep 30", timeout = 2.seconds)
+
+        val message = error("add_entry", "start" to time("08:00"), "end" to time("09:00"), "tags" to listOf("a"))
+
+        assertContains(message, "timed out")
+        assertContains(message, "may have been made")
+        assertContains(message, "list_entries")
+        assertEquals(listOf("a"), entry("08:00").tags)
+    }
+
+    @Test
     fun `times in the hour that comes twice are stored exactly`() {
         val berlin = TimeZone.of("Europe/Berlin")
         useTimew(berlin)
@@ -257,13 +293,13 @@ class TimeToolsTest {
         val second = "2026-10-25T02:10:00+01:00"
         val later = "2026-10-25T02:40:00+01:00"
 
-        val added = answer("add_entry", "start" to first, "end" to second).entry("added")
+        val added = answer("add_entry", "start" to first, "end" to second).one("added")
         assertEquals(listOf(first, second, "60"), listOf("start", "end", "minutes").map { added.string(it) })
-        val next = answer("add_entry", "start" to second, "end" to later).entry("added")
+        val next = answer("add_entry", "start" to second, "end" to later).one("added")
         assertEquals(listOf(second, later, "30"), listOf("start", "end", "minutes").map { next.string(it) })
-        val edited = answer("edit_entry", "start" to second, "new_start" to "2026-10-25T02:20:00+01:00").entry("after")
+        val edited = answer("edit_entry", "start" to second, "new_start" to "2026-10-25T02:20:00+01:00").one("after")
         assertEquals("2026-10-25T02:20:00+01:00", edited.string("start"))
-        assertEquals("2026-10-25T02:50:00+01:00", answer("start_timer", "start" to "2026-10-25T02:50:00+01:00").entry("started").string("start"))
+        assertEquals("2026-10-25T02:50:00+01:00", answer("start_timer", "start" to "2026-10-25T02:50:00+01:00").one("started").string("start"))
         assertEquals("2026-10-25T02:55:00+01:00", answer("stop_timer", "end" to "2026-10-25T02:55:00+01:00").entry("stopped").string("end"))
         // Without an offset it is the first one
         assertEquals(first, answer("delete_entry", "start" to "2026-10-25T02:10").entry("deleted").string("start"))
@@ -281,7 +317,7 @@ class TimeToolsTest {
         val running = entries().single()
         assertTrue(running.isActive && running.start in before..Clock.System.now())
         assertEquals(setOf("work", "deep work"), running.tags.toSet())
-        assertEquals(running.start.sent(), answer.entry("started").string("start"))
+        assertEquals(running.start.sent(), answer.one("started").string("start"))
     }
 
     @Test
@@ -291,11 +327,11 @@ class TimeToolsTest {
 
         val answer = answer("start_timer", "start" to time("11:00"), "tags" to listOf("c"))
 
-        assertEntry("11:00", null, listOf("c"), null, answer.entry("started"))
+        assertEntry("11:00", null, listOf("c"), null, answer.one("started"))
         assertEntry("10:00", "11:00", listOf("b"), null, answer.entry("ended"))
         assertEquals(3, entries().size)
         val untagged = answer("start_timer", "start" to time("12:00"))
-        assertEntry("12:00", null, emptyList(), null, untagged.entry("started"))
+        assertEntry("12:00", null, emptyList(), null, untagged.one("started"))
         assertEntry("11:00", "12:00", listOf("c"), null, untagged.entry("ended"))
     }
 
@@ -312,6 +348,16 @@ class TimeToolsTest {
         assertContains(refusal("start_timer", "start" to time("10:30"), "tags" to listOf("c")), "can't overlap")
     }
 
+    @Test
+    fun `a timer can't start in the second in which the running one began`() {
+        run("10:00", "b")
+        useTimew(clock = object : Clock {
+            override fun now() = at("10:00") + 700.milliseconds
+        })
+
+        assertContains(refusal("start_timer", "tags" to listOf("c")), "only just started")
+    }
+
     /** `timew` does nothing then, but says that it started a timer. */
     @Test
     fun `a timer that already runs with these tags goes on`() {
@@ -320,7 +366,7 @@ class TimeToolsTest {
 
         val answer = answer("start_timer", "tags" to listOf("c", "b"))
 
-        assertEntry("10:00", null, listOf("b", "c"), null, answer.entry("started"))
+        assertEntry("10:00", null, listOf("b", "c"), null, answer.one("started"))
         assertEquals(JsonNull, answer["ended"])
         assertEquals(before, entries())
         assertContains(refusal("start_timer", "start" to time("11:00"), "tags" to listOf("c", "b")), "edit_entry")
@@ -332,8 +378,8 @@ class TimeToolsTest {
 
         val answer = answer("start_timer", "task_id" to "docs", "start" to time("10:00"))
 
-        assertEntry("10:00", null, listOf("office", "task:docs"), null, answer.entry("started"))
-        assertEquals("docs", answer.entry("started").entry("task").string("id"))
+        assertEntry("10:00", null, listOf("office", "task:docs"), null, answer.one("started"))
+        assertEquals("docs", answer.one("started").entry("task").string("id"))
         assertEquals(listOf(TaskStatus.IN_PROGRESS, TaskStatus.TODO), listOf(status("docs"), status("other")))
         assertEquals(setOf("started", "ended"), answer.keys)
     }
@@ -377,7 +423,7 @@ class TimeToolsTest {
         assertContains(refusal("start_timer", "task_id" to "done"), "no task for today")
         assertEntry(
             "10:00", null, listOf("office", "task:standup"), null,
-            answer("start_timer", "task_id" to today.id, "start" to time("10:00")).entry("started")
+            answer("start_timer", "task_id" to today.id, "start" to time("10:00")).one("started")
         )
         assertEquals(TaskStatus.IN_PROGRESS, status(today.id))
     }
@@ -401,7 +447,7 @@ class TimeToolsTest {
 
         val answer = answer("start_timer", "task_id" to "docs", "start" to time("10:00"))
 
-        assertEntry("10:00", null, listOf("office", "task:docs"), null, answer.entry("started"))
+        assertEntry("10:00", null, listOf("office", "task:docs"), null, answer.one("started"))
         assertContains(answer.string("task_not_updated").orEmpty(), "Your tasks can't be changed")
         assertTrue(entries().single().isActive)
         assertEquals("broken\n", file.readText())
@@ -436,7 +482,7 @@ class TimeToolsTest {
         )
 
         assertEquals(setOf("added"), answer.keys)
-        assertEntry("09:00", "10:00", entry("09:00").tags, "Prüfung \"A\"", answer.entry("added"))
+        assertEntry("09:00", "10:00", entry("09:00").tags, "Prüfung \"A\"", answer.one("added"))
         assertEquals(setOf("work", "café"), entry("09:00").tags.toSet())
         assertEquals("Prüfung \"A\"", entry("09:00").annotation)
         assertEquals(listOf(null, null), listOf(entry("08:00").annotation, entry("10:00").annotation))
@@ -446,7 +492,7 @@ class TimeToolsTest {
     fun `adds an entry for a task without changing its status`() {
         store(task("docs"))
 
-        val added = answer("add_entry", "start" to time("09:00"), "end" to time("10:00"), "task_id" to "docs", "note" to " ").entry("added")
+        val added = answer("add_entry", "start" to time("09:00"), "end" to time("10:00"), "task_id" to "docs", "note" to " ").one("added")
 
         assertEntry("09:00", "10:00", listOf("office", "task:docs"), null, added)
         assertEquals("docs", added.entry("task").string("id"))
@@ -454,19 +500,113 @@ class TimeToolsTest {
     }
 
     @Test
-    fun `a note that fails leaves the entry and says so`() {
-        val added = error("add_entry", "start" to time("09:00"), "end" to time("10:00"), "tags" to listOf("a"), "note" to "C:\\Users")
+    fun `a text that can't be stored is refused before anything changes`() {
+        track("08:00", "09:00", "a", note = "Old")
+        val eight = "start" to time("08:00")
+        val move = arrayOf(eight, "new_start" to time("07:00"), "new_end" to time("07:30"))
+        val free = arrayOf("start" to time("10:00"), "end" to time("11:00"), "tags" to listOf("b"))
 
-        assertContains(added, "backslash")
+        assertContains(refusal("edit_entry", *move, "tags" to listOf("b", "week"), "note" to "New"), "\"#week\"")
+        assertContains(refusal("edit_entry", *move, "tags" to listOf("b"), "note" to "week"), "\"#week\"")
+        assertContains(refusal("edit_entry", *move, "note" to "C:\\Users"), "backslash")
+        assertContains(refusal("edit_entry", eight, "note" to "C:\\Users"), "backslash")
+        assertContains(refusal("add_entry", *free, "note" to "week"), "\"#week\"")
+        assertContains(refusal("add_entry", *free, "note" to "C:\\Users"), "backslash")
+    }
+
+    /** Another program may have stored them. */
+    @Test
+    fun `old texts that couldn't be stored again don't keep the entry from other changes`() {
+        track("06:00", "07:00", "a")
+        val data = File(home, "timewarrior/data")
+        File(data, "2026-01.data").appendText(
+            "inc 20260105T080000Z - 20260105T090000Z # week # \"today\"\ninc 20260105T100000Z - 20260105T110000Z # b # \"today\"\n"
+        )
+        File(data, "tags.data").writeText("""{"a":{"count":1},"b":{"count":1},"week":{"count":1}}""")
+
+        val noted = answer("edit_entry", "start" to time("08:00"), "note" to "New", "new_end" to time("09:30")).one("after")
+        val tagged = answer("edit_entry", "start" to time("10:00"), "tags" to listOf("c")).one("after")
+
+        assertEntry("08:00", "09:30", listOf("week"), "New", noted)
+        assertEntry("10:00", "11:00", listOf("c"), "today", tagged)
+    }
+
+    @Test
+    fun `a note that fails leaves the entry and says so`() {
+        useTimew(before = "[ \"\$1\" = annotate ] && echo 'The disk is full' && exit 1")
+
+        val added = error("add_entry", "start" to time("09:00"), "end" to time("10:00"), "tags" to listOf("a"), "note" to "Note")
+
+        assertContains(added, "The disk is full")
         assertEntry("09:00", "10:00", listOf("a"), null, entryNow(added))
         assertEquals(listOf("a"), entry("09:00").tags)
 
-        val edited = error("edit_entry", "start" to time("09:00"), "new_start" to time("08:00"), "tags" to listOf("b"), "note" to "C:\\Users")
+        val edited = error("edit_entry", "start" to time("09:00"), "new_start" to time("08:00"), "tags" to listOf("b"), "note" to "Note")
 
-        assertContains(edited, "backslash")
+        assertContains(edited, "The disk is full")
         assertEntry("08:00", "10:00", listOf("b"), null, entryNow(edited))
         assertEquals(1, entries().size)
-        assertFalse("The entry is now" in refusal("edit_entry", "start" to time("08:00"), "note" to "C:\\Users"))
+        assertFalse("The entry is now" in refusal("edit_entry", "start" to time("08:00"), "note" to "Note"))
+    }
+
+    // Times that the settings of timew exclude
+
+    @Test
+    fun `an entry over an excluded time is added as several, all with the note`() {
+        val day = excludeYesterdaysLunch()
+
+        val added = answer(
+            "add_entry", "start" to time("${day}T09:00"), "end" to time("${day}T16:00"), "tags" to listOf("a"), "note" to "Note"
+        ).list("added")
+
+        assertEquals(2, added.size)
+        assertEntry("${day}T09:00", "${day}T12:00", listOf("a"), "Note", added[0])
+        assertEntry("${day}T13:00", "${day}T16:00", listOf("a"), "Note", added[1])
+        assertEquals(listOf("Note", "Note"), entries().map { it.annotation })
+    }
+
+    @Test
+    fun `all entries of a timer over an excluded time are shown`() {
+        val day = excludeYesterdaysLunch()
+
+        val started = answer("start_timer", "start" to time("${day}T09:00"), "tags" to listOf("a")).list("started")
+
+        assertEquals(2, started.size)
+        assertEntry("${day}T09:00", "${day}T12:00", listOf("a"), null, started[0])
+        assertEntry("${day}T13:00", null, listOf("a"), null, started[1])
+        val next = answer("start_timer", "start" to time("${day}T16:00"), "tags" to listOf("b"))
+        assertEntry("${day}T13:00", "${day}T16:00", listOf("a"), null, next.entry("ended"))
+        assertEntry("${day}T16:00", null, listOf("b"), null, next.one("started"))
+        assertEntry("${day}T16:00", "${day}T17:00", listOf("b"), null, answer("stop_timer", "end" to time("${day}T17:00")).entry("stopped"))
+        assertEquals(3, entries().size)
+    }
+
+    @Test
+    fun `a running entry that begins before an excluded time gets its tags and note in all parts`() {
+        val day = excludeYesterdaysLunch()
+        run("${day}T14:00", "a")
+
+        val after = answer(
+            "edit_entry", "start" to time("${day}T14:00"), "new_start" to time("${day}T09:00"), "tags" to listOf("b"), "note" to "Note"
+        ).list("after")
+
+        assertEquals(2, after.size)
+        assertEntry("${day}T09:00", "${day}T12:00", listOf("b"), "Note", after[0])
+        assertEntry("${day}T13:00", null, listOf("b"), "Note", after[1])
+    }
+
+    /** `timew` would no longer find the running timer then. */
+    @Test
+    fun `an entry in the excluded time of a running timer doesn't break the timer`() {
+        val day = excludeYesterdaysLunch()
+        run("${day}T09:00", "a")
+        val before = entries().map { it.copy(id = 0) }
+
+        val added = answer("add_entry", "start" to time("${day}T12:15"), "end" to time("${day}T12:45"), "tags" to listOf("b"))
+
+        assertEntry("${day}T12:15", "${day}T12:45", listOf("b"), null, added.one("added"))
+        assertEquals(before, entries().map { it.copy(id = 0) }.filter { it.tags == listOf("a") })
+        assertEntry("${day}T13:00", "${day}T14:00", listOf("a"), null, answer("stop_timer", "end" to time("${day}T14:00")).entry("stopped"))
     }
 
     // edit_entry
@@ -482,15 +622,15 @@ class TimeToolsTest {
         val times = answer("edit_entry", "start" to time("08:00"), "new_start" to time("10:00"), "new_end" to time("11:00"))
         assertEquals(setOf("before", "after"), times.keys)
         assertEntry("08:00", "09:00", listOf("a", "b"), "Old", times.entry("before"))
-        assertEntry("10:00", "11:00", listOf("a", "b"), "Old", times.entry("after"))
+        assertEntry("10:00", "11:00", listOf("a", "b"), "Old", times.one("after"))
 
         assertEntry("07:00", "07:30", listOf("a", "b"), "Old", answer(
             "edit_entry", "start" to time("10:00"), "new_start" to time("07:00"), "new_end" to time("07:30")
-        ).entry("after"))
-        assertEntry("07:00", "07:30", listOf("c"), "Old", answer("edit_entry", "start" to time("07:00"), "tags" to listOf("c")).entry("after"))
-        assertEntry("07:00", "07:30", listOf("c"), "New", answer("edit_entry", "start" to time("07:00"), "note" to "New").entry("after"))
-        assertEntry("07:00", "07:30", emptyList(), "New", answer("edit_entry", "start" to time("07:00"), "tags" to emptyList<String>()).entry("after"))
-        assertEntry("07:00", "07:30", emptyList(), null, answer("edit_entry", "start" to time("07:00"), "note" to "").entry("after"))
+        ).one("after"))
+        assertEntry("07:00", "07:30", listOf("c"), "Old", answer("edit_entry", "start" to time("07:00"), "tags" to listOf("c")).one("after"))
+        assertEntry("07:00", "07:30", listOf("c"), "New", answer("edit_entry", "start" to time("07:00"), "note" to "New").one("after"))
+        assertEntry("07:00", "07:30", emptyList(), "New", answer("edit_entry", "start" to time("07:00"), "tags" to emptyList<String>()).one("after"))
+        assertEntry("07:00", "07:30", emptyList(), null, answer("edit_entry", "start" to time("07:00"), "note" to "").one("after"))
         assertEquals(before, others())
     }
 
@@ -505,7 +645,7 @@ class TimeToolsTest {
             "tags" to listOf("b", "a"), "note" to "Note"
         )
 
-        assertEquals(answer["before"], answer["after"])
+        assertEquals(answer.entry("before"), answer.one("after"))
         assertEquals(setOf("export"), log.readLines().toSet())
     }
 
@@ -515,7 +655,7 @@ class TimeToolsTest {
 
         assertContains(refusal("edit_entry", "start" to time("10:00"), "new_end" to time("11:00"), "note" to "x"), "stop_timer")
 
-        val after = answer("edit_entry", "start" to time("10:00"), "new_start" to time("09:00"), "tags" to listOf("b"), "note" to "x").entry("after")
+        val after = answer("edit_entry", "start" to time("10:00"), "new_start" to time("09:00"), "tags" to listOf("b"), "note" to "x").one("after")
         assertEntry("09:00", null, listOf("b"), "x", after)
     }
 
@@ -548,7 +688,7 @@ class TimeToolsTest {
 
         val edited = answer("edit_entry", "start" to listed[0], "note" to "x")
         assertEntry("08:00", "09:00", listOf("theirs"), null, edited.entry("before"))
-        assertEntry("08:00", "09:00", listOf("theirs"), "x", edited.entry("after"))
+        assertEntry("08:00", "09:00", listOf("theirs"), "x", edited.one("after"))
         assertContains(refusal("edit_entry", "start" to listed[1], "note" to "x"), "No entry starts at")
         assertContains(refusal("delete_entry", "start" to listed[1]), "No entry starts at")
     }

@@ -225,6 +225,21 @@ class RealTimewTest {
         assertNull(interval(1).annotation)
     }
 
+    @Test
+    fun `texts can be checked before they are stored`() = runBlocking<Unit> {
+        track("20260105T080000Z", "20260105T090000Z", "foo")
+        val before = intervals()
+
+        cli.checkTexts(listOf("deep work", "café"), "see you today").getOrThrow()
+        cli.checkTexts().getOrThrow()
+        for ((tag, note) in listOf("week" to "fine", "fine" to "today", "fine" to "C:\\Users")) {
+            val stored = cli.replaceTags(1, listOf(tag)).exceptionOrNull() ?: cli.annotate(1, note).exceptionOrNull()
+            assertEquals(assertNotNull(stored).message, cli.checkTexts(listOf(tag), note).exceptionOrNull()?.message)
+            cli.replaceTags(1, listOf("foo")).getOrThrow()
+        }
+        assertEquals(before, intervals())
+    }
+
     private suspend fun track(start: String, end: String, vararg tags: String) =
         cli.track(start, end, tags.toList()).getOrThrow()
 

@@ -135,7 +135,7 @@ open class TimewCli(
                     process.descendants().forEach { it.destroyForcibly() }
                     process.destroyForcibly()
                     return@withContext Result.failure(
-                        TimewException("timew ${args.first()} timed out after $timeout")
+                        TimewTimeoutException("timew ${args.first()} timed out after $timeout")
                     )
                 }
 
@@ -190,16 +190,27 @@ open class TimewCli(
         }
 
     /**
-     * Runs a command that stores [texts] as tags or as an annotation, unless timew would take one of them for
-     * something else. It reads "week" as a date and "@2" as another interval, has no way to escape them, and then
-     * drops the text or changes the wrong interval, often without an error.
+     * Fails if timew would take one of the [tags] or the [note] for something else than text, with a message that names
+     * it. It reads "week" as a date and "@2" as another interval, has no way to escape them, and then drops the text or
+     * changes the wrong interval, often without an error. Commands that store texts check that themselves. This is for
+     * changes of several steps, to find out before the first one. Changes nothing.
      */
-    private suspend fun executeStoring(texts: List<String>, vararg args: String): Result<Unit> = exclusively {
-        val misread = texts.firstOrNull { isMisread(it) }
-        if (misread == null) execute(*args).map { }
-        else Result.failure(
-            TimewException("Timewarrior reads \"$misread\" as a date, time or option. Try \"#$misread\" instead.")
-        )
+    suspend fun checkTexts(tags: List<String> = emptyList(), note: String = ""): Result<Unit> = exclusively {
+        val misread = (tags + listOf(note).filter { it.isNotBlank() }).firstOrNull { isMisread(it) }
+        when {
+            // timew takes a backslash as the start of an escape: it stores "C:\Users" as "C:Users", without an error
+            '\\' in note -> Result.failure(TimewException("Timewarrior can't store a backslash (\\) in a note. Try / instead."))
+            misread != null -> Result.failure(
+                TimewException("Timewarrior reads \"$misread\" as a date, time or option. Try \"#$misread\" instead.")
+            )
+            else -> Result.success(Unit)
+        }
+    }
+
+    /** Runs a command that stores [tags] or a [note], unless [checkTexts] refuses them. */
+    private suspend fun executeStoring(tags: List<String>, note: String, vararg args: String): Result<Unit> = exclusively {
+        val check = checkTexts(tags, note)
+        if (check.isFailure) check else execute(*args).map { }
     }
 
     /**
@@ -219,7 +230,7 @@ open class TimewCli(
         val args = mutableListOf<String>()
         startTime?.let { args.add(it) }
         args.addAll(tags)
-        return executeStoring(tags, "start", *args.toTypedArray())
+        return executeStoring(tags, "", "start", *args.toTypedArray())
     }
 
     /** Stops the timer now, or as if it had been stopped at [endTime]. */
@@ -234,7 +245,7 @@ open class TimewCli(
     suspend fun track(startTime: String, endTime: String, tags: List<String>): Result<Unit> {
         val args = mutableListOf(startTime, "-", endTime)
         args.addAll(tags)
-        return executeStoring(tags, "track", *args.toTypedArray())
+        return executeStoring(tags, "", "track", *args.toTypedArray())
     }
 
     suspend fun deleteInterval(id: Int): Result<Unit> =
@@ -255,25 +266,23 @@ open class TimewCli(
     suspend fun addTags(id: Int, tags: List<String>): Result<Unit> {
         if (tags.isEmpty()) return Result.success(Unit)
         val args = listOf("@$id") + tags
-        return executeStoring(tags, "tag", *args.toTypedArray())
+        return executeStoring(tags, "", "tag", *args.toTypedArray())
     }
 
     suspend fun removeTags(id: Int, tags: List<String>): Result<Unit> {
         if (tags.isEmpty()) return Result.success(Unit)
         val args = listOf("@$id") + tags
-        return executeStoring(tags, "untag", *args.toTypedArray())
+        return executeStoring(tags, "", "untag", *args.toTypedArray())
     }
 
     suspend fun replaceTags(id: Int, tags: List<String>): Result<Unit> {
         val args = listOf("@$id") + tags
-        return executeStoring(tags, "retag", *args.toTypedArray())
+        return executeStoring(tags, "", "retag", *args.toTypedArray())
     }
 
+    /** An empty annotation removes the current one. */
     suspend fun annotate(id: Int, annotation: String): Result<Unit> =
-        // timew takes a backslash as the start of an escape: it stores "C:\Users" as "C:Users", without an error
-        if ('\\' in annotation) Result.failure(TimewException("Timewarrior can't store a backslash (\\) in a note. Try / instead."))
-        // An empty annotation removes the current one
-        else executeStoring(listOf(annotation).filter { it.isNotBlank() }, "annotate", "@$id", annotation)
+        executeStoring(emptyList(), annotation, "annotate", "@$id", annotation)
 
     open suspend fun exportIntervals(range: String? = null, tags: List<String> = emptyList()): Result<List<Interval>> {
         val args = mutableListOf<String>()
@@ -304,8 +313,11 @@ open class TimewCli(
 /**
  * Exception thrown when a timew command fails.
  */
-class TimewException(
+open class TimewException(
     message: String,
     val output: String? = null,
     cause: Throwable? = null
 ) : Exception(message, cause)
+
+/** The command was ended after its time limit. What it was to change may have been changed. */
+class TimewTimeoutException(message: String) : TimewException(message)
