@@ -82,7 +82,9 @@ class TimewDatabase(private val env: Map<String, String>, private val home: File
 
     /** For every tool that runs `timew`. */
     fun requireExisting() {
-        if (!exists) throw ToolError("Timewarrior has no data yet. Open TimewGUI once.")
+        if (exists) return
+        val orCorrect = if ("TIMEWARRIORDB" in env) ", or correct TIMEWARRIORDB in the setup of this server" else ""
+        throw ToolError("Timewarrior has no data in $label. Open TimewGUI once$orCorrect.")
     }
 }
 

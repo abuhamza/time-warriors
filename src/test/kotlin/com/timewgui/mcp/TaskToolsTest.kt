@@ -425,7 +425,7 @@ class TaskToolsTest {
 
         assertEquals(true, File(home, "timewarrior").delete())
         val updated = answer("update_tasks", "tasks" to listOf(mapOf("id" to tasks().single().id, "note" to "New")))
-        assertEquals("Timewarrior has no data yet. Open TimewGUI once.", updated.string("time_unavailable"))
+        assertContains(updated.string("time_unavailable").orEmpty(), "Timewarrior has no data in")
         assertEquals("New", tasks().single().note)
     }
 

@@ -932,7 +932,7 @@ class TimeToolsTest {
             "start_timer" to emptyArray(), "stop_timer" to emptyArray(),
             "add_entry" to arrayOf("start" to time("08:00"), "end" to time("09:00")),
             "edit_entry" to arrayOf("start" to time("08:00"), "note" to "x"), "delete_entry" to arrayOf("start" to time("08:00"))
-        )) assertContains(error(tool, *arguments), "Timewarrior has no data yet")
+        )) assertContains(error(tool, *arguments), "Timewarrior has no data in $database")
 
         assertFalse(database.exists())
     }

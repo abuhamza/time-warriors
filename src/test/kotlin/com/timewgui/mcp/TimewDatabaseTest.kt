@@ -48,11 +48,23 @@ class TimewDatabaseTest {
 
         assertFalse(database.exists)
         val error = assertFailsWith<ToolError> { database.requireExisting() }
-        assertEquals("Timewarrior has no data yet. Open TimewGUI once.", error.message)
+        assertEquals("Timewarrior has no data in ${database.label}. Open TimewGUI once.", error.message)
         assertFalse(File(home, ".local").exists())
 
         folder(".local/share/timewarrior")
         assertTrue(database.exists)
         database.requireExisting()
+    }
+
+    @Test
+    fun `a TIMEWARRIORDB that leads nowhere is named`() {
+        val missing = File(home, "missing")
+
+        val error = assertFailsWith<ToolError> { TimewDatabase(mapOf("TIMEWARRIORDB" to missing.path), home).requireExisting() }
+
+        assertEquals(
+            "Timewarrior has no data in $missing. Open TimewGUI once, or correct TIMEWARRIORDB in the setup of this server.",
+            error.message
+        )
     }
 }

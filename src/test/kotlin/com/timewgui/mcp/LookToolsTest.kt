@@ -674,7 +674,11 @@ class LookToolsTest {
         assertTrue(File(home, "timewarrior").delete())
 
         for ((tool, arguments) in allTools) {
-            assertEquals("Timewarrior has no data yet. Open TimewGUI once.", context.error(tool, *arguments), tool)
+            assertEquals(
+                "Timewarrior has no data in ${File(home, "timewarrior")}. Open TimewGUI once, or correct TIMEWARRIORDB in the " +
+                    "setup of this server.",
+                context.error(tool, *arguments), tool
+            )
         }
     }
 
