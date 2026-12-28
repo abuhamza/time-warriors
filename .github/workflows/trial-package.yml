@@ -1,0 +1,54 @@
+name: Package trial
+
+# Temporary: runs the check of release.yml on macOS and Windows.
+on:
+  push:
+    branches: [feat/mcp-server]
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  package:
+    name: Package (${{ matrix.ext }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest
+            task: packageDmg
+            ext: dmg
+            launcher: TimewGUI.app/Contents/MacOS/TimewGUI
+          - os: windows-latest
+            task: packageMsi
+            ext: msi
+            launcher: TimewGUI/TimewGUI.exe
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          java-version: '21'
+          distribution: temurin
+          cache: gradle
+
+      - name: Test and package
+        env:
+          PACKAGE_TASK: ${{ matrix.task }}
+        run: ./gradlew build "$PACKAGE_TASK"
+
+      - name: Check the MCP server
+        if: matrix.launcher
+        env:
+          LAUNCHER: build/compose/binaries/main/app/${{ matrix.launcher }}
+        run: |
+          ./gradlew createDistributable
+          python3 scripts/smoke-mcp.py "$LAUNCHER"
