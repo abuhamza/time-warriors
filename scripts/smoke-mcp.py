@@ -142,7 +142,8 @@ def check_access_is_off(result):
     content = result.get("content") or [{}]
     text = content[0].get("text", "")
     if result.get("isError") is not True or not text.startswith("AI access is off"):
-        raise SmokeError(f"get_status wasn't refused, although AI access is off by default: {result}")
+        raise SmokeError(f"get_status wasn't refused, although AI access is off by default: {result}\n"
+                         "On macOS and Windows this script reads the current user's own setting, so AI access must be off there.")
 
 
 def check_loaded_classes(log):
