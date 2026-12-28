@@ -26,8 +26,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.relocation.BringIntoViewRequester
-import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
@@ -112,15 +110,8 @@ internal suspend fun FocusRequester.requestSoon(): Boolean {
 @Composable
 internal fun Selectable(text: String, modifier: Modifier = Modifier, color: Color = LocalTimewColors.current.textPrimary, content: @Composable () -> Unit) {
     var focused by remember { mutableStateOf(false) }
-    // Unlike a button, a SelectionContainer doesn't scroll to itself
-    val intoView = remember { BringIntoViewRequester() }
-    LaunchedEffect(focused) { if (focused) intoView.bringIntoView() }
     SelectionContainer(
-        modifier
-            .bringIntoViewRequester(intoView)
-            .onFocusChanged { focused = it.isFocused }
-            .focusRing(focused, color = color)
-            .semantics { contentDescription = text }
+        modifier.onFocusChanged { focused = it.isFocused }.focusRing(focused, color = color).semantics { contentDescription = text }
     ) { Box(Modifier.padding(4.dp)) { content() } }
 }
 

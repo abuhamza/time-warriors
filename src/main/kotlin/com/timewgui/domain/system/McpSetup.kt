@@ -7,6 +7,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
+import java.io.File
 
 /**
  * What the user gives an AI app so that it can start this app as its MCP server.
@@ -22,6 +23,10 @@ class McpSetup(executable: String?, timewarriorDb: String?, private val windows:
         val env = database?.let { " -e " + quoted("TIMEWARRIORDB=$it") }.orEmpty()
         "claude mcp add --scope user timewgui$env -- ${quoted(app)} --mcp"
     }
+
+    /** Where to run [claudeCode]. PowerShell can drop its bare `--`, and `claude` then takes `--mcp` for its own option. */
+    val claudeCodeHint: String =
+        if (windows) "Run this command in Command Prompt, not in PowerShell." else "Run this command in a terminal."
 
     /** The JSON that most other AI apps take, or null if this copy isn't installed. */
     val otherApps: String? = executable?.let { app ->
@@ -54,8 +59,11 @@ class McpSetup(executable: String?, timewarriorDb: String?, private val windows:
 
         fun ofThisApp() = McpSetup(
             executable = packagedExecutable(),
-            timewarriorDb = System.getenv("TIMEWARRIORDB"),
+            timewarriorDb = absoluteDatabase(System.getenv("TIMEWARRIORDB")),
             windows = System.getProperty("os.name").startsWith("Windows")
         )
     }
 }
+
+/** An AI app may start this one in another folder, where a relative path would lead elsewhere. Null if there is none. */
+internal fun absoluteDatabase(path: String?): String? = path?.ifEmpty { null }?.let { File(it).absolutePath }

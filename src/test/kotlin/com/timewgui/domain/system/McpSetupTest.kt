@@ -4,6 +4,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -59,6 +60,25 @@ class McpSetupTest {
             """claude mcp add --scope user timewgui -e "TIMEWARRIORDB=D:\my time\\" -- D:\TimewGUI.exe --mcp""",
             setup("""D:\TimewGUI.exe""", """D:\my time\""", windows = true).claudeCode
         )
+    }
+
+    @Test
+    fun `Windows users are told to avoid PowerShell`() {
+        assertEquals("Run this command in Command Prompt, not in PowerShell.", setup(windowsApp, windows = true).claudeCodeHint)
+        assertEquals("Run this command in a terminal.", setup(linuxApp).claudeCodeHint)
+    }
+
+    @Test
+    fun `a relative database becomes absolute`() {
+        assertEquals(File(System.getProperty("user.dir"), "my time").path, absoluteDatabase("my time"))
+        val absolute = File("time").absolutePath
+        assertEquals(absolute, absoluteDatabase(absolute))
+    }
+
+    @Test
+    fun `no database doesn't become the current folder`() {
+        assertNull(absoluteDatabase(null))
+        assertNull(absoluteDatabase(""))
     }
 
     @Test
