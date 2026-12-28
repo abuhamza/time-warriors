@@ -38,7 +38,11 @@ import kotlinx.serialization.json.jsonObject
 data class FileStamp(val modified: Long, val size: Long)
 
 /** The stored tasks. Other programs may change them too, so change them with [change] and never from a list read earlier. */
-open class TaskRepository(private val lockTimeout: Duration = 5.seconds) {
+open class TaskRepository(
+    private val lockTimeout: Duration = 5.seconds,
+    /** Where the file of a name is. Tests keep theirs apart from the user's. */
+    private val fileOf: (name: String) -> File = ::configFile
+) {
 
     /**
      * Where [load] put a file that it could not read, so that the next [change] does not overwrite it. The file itself if
@@ -59,7 +63,7 @@ open class TaskRepository(private val lockTimeout: Duration = 5.seconds) {
         prettyPrint = true
     }
 
-    private val storageFile: File get() = configFile("tasks.json")
+    private val storageFile: File get() = fileOf("tasks.json")
 
     /** For the start of the app only: keeps a copy of a file that can't be read, and lets the tasks start anew. */
     open fun load(): List<Task> {
@@ -92,7 +96,7 @@ open class TaskRepository(private val lockTimeout: Duration = 5.seconds) {
      */
     open suspend fun change(transform: (List<Task>) -> List<Task>): Result<List<Task>> = changes.withLock {
         var locked = false
-        val result = SharedLock(configFile("tasks.lock"), lockTimeout).withLock {
+        val result = SharedLock(fileOf("tasks.lock"), lockTimeout).withLock {
             locked = true
             changeStored(transform)
         }

@@ -57,10 +57,11 @@ fun runMcpServer() {
         zone = TimeZone::currentSystemDefault,
         database = TimewDatabase(System.getenv(), File(System.getProperty("user.home")))
     )
+    context.changes.finishBeforeShutdown()
     // Not System.out, which hides that nobody reads it anymore
     val transport = StdioTransport(System.`in`, FileOutputStream(FileDescriptor.out))
     runBlocking { createServer(context).serve(context, transport) }
-    // Even if some thread is left, such as one that still reads stdin
+    // Even if some thread is left, such as one that is still blocked by stdin or stdout
     exitProcess(0)
 }
 
@@ -79,6 +80,8 @@ internal suspend fun Server.serve(context: ToolContext, transport: Transport) {
     val closed = CompletableDeferred<Unit>()
     // Before connecting, as stdin may already be closed
     transport.onClose { closed.complete(Unit) }
+    // The AI app gets no answer to such a message, and would find no reason for it
+    transport.onError { if (it is LineTooLongException) System.err.println(it.message) }
     createSession(transport)
     closed.await()
     context.changes.awaitEnd()

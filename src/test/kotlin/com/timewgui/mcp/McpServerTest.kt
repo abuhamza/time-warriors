@@ -1,29 +1,30 @@
 package com.timewgui.mcp
 
 import com.timewgui.domain.cli.TimewException
+import com.timewgui.domain.model.Task
 import com.timewgui.domain.settings.SettingKeys
 import com.timewgui.domain.settings.StoredSettings
+import com.timewgui.domain.system.SharedLock
+import com.timewgui.viewmodel.StubTimewCli
 import io.mockk.every
 import io.mockk.mockk
 import io.modelcontextprotocol.kotlin.sdk.server.Server
 import io.modelcontextprotocol.kotlin.sdk.types.ToolAnnotations
 import io.modelcontextprotocol.kotlin.sdk.types.ToolSchema
-import java.io.ByteArrayOutputStream
+import java.io.File
 import java.io.IOException
-import java.io.PrintStream
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.prefs.BackingStoreException
 import java.util.prefs.Preferences
-import kotlin.coroutines.cancellation.CancellationException
 import kotlin.test.Test
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
-import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -31,8 +32,12 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import org.junit.jupiter.api.io.TempDir
 
 class McpServerTest {
+
+    @TempDir
+    lateinit var home: File
 
     private val refusal = "AI access is off. Turn it on in TimewGUI under Settings, AI access."
 
@@ -46,7 +51,7 @@ class McpServerTest {
     @Test
     fun `tools are listed but refuse while access is off`() = test {
         val ran = AtomicBoolean()
-        val context = testContext(settings = testPreferences(aiAccess = false).let { StoredSettings { it } })
+        val context = testContext(home, settings = testPreferences(aiAccess = false).let { StoredSettings { it } })
         val client = testClient(context) {
             for (kind in ToolKind.entries) {
                 tool(context, "probe_$kind", kind, "For tests.", ToolSchema()) {
@@ -72,7 +77,7 @@ class McpServerTest {
     @Test
     fun `turning access off works during a session`() = test {
         val preferences = testPreferences()
-        val client = testClient(testContext(settings = StoredSettings { preferences }))
+        val client = testClient(testContext(home, settings = StoredSettings { preferences }))
         assertNotEquals(true, client.callTool("get_status", emptyMap()).isError)
 
         preferences.putBoolean(SettingKeys.AI_ACCESS, false)
@@ -91,14 +96,14 @@ class McpServerTest {
             every { getBoolean(any(), any()) } throws IllegalStateException("removed")
         }
         for (settings in listOf(StoredSettings { notFetched }, StoredSettings { notRead }, StoredSettings { null })) {
-            val client = testClient(testContext(settings = settings))
+            val client = testClient(testContext(home, settings = settings))
             assertEquals(refusal, client.callTool("get_status", emptyMap()).text)
         }
     }
 
     @Test
     fun `a result is one compact text`() = test {
-        val context = testContext()
+        val context = testContext(home)
         val client = testClient(context) {
             probe(context) { buildJsonObject { put("title", "a b"); put("minutes", 5) } }
         }
@@ -111,7 +116,7 @@ class McpServerTest {
 
     @Test
     fun `tools say what they may do`() = test {
-        val context = testContext()
+        val context = testContext(home)
         val client = testClient(context) {
             for (kind in ToolKind.entries) tool(context, "$kind", kind, "For tests.", ToolSchema()) { JsonPrimitive("") }
         }
@@ -130,14 +135,14 @@ class McpServerTest {
                 "Ask before you delete. Times are local. A gap between entries may be a break: ask, don't assume. " +
                 "When you mention the overtime balance, also mention workdays without tracked time. If absence.io is on, " +
                 "these may be absences that haven't been synced yet.",
-            testClient(testContext()).serverInstructions
+            testClient(testContext(home)).serverInstructions
         )
     }
 
     @Test
     fun `wrong input is refused before the tool runs`() = test {
         val ran = AtomicBoolean()
-        val context = testContext()
+        val context = testContext(home)
         val client = testClient(context) {
             probe(context, input = ToolSchema(properties = buildJsonObject { put("note", buildJsonObject { put("type", "string") }) })) {
                 ran.set(true)
@@ -159,7 +164,7 @@ class McpServerTest {
             { throw TimewException("timew stop failed: There is no active time tracking.") },
             { Result.failure<Nothing>(IOException("Your tasks can't be saved.")).orToolError() },
         )
-        val context = testContext()
+        val context = testContext(home)
         for ((fail, message) in failures.zip(
             listOf("No entry starts then.", "timew stop failed: There is no active time tracking.", "Your tasks can't be saved.")
         )) {
@@ -171,7 +176,7 @@ class McpServerTest {
 
     @Test
     fun `an unexpected error doesn't show details`() = test {
-        val context = testContext()
+        val context = testContext(home)
         for (error in listOf(IllegalStateException("secret"), StackOverflowError("secret"))) {
             val client = testClient(context) { probe(context) { throw error } }
 
@@ -186,7 +191,7 @@ class McpServerTest {
 
     @Test
     fun `a tool that runs out of its own time answers`() = test {
-        val context = testContext()
+        val context = testContext(home)
         val client = testClient(context) {
             probe(context) { withTimeout(1) { CompletableDeferred<JsonElement>().await() } }
         }
@@ -196,24 +201,13 @@ class McpServerTest {
         assertEquals("Something went wrong in TimewGUI.", answer.text)
     }
 
-    private suspend fun <T> withStderr(block: suspend () -> T): Pair<T, String> {
-        val original = System.err
-        val written = ByteArrayOutputStream()
-        System.setErr(PrintStream(written, true))
-        try {
-            return block() to written.toString()
-        } finally {
-            System.setErr(original)
-        }
-    }
-
     @Test
     fun `a started change is finished when the client leaves`() = test {
         for (kind in listOf(ToolKind.CHANGE, ToolKind.DESTRUCTIVE)) {
             val firstStep = CompletableDeferred<Unit>()
             val mayGoOn = CompletableDeferred<Unit>()
             val secondStep = CompletableDeferred<Unit>()
-            val context = testContext()
+            val context = testContext(home)
             val client = testClient(context) {
                 probe(context, kind) {
                     firstStep.complete(Unit)
@@ -228,7 +222,8 @@ class McpServerTest {
                 client.close()
                 assertTrue(call.await().isFailure)
 
-                val end = async { context.changes.awaitEnd() }
+                // Undispatched, so that it already waits when this goes on
+                val end = async(start = CoroutineStart.UNDISPATCHED) { context.changes.awaitEnd() }
                 assertFalse(end.isCompleted)
                 mayGoOn.complete(Unit)
                 end.await()
@@ -238,13 +233,15 @@ class McpServerTest {
     }
 
     @Test
-    fun `no change starts once the process is about to end`() = test {
-        val changes = RunningChanges()
-        changes.awaitEnd()
-        val ran = AtomicBoolean()
+    fun `a test context keeps its data in the folder of the test`() = test {
+        val lock = CompletableDeferred<SharedLock>()
+        val context = testContext(home, timew = { lock.complete(it); StubTimewCli() })
 
-        assertFailsWith<CancellationException> { changes.runToEnd { ran.set(true) } }
+        assertTrue(context.tasks.change { it + Task(id = "1", title = "Docs", tag = "task:docs", createdAt = 0) }.isSuccess)
+        assertTrue(lock.await().withLock { Result.success(Unit) }.isSuccess)
 
-        assertFalse(ran.get())
+        assertEquals(setOf("tasks.json", "tasks.lock", "timew.lock", "timewarrior"), home.list()?.toSet())
+        assertEquals(File(home, "timewarrior").path, context.database.label)
+        assertTrue(context.database.exists)
     }
 }

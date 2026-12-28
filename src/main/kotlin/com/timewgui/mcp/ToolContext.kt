@@ -6,6 +6,8 @@ import com.timewgui.domain.settings.StoredSettings
 import java.io.File
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Clock
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -13,7 +15,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.datetime.TimeZone
 
 /** What the tools work with. */
@@ -72,4 +76,13 @@ internal class RunningChanges {
         state.update { it.copy(ending = true) }
         state.first { it.running == 0 }
     }
+
+    /** Like [awaitEnd], but blocks the thread and gives up after [limit]. False if changes are still running then. */
+    fun awaitEndFor(limit: Duration): Boolean = runBlocking { withTimeoutOrNull(limit) { awaitEnd() } != null }
+
+    /**
+     * Also lets them finish when the system tells the process to end, which AI apps may do soon after closing stdin.
+     * After [awaitEnd] this takes no time.
+     */
+    fun finishBeforeShutdown() = Runtime.getRuntime().addShutdownHook(Thread { awaitEndFor(10.seconds) })
 }
