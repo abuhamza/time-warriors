@@ -126,11 +126,10 @@ private suspend fun ToolContext.startTimer(input: ToolInput): JsonObject {
 
 /** Returns the entries of the timer, and the one that ran before if that ended. */
 private suspend fun ToolContext.start(tags: List<String>, start: Instant?, time: CallTime): Pair<List<Interval>, Interval?> {
-    val before = allEntries()
-    val running = before.running()
+    val running = allEntries().running()
     if (running != null) {
         val runsSince = running.start.toOutput(time.tz)
-        if (running.tags.toSet() == tags.toSet()) {
+        if (running.hasTags(tags)) {
             // timew would change nothing either, but would confirm the new start
             if (start == null || start == running.start) return listOf(running) to null
             throw ToolError("A timer with these tags has been running since $runsSince. Use edit_entry to change its start.")
@@ -143,20 +142,21 @@ private suspend fun ToolContext.start(tags: List<String>, start: Instant?, time:
             throw ToolError("The running entry has only just started, at $runsSince. Try again in a second.")
         }
     }
+    val from = start ?: Instant.fromEpochSeconds(clock.now().epochSeconds)
     timew.start(tags, start?.let(TimewarriorDateFormat::format)).orReason()
-    val (ended, started) = changedSince(before).partition { it.start == running?.start }
-    return started.ifEmpty { throw storedDifferently() } to ended.singleOrNull()
+    val entries = entriesAfterChange()
+    val started = entries.filter { it.start >= from && it.hasTags(tags) }.ifEmpty { throw storedDifferently() }
+    return started to running?.let { entries.find { entry -> entry.start == it.start && !entry.isActive } }
 }
 
 private suspend fun ToolContext.stopTimer(input: ToolInput): JsonObject {
     val time = CallTime(this)
     val end = input.pastMoment("end", time)
     val stopped = locked {
-        val before = allEntries()
-        val running = before.running() ?: throw ToolError("No timer is running.")
+        val running = allEntries().running() ?: throw ToolError("No timer is running.")
         if (end != null) requireOrder(running.start, end, time.tz)
         timew.stop(end?.let(TimewarriorDateFormat::format)).orReason()
-        changedSince(before).singleOrNull() ?: throw storedDifferently()
+        entriesAfterChange().find { it.start == running.start && !it.isActive } ?: throw storedDifferently()
     }
     return answer(time) { json -> put("stopped", json(stopped)) }
 }
@@ -173,13 +173,19 @@ private suspend fun ToolContext.addEntry(input: ToolInput): JsonObject {
         timew.checkTexts(tags, note).orReason()
         before.running()?.let { if (it.start >= end && before.hasPartOf(it, start)) storeAsShown(it) }
         timew.track(TimewarriorDateFormat.format(start), TimewarriorDateFormat.format(end), tags).orReason()
-        val added = changedSince(before).ifEmpty { throw storedDifferently() }
+        // Not just all that changed: a terminal may have changed others, which must keep their notes. Those that were
+        // there before can't be in this range, as timew would have refused the new one.
+        val added = entriesAfterChange().filter { entry ->
+            entry.start >= start && entry.end?.let { it <= end } == true && entry.hasTags(tags) &&
+                entry.annotation.isNullOrBlank()
+        }.ifEmpty { throw storedDifferently() }
         if (note.isEmpty()) return@locked added
+        val starts = added.map { it.start }
         for (entry in added) {
             timew.onInterval(entry) { id -> timew.annotate(id, note) }
-                .onFailure { throw stoppedHalfway("The entry was added, but its note couldn't be stored. ${it.reason()}", time, before) }
+                .onFailure { throw stoppedHalfway("The entry was added, but its note couldn't be stored. ${it.reason()}", time, before, starts) }
         }
-        changedSince(before)
+        entriesAfterChange().filter { it.start in starts }
     }
     return answer(time) { json -> put("added", added.mapToJson(json)) }
 }
@@ -221,8 +227,7 @@ private suspend fun ToolContext.editEntry(input: ToolInput): JsonObject {
             // timew would notice that too, but maybe only after the first of two steps
             if (before.any { it.id != entry.id && it.overlaps(start, end) }) throw ToolError(OVERLAP)
         }
-        // Their order means nothing
-        val tags = newTags?.takeIf { it.toSet() != entry.tags.toSet() } ?: entry.tags
+        val tags = newTags?.takeUnless { entry.hasTags(it) } ?: entry.tags
         val note = newNote ?: entry.annotation
         // Only the new ones. To remove all tags, timew has to read the old ones.
         timew.checkTexts(
@@ -236,9 +241,14 @@ private suspend fun ToolContext.editEntry(input: ToolInput): JsonObject {
                 .fold({ timew.applyChanges(id, entry, start, null, entry.tags, entry.annotation) }, { Result.failure(it) })
         }.onFailure {
             // The new time is free, so it can only be on the way there
-            throw stoppedHalfway(if (it.isOverlap()) IN_THE_WAY else it.reason(), time, before)
+            throw stoppedHalfway(if (it.isOverlap()) IN_THE_WAY else it.reason(), time, before, listOf(entry.start, start))
         }
-        entry to changedSince(before).ifEmpty { listOf(entry) }
+        val after = entriesAfterChange().filter {
+            // A running one may be several now
+            it.start == start ||
+                entry.isActive && it.start > start && it.hasTags(tags) && it.annotation.orEmpty() == note.orEmpty()
+        }
+        entry to after.ifEmpty { throw storedDifferently() }
     }
     return answer(time) { json ->
         put("before", json(entry))
@@ -276,7 +286,7 @@ private suspend fun ToolContext.work(input: ToolInput, time: CallTime): Work {
         )
     }
     if (task.status == TaskStatus.ARCHIVED) throw ToolError("“${task.title}” is archived, so no time can be tracked for it.")
-    return Work(task.timerTags(), task)
+    return Work(task.timerTags().map { it.asStored() }, task)
 }
 
 /** A time that can be sent to `timew`. */
@@ -287,15 +297,20 @@ private fun ToolInput.pastMoment(name: String, time: CallTime): Instant? {
     return moment
 }
 
-/** Without spaces around them, as `timew` stores them. */
 private fun ToolInput.tags(): List<String>? {
-    val tags = texts("tags")?.map { it.trim() } ?: return null
+    val tags = texts("tags")?.map { it.asStored() } ?: return null
     if (tags.any { it.isEmpty() }) throw ToolError("tags has an empty tag.")
     tags.groupBy { it }.values.find { it.size > 1 }?.let { throw ToolError("tags has \"${it.first()}\" twice.") }
     return tags
 }
 
-private fun ToolInput.note(): String? = text("note")?.trim()
+private fun ToolInput.note(): String? = text("note")?.asStored()
+
+/** The way `timew` stores a tag or a note, so that it can be recognized afterwards. */
+private fun String.asStored(): String = replace(Regex("[\\t\\n\\u000B\\f\\r]"), " ").trim()
+
+/** Their order means nothing. */
+private fun Interval.hasTags(tags: List<String>): Boolean = this.tags.toSet() == tags.toSet()
 
 private fun requireOrder(start: Instant, end: Instant, tz: TimeZone) {
     if (end <= start) throw ToolError("The end (${end.toOutput(tz)}) must be after the start (${start.toOutput(tz)}).")
@@ -315,11 +330,9 @@ private fun List<Interval>.startingAt(start: Instant, tz: TimeZone): Interval {
 /** Keeps the app from changing entries during [block], which may throw a [ToolError]. */
 private suspend fun <T> ToolContext.locked(block: suspend () -> T): T = timew.exclusively { Result.success(block()) }.orToolError()
 
-/** The entries that are new or different after a change, compared with those [before] it. */
-private suspend fun ToolContext.changedSince(before: List<Interval>): List<Interval> =
-    timew.exportIntervals()
-        .getOrElse { throw ToolError("The change was made, but the entries couldn't be read afterwards. $LOOK_FIRST") }
-        .without(before)
+/** Those of other programs may be among them, as the lock doesn't stop a terminal. */
+private suspend fun ToolContext.entriesAfterChange(): List<Interval> = timew.exportIntervals()
+    .getOrElse { throw ToolError("The change was made, but the entries couldn't be read afterwards. $LOOK_FIRST") }
 
 /** Without comparing IDs, as `timew` gives entries new ones. */
 private fun List<Interval>.without(others: List<Interval>): List<Interval> {
@@ -329,12 +342,14 @@ private fun List<Interval>.without(others: List<Interval>): List<Interval> {
 
 private fun storedDifferently() = ToolError("The change was made, but Timewarrior stored it differently. $LOOK_FIRST")
 
-/** For a change of which a step failed. Shows what the steps before it have changed since [before]. */
-private suspend fun ToolContext.stoppedHalfway(reason: String, time: CallTime, before: List<Interval>): ToolError {
+/** For a change of which a step failed. Shows what the steps before it have changed since [before] in the entries at [starts]. */
+private suspend fun ToolContext.stoppedHalfway(
+    reason: String, time: CallTime, before: List<Interval>, starts: List<Instant>
+): ToolError {
     val entries = timew.exportIntervals().getOrNull()
         ?: return ToolError(if (LOOK_FIRST in reason) reason else "$reason $LOOK_FIRST")
     val tasks = readTasks().getOrDefault(emptyList())
-    val changed = entries.without(before).mapToJson { entryJson(it, tasks, time.now, time.tz) }
+    val changed = entries.filter { it.start in starts }.without(before).mapToJson { entryJson(it, tasks, time.now, time.tz) }
     return ToolError(
         when (changed.size) {
             0 -> reason

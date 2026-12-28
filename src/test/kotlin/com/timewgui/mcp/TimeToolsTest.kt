@@ -666,6 +666,14 @@ class TimeToolsTest {
     }
 
     @Test
+    fun `later entries with the same tags and note are not part of the edited one`() {
+        track("08:00", "09:00", "a")
+        track("10:00", "11:00", "a")
+
+        assertEntry("08:00", "08:30", listOf("a"), null, answer("edit_entry", "start" to time("08:00"), "new_end" to time("08:30")).one("after"))
+    }
+
+    @Test
     fun `a change that is already stored sends nothing`() {
         track("08:00", "09:00", "a", "b", note = "Note")
         val log = File(home, "calls.log")
@@ -722,6 +730,118 @@ class TimeToolsTest {
         assertEntry("08:00", "09:00", listOf("theirs"), "x", edited.one("after"))
         assertContains(refusal("edit_entry", "start" to listed[1], "note" to "x"), "No entry starts at")
         assertContains(refusal("delete_entry", "start" to listed[1]), "No entry starts at")
+    }
+
+    // Changes from a terminal, which the lock doesn't stop
+
+    /** Has a terminal run these [commands], each the arguments of `timew`, before the tool's own [command]. */
+    private fun terminalBefore(command: String, vararg commands: String) = useTimew(
+        before = "if [ \"\$1\" = $command ]; then\n" + commands.joinToString("") { "\"\$TIMEW\" $it > /dev/null || exit 9\n" } + "fi"
+    )
+
+    @Test
+    fun `adding an entry never touches one that a terminal changed meanwhile`() {
+        run("10:00", "a")
+        runBlocking { context.timew.onInterval(entry("10:00")) { context.timew.annotate(it, "Own") }.getOrThrow() }
+        terminalBefore("track", "stop 20260105T110000Z")
+
+        val answer = answer(
+            "add_entry", "start" to time("08:00"), "end" to time("09:00"), "tags" to listOf("a"), "note" to "New"
+        )
+
+        assertEntry("08:00", "09:00", listOf("a"), "New", answer.one("added"))
+        assertEquals(listOf("New", "Own"), entries().map { it.annotation })
+        assertEquals(at("11:00"), entry("10:00").end)
+    }
+
+    @Test
+    fun `adding an entry never touches a running one that is shown as several meanwhile`() {
+        val day = excludeYesterdaysLunch()
+        val config = File(home, "timewarrior/timewarrior.cfg")
+        val excluded = File(home, "excluded.cfg").also { config.copyTo(it) }
+        config.writeText("")
+        run("${day}T09:00", "a")
+        useTimew(before = "[ \"\$1\" = track ] && cp '${excluded.path}' '${config.path}'")
+
+        val answer = answer(
+            "add_entry", "start" to time("${day}T07:00"), "end" to time("${day}T08:00"), "tags" to listOf("a"), "note" to "New"
+        )
+
+        assertEntry("${day}T07:00", "${day}T08:00", listOf("a"), "New", answer.one("added"))
+        assertEquals(listOf("New", null, null), entries().map { it.annotation })
+    }
+
+    /** An older entry can't be taken for a new one in the break, as there can't be both. */
+    @Test
+    fun `an entry over a break is refused if another one is in the break`() {
+        val day = excludeYesterdaysLunch()
+        track("${day}T12:15", "${day}T12:45", "a")
+
+        assertContains(refusal("add_entry", "start" to time("${day}T09:00"), "end" to time("${day}T16:00"), "tags" to listOf("a"), "note" to "New"), "can't overlap")
+    }
+
+    @Test
+    fun `entries that a terminal adds in the break of a new one are not taken for it`() {
+        val day = excludeYesterdaysLunch()
+        val date = day.replace("-", "")
+        // Right after it, as timew refuses the new entry otherwise
+        useTimew(
+            before = "if [ \"\$1\" = track ]; then\n\"\$TIMEW\" \"\$@\" || exit 9\n" +
+                "\"\$TIMEW\" track ${date}T121000Z - ${date}T122000Z other\n" +
+                "\"\$TIMEW\" track ${date}T123000Z - ${date}T124000Z a\n\"\$TIMEW\" annotate @2 Own\nexit\nfi"
+        )
+
+        val added = answer(
+            "add_entry", "start" to time("${day}T09:00"), "end" to time("${day}T16:00"), "tags" to listOf("a"), "note" to "New"
+        ).list("added")
+
+        assertEquals(listOf("${day}T09:00", "${day}T13:00").map(::time), added.map { it.string("start") })
+        assertEquals(
+            listOf("09:00" to "New", "12:10" to null, "12:30" to "Own", "13:00" to "New").map { (start, note) -> at("${day}T$start") to note },
+            entries().map { it.start to it.annotation }
+        )
+    }
+
+    @Test
+    fun `answers leave out what a terminal added meanwhile`() {
+        terminalBefore("start", "track 20260105T060000Z - 20260105T063000Z a")
+        assertEntry("10:00", null, listOf("a"), null, answer("start_timer", "start" to time("10:00"), "tags" to listOf("a")).one("started"))
+        terminalBefore("start", "track 20260105T063000Z - 20260105T070000Z b")
+        val next = answer("start_timer", "tags" to listOf("b"))
+        assertEquals(null, next.one("started").string("end"))
+        assertEquals(time("10:00"), next.entry("ended").string("start"))
+
+        val running = next.one("started").string("start")
+        terminalBefore("stop", "track 20260105T070000Z - 20260105T073000Z b")
+        // timew refuses to stop a timer in the second in which it started
+        Thread.sleep(1100)
+        assertEquals(running, answer("stop_timer").entry("stopped").string("start"))
+
+        terminalBefore("modify", "track 20260105T073000Z - 20260105T080000Z a")
+        val after = answer("edit_entry", "start" to time("10:00"), "new_start" to time("09:00")).one("after")
+        assertEquals(time("09:00"), after.string("start"))
+        assertEquals(6, entries().size)
+    }
+
+    @Test
+    fun `a running entry moved to before a break shows its last part, although that looks as before`() {
+        val day = excludeYesterdaysLunch()
+        run("${day}T13:00", "a")
+
+        val after = answer("edit_entry", "start" to time("${day}T13:00"), "new_start" to time("${day}T09:00")).list("after")
+
+        assertEquals(listOf("${day}T09:00", "${day}T13:00").map(::time), after.map { it.string("start") })
+    }
+
+    @Test
+    fun `line breaks and tabs in tags and notes become spaces, as timew stores them`() {
+        val tags = listOf("two\nlines", "a\tb")
+
+        val added = answer("add_entry", "start" to time("08:00"), "end" to time("09:00"), "tags" to tags, "note" to "One\nTwo").one("added")
+
+        assertEquals(setOf("two lines", "a b"), added.tags().toSet())
+        assertEquals("One Two", added.string("note"))
+        assertEquals(setOf("two lines", "a b"), answer("start_timer", "tags" to tags).one("started").tags().toSet())
     }
 
     // delete_entry
