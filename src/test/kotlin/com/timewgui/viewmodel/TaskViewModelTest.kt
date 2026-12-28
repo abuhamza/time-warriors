@@ -53,6 +53,16 @@ class TaskViewModelTest {
         }
     }
 
+    /** Changes nothing until it is [free], like while another program holds the lock. */
+    private class SlowRepository : TestRepository() {
+        val free = CompletableDeferred<Unit>()
+
+        override suspend fun change(transform: (List<Task>) -> List<Task>): Result<List<Task>> {
+            free.await()
+            return super.change(transform)
+        }
+    }
+
     @TempDir
     lateinit var home: File
     private lateinit var realHome: String
@@ -271,13 +281,7 @@ class TaskViewModelTest {
 
     @Test
     fun `closing a dialog while it saves loses neither the change nor its error`() = test {
-        val saving = CompletableDeferred<Unit>()
-        val slow = object : TestRepository() {
-            override suspend fun change(transform: (List<Task>) -> List<Task>): Result<List<Task>> {
-                saving.await()
-                return super.change(transform)
-            }
-        }
+        val slow = SlowRepository()
         otherProgram { listOf(task("1")) }
         val vm = viewModel(slow)
         val dialogs = listOf(
@@ -286,11 +290,61 @@ class TaskViewModelTest {
         )
         runCurrent()
         dialogs.forEach { it.cancel() }
-        saving.complete(Unit)
+        slow.free.complete(Unit)
         runCurrent()
 
         assertEquals(listOf("Title 1", "Own"), vm.tasks.map { it.title })
         assertEquals(listOf("This task was deleted in the meantime."), errors)
+    }
+
+    @Test
+    fun `finishing waits until a pending change is stored`() = test {
+        val slow = SlowRepository()
+        otherProgram { listOf(task("1")) }
+        val vm = viewModel(slow)
+        vm.updateStatus("1", TaskStatus.DONE)
+        val finishing = launch { vm.finishChanges() }
+        advanceTimeBy(5.seconds)
+        assertTrue(finishing.isActive, "the change is still pending")
+
+        slow.free.complete(Unit)
+        runCurrent()
+        assertTrue(finishing.isCompleted)
+        assertEquals(TaskStatus.DONE, stored().single().status)
+    }
+
+    @Test
+    fun `finishing waits for all changes in their order, also for that of a closed dialog`() = test {
+        val slow = SlowRepository()
+        otherProgram { listOf(task("1"), task("2")) }
+        val vm = viewModel(slow)
+        vm.updateStatus("1", TaskStatus.DONE)
+        val dialog = launch { vm.updateTask(task("2"), TaskEdit(title = "Renamed")) }
+        runCurrent()
+        dialog.cancel()
+        vm.updateStatus("1", TaskStatus.TODO)
+        launch { slow.free.complete(Unit) }
+
+        vm.finishChanges()
+        assertEquals(listOf(task("1"), task("2").copy(title = "Renamed")), stored())
+    }
+
+    @Test
+    fun `finishing takes no time when nothing is pending`() = test {
+        val vm = viewModel()
+        vm.createTask("Stored", emptyList())
+        val before = testScheduler.currentTime
+        vm.finishChanges()
+        assertEquals(before, testScheduler.currentTime)
+    }
+
+    @Test
+    fun `finishing gives up on a change that hangs`() = test {
+        val vm = viewModel(SlowRepository())
+        vm.deleteTask("1")
+        val before = testScheduler.currentTime
+        vm.finishChanges()
+        assertEquals(7.seconds.inWholeMilliseconds, testScheduler.currentTime - before)
     }
 
     @Test

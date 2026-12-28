@@ -150,7 +150,19 @@ fun main(args: Array<String>) {
 
     var showStartTimerDialog by remember { mutableStateOf(false) }
     var isWindowVisible by remember { mutableStateOf(true) }
+    var isQuitting by remember { mutableStateOf(false) }
+    val quitScope = rememberCoroutineScope()
     var recentTagSets by remember { mutableStateOf<List<List<String>>>(emptyList()) }
+
+    /** The only way to end the app, as changes that are still being stored would be lost. */
+    fun quit() {
+        if (isQuitting) return
+        isQuitting = true
+        quitScope.launch {
+            taskViewModel.finishChanges()
+            exitApplication()
+        }
+    }
 
     val appIcon = remember { loadAppIcon() }
 
@@ -216,7 +228,7 @@ fun main(args: Array<String>) {
     } ?: appIcon
 
     // Idle dialog — separate always-on-top window so it interrupts the user
-    if (idleViewModel.isIdleDialogShowing) {
+    if (idleViewModel.isIdleDialogShowing && !isQuitting) {
         Window(
             onCloseRequest = { idleViewModel.keepTracking() },
             title = "Idle Detected",
@@ -293,7 +305,7 @@ fun main(args: Array<String>) {
                 if (!isWindowVisible) {
                     Item("Show Window") { isWindowVisible = true }
                 }
-                Item("Quit TimewGUI") { exitApplication() }
+                Item("Quit TimewGUI") { quit() }
             }
         )
     }
@@ -307,9 +319,10 @@ fun main(args: Array<String>) {
     }
 
     Window(
-        visible = isWindowVisible,
+        // Hidden at once, even if quitting has to wait
+        visible = isWindowVisible && !isQuitting,
         // Without a tray nothing could bring a hidden window back. The timer runs on in timew either way.
-        onCloseRequest = { if (isTraySupported) isWindowVisible = false else exitApplication() },
+        onCloseRequest = { if (isTraySupported) isWindowVisible = false else quit() },
         title = "TimewGUI",
         icon = appIcon,
         state = windowState
@@ -508,7 +521,7 @@ fun main(args: Array<String>) {
             }
             }
 
-            if (!timewAvailable) MissingTimewDialog(onQuit = ::exitApplication)
+            if (!timewAvailable) MissingTimewDialog(onQuit = ::quit)
         }
     }
     }

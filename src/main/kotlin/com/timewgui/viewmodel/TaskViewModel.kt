@@ -30,8 +30,10 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 class TaskViewModel(
     private val taskRepository: TaskRepository,
@@ -46,6 +48,9 @@ class TaskViewModel(
 ) {
     private val job = SupervisorJob()
     private val scope = CoroutineScope(job + Dispatchers.Main.immediate)
+
+    /** Parent of all that changes tasks, so that [finishChanges] can wait for it. */
+    private val changes = SupervisorJob(job)
 
     var tasks: List<Task> by mutableStateOf(emptyList())
         private set
@@ -146,7 +151,7 @@ class TaskViewModel(
     fun startTimerForTask(task: Task, timerViewModel: TimerViewModel) {
         if (isStarting) return
         isStarting = true
-        scope.launch {
+        scope.launch(changes) {
             timewCli.start(tags = task.timerTags())
                 .onSuccess {
                     lastStartedTaskId = task.id
@@ -185,14 +190,25 @@ class TaskViewModel(
 
     fun cancel() = job.cancel()
 
+    /** For the end of the app: returns once all changes asked for so far are through, or when that takes too long. */
+    suspend fun finishChanges() {
+        withTimeoutOrNull(FINISH_LIMIT) {
+            // Again, as starting a timer changes its task only afterwards
+            while (true) {
+                val pending = changes.children.toList().ifEmpty { break }
+                pending.joinAll()
+            }
+        }
+    }
+
     /** Changes take effect in the order of the calls, as the repository makes them one at a time. */
     private fun launchChange(transform: (List<Task>) -> List<Task>) {
-        scope.launch { change(transform).onFailure(::report) }
+        scope.launch(changes) { change(transform).onFailure(::report) }
     }
 
     /** Goes on when the caller is gone, such as a closed dialog. Then a failure is reported here. */
     private suspend fun changeOrReport(transform: (List<Task>) -> List<Task>): Result<Unit> {
-        val change = scope.async { change(transform) }
+        val change = scope.async(changes) { change(transform) }
         return try {
             change.await()
         } catch (e: CancellationException) {
@@ -209,5 +225,8 @@ class TaskViewModel(
 
     private companion object {
         val POLL_INTERVAL = 10.seconds
+
+        /** A little longer than the repository waits for its lock. */
+        val FINISH_LIMIT = 7.seconds
     }
 }
