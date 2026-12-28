@@ -89,6 +89,7 @@ open class TimewCli(
     }
     private val json = Json { ignoreUnknownKeys = true }
     private val executeMutex = Mutex()
+    private val lockHeld = LockHeld()
 
     /**
      * Executes a timew command and captures stdout/stderr.
@@ -98,8 +99,8 @@ open class TimewCli(
 
     /** Lets no other command run during [block], which may itself run commands. Fails without running it if the lock stays busy. */
     suspend fun <T> exclusively(block: suspend () -> Result<T>): Result<T> =
-        if (currentCoroutineContext()[LockHeld] != null) block()
-        else executeMutex.withLock { withContext(LockHeld) { withSharedLock(block) } }
+        if (currentCoroutineContext()[lockHeld] != null) block()
+        else executeMutex.withLock { withContext(lockHeld) { withSharedLock(block) } }
 
     /** Where the lock file can't be used, tracking time still has to work, so [block] then runs without it. */
     private suspend fun <T> withSharedLock(block: suspend () -> Result<T>): Result<T> {
@@ -160,8 +161,8 @@ open class TimewCli(
             }
         }
 
-    /** Marks a coroutine that already holds [executeMutex], which is not reentrant. */
-    private object LockHeld : CoroutineContext.Element, CoroutineContext.Key<LockHeld> {
+    /** Marks a coroutine that already holds [executeMutex], which is not reentrant. Its own key, as every instance has its own mutex. */
+    private class LockHeld : CoroutineContext.Element, CoroutineContext.Key<LockHeld> {
         override val key get() = this
     }
 

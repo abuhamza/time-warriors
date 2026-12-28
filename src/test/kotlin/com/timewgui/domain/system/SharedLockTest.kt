@@ -98,7 +98,8 @@ class SharedLockTest {
         }
         // The process had no chance to clean up
         assertTrue(file.exists())
-        assertTrue(isFree())
+        // Not isFree(): Windows may release the lock a moment after the process has ended
+        assertTrue(SharedLock(file).withLock { Result.success(Unit) }.isSuccess)
     }
 
     @Test

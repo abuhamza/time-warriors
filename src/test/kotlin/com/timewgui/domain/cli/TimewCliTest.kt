@@ -139,6 +139,18 @@ class TimewCliTest {
     }
 
     @Test
+    fun `another instance takes its own lock`() = runBlocking<Unit> {
+        val timew = ScriptedTimew(dir)
+        val outer = timew.cli()
+        val inner = timew.cli(sharedLock = SharedLock(lockFile, 50.milliseconds))
+        SharedLock(lockFile).withLock {
+            assertTrue(outer.exclusively { inner.stop() }.isFailure, "The command ran without the shared lock")
+            Result.success(Unit)
+        }.getOrThrow()
+        assertEquals(emptyList(), timew.calls())
+    }
+
+    @Test
     fun `without a writable folder commands still run`() = runBlocking {
         val timew = ScriptedTimew(dir)
         timew.cli(sharedLock = SharedLock(impossibleLockFile())).stop().getOrThrow()

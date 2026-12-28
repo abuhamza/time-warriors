@@ -151,6 +151,8 @@ class IdleViewModelTest {
         discardIdleTime(app) {
             val deadline = System.nanoTime() + 10_000_000_000
             while ("stop" !in timew.calls() && System.nanoTime() < deadline) Thread.sleep(10)
+            // A command queued in the app itself is always next when the lock is let go between stop and modify.
+            // The other program only asks now and then, so on its own it would get in between only sometimes
             starts += launch(Dispatchers.IO, CoroutineStart.UNDISPATCHED) { app.start(listOf("app")).getOrThrow() }
             starts += launch(Dispatchers.IO, CoroutineStart.UNDISPATCHED) { otherProgram.start(listOf("other")).getOrThrow() }
             queued.createNewFile()
