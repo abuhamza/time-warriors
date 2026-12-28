@@ -4,11 +4,13 @@ import io.modelcontextprotocol.kotlin.sdk.types.ToolSchema
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
+import java.io.InputStream
 import java.io.OutputStream
 import java.io.PipedInputStream
 import java.io.PipedOutputStream
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.coroutines.cancellation.CancellationException
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertContains
@@ -266,6 +268,21 @@ class StdioTransportTest {
             serving.join()
             assertTrue(finished.get())
         }
+    }
+
+    @Test
+    fun `an unexpected exception while reading closes the connection`() = runBlocking {
+        // Of all exceptions the one that coroutines don't report, which would fail another test
+        val input = object : InputStream() {
+            override fun read(): Int = throw CancellationException("Unexpected")
+        }
+        val closed = CompletableDeferred<Unit>()
+        val transport = StdioTransport(input, stdout)
+        transport.onClose { closed.complete(Unit) }
+
+        transport.start()
+
+        withTimeout(10.seconds) { closed.await() }
     }
 
     @Test

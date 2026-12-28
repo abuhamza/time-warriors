@@ -57,13 +57,16 @@ internal class StdioTransport(
         scope.launch { writeAll() }
         scope.launch {
             try {
-                receiveAll()
-            } catch (e: IOException) {
-                // As good as its end
-                invokeOnErrorCallback(e)
+                try {
+                    receiveAll()
+                } catch (e: IOException) {
+                    // As good as its end
+                    invokeOnErrorCallback(e)
+                }
+                withTimeoutOrNull(answerLimit) { unanswered.first { it.isEmpty() } }
+            } finally {
+                close()
             }
-            withTimeoutOrNull(answerLimit) { unanswered.first { it.isEmpty() } }
-            close()
         }
     }
 
