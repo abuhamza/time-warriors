@@ -64,4 +64,28 @@ class OvertimeTest {
         val list = listOf(interval("01T22:00", "02T01:00"), interval("02T23:30", null), interval("04T09:00", "04T10:00"))
         assertEquals(90.minutes, list.totalWithin(at("02T00:00"), at("03T00:00"), now = at("03T05:00")))
     }
+
+    @Test
+    fun `the balance is the sum of its days`() {
+        val dayOff = LocalDate(2026, 3, 4)
+        val rules = TargetRules(8.hours, 40.hours, workdays, listOf(ExcludedDateRange(dayOff, dayOff)), balanceStart = null)
+        val intervals = listOf(
+            interval("01T09:00", "01T10:00"), // before the start
+            interval("02T09:00", "02T18:00"),
+            interval("04T09:00", "04T11:00"),
+            interval("06T11:00", null)
+        )
+        val balance = overtimeBalance(intervals, LocalDate(2026, 3, 2), rules, at("06T12:00"), TimeZone.UTC)
+
+        assertEquals(listOf(1.hours, (-8).hours, 2.hours, (-8).hours, Duration.ZERO), balances(balance.entries))
+        assertEquals((-13).hours, balance.net)
+        assertEquals(listOf(LocalDate(2026, 3, 3), LocalDate(2026, 3, 5)), balance.missingDays)
+    }
+
+    @Test
+    fun `a balance that starts in the future is empty`() {
+        val rules = TargetRules(8.hours, 40.hours, workdays, emptyList(), balanceStart = null)
+        val balance = overtimeBalance(emptyList(), LocalDate(2026, 3, 3), rules, at("02T12:00"), TimeZone.UTC)
+        assertEquals(Balance(emptyList(), Duration.ZERO, emptyList()), balance)
+    }
 }

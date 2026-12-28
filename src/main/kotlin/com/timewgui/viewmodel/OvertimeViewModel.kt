@@ -9,10 +9,9 @@ import com.timewgui.domain.cli.TimewCli
 import com.timewgui.domain.model.DailyOvertimeEntry
 import com.timewgui.domain.model.ExcludedDateRange
 import com.timewgui.domain.model.ExclusionSource
-import com.timewgui.domain.model.overtimeEntries
+import com.timewgui.domain.model.overtimeBalance
 import kotlin.time.Clock
 import kotlin.time.Duration
-import kotlin.time.Duration.Companion.hours
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -51,18 +50,6 @@ class OvertimeViewModel(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val refresher = Refresher(scope, ::load)
 
-    private fun buildExcludedDatesSet(): Set<LocalDate> {
-        val set = mutableSetOf<LocalDate>()
-        for (range in appState.excludedDateRanges) {
-            var d = range.start
-            while (d <= range.end) {
-                set.add(d)
-                d = d.plus(DatePeriod(days = 1))
-            }
-        }
-        return set
-    }
-
     fun refresh() {
         if (appState.overtimeEnabled) refresher.request()
     }
@@ -76,15 +63,14 @@ class OvertimeViewModel(
         val result = timewCli.exportIntervals(range = "$startDate - $tomorrow")
         result
             .onSuccess { intervals ->
-                val target = appState.dailyTargetHours.hours
-                val workdays = appState.workdays
-                val excluded = buildExcludedDatesSet()
+                val rules = appState.targetRules()
                 // Years of days are too much for the thread that draws the window
-                entries = withContext(Dispatchers.Default) {
-                    overtimeEntries(intervals, startDate, target, workdays, excluded, Clock.System.now(), tz)
+                val balance = withContext(Dispatchers.Default) {
+                    overtimeBalance(intervals, startDate, rules, Clock.System.now(), tz)
                 }
-                unreviewedDays = entries.filter { it.isMissing(today) }.map { it.date }
-                netBalance = entries.fold(Duration.ZERO) { sum, entry -> sum + entry.overtime - entry.deficit }
+                entries = balance.entries
+                unreviewedDays = balance.missingDays
+                netBalance = balance.net
             }
             // Once is enough when every refresh fails
             .onFailure { e -> if (!loadFailed) onError(e.message ?: "Failed to calculate overtime") }
