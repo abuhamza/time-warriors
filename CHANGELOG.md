@@ -5,6 +5,19 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.7.0](https://github.com/abuhamza/time-warriors/compare/v1.6.0...v1.7.0) (2026-12-28)
+
+
+### Features
+
+* let AI apps track time and manage tasks ([#57](https://github.com/abuhamza/time-warriors/issues/57)) ([92d6032](https://github.com/abuhamza/time-warriors/commit/92d6032334524c6a3dffaef9d0fd0d7825cf8c39))
+* show the version in the sidebar ([#47](https://github.com/abuhamza/time-warriors/issues/47)) ([34b5c5c](https://github.com/abuhamza/time-warriors/commit/34b5c5c691397f398bc8e7fb33319ff1b4b9ab08))
+
+
+### Bug Fixes
+
+* make the download smaller ([#48](https://github.com/abuhamza/time-warriors/issues/48)) ([fcf20b2](https://github.com/abuhamza/time-warriors/commit/fcf20b28b6c160e629c4ad997f28c3a3d8cc44e8))
+
 ## [1.6.0](https://github.com/abuhamza/time-warriors/compare/v1.5.1...v1.6.0) (2026-12-27)
 
 
