@@ -8,6 +8,8 @@ import com.timewgui.domain.model.ExcludedDateRange
 import com.timewgui.domain.model.ExclusionSource
 import com.timewgui.domain.model.TargetRules
 import com.timewgui.domain.model.mergedPerLabel
+import com.timewgui.domain.system.SharedLock
+import com.timewgui.domain.system.configFile
 import com.timewgui.ui.navigation.Screen
 import com.timewgui.ui.theme.AppTheme
 import kotlinx.datetime.DayOfWeek
@@ -18,6 +20,7 @@ import kotlinx.serialization.json.Json
 import java.util.prefs.Preferences
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.hours
+import kotlin.time.Duration.Companion.seconds
 
 /** Something that went wrong. A message that [answersAction] stays until it is dismissed. */
 data class Message(val text: String, val answersAction: Boolean)
@@ -87,7 +90,7 @@ class AppState {
     var absenceIoKeySecret: String by mutableStateOf(prefs.get(PREF_ABSENCE_IO_KEY_SECRET, ""))
     var absenceIoLastSync: String by mutableStateOf(prefs.get(PREF_ABSENCE_IO_LAST_SYNC, ""))
 
-    val timewCli: TimewCli = TimewCli()
+    val timewCli: TimewCli = TimewCli(sharedLock = SharedLock(configFile("timew.lock"), 30.seconds))
 
     /** Day the timeline opens with, null for today. */
     var timelineDate: LocalDate? = null

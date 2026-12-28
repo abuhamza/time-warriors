@@ -90,15 +90,15 @@ class IdleViewModel(
                 val running = timewCli.getActiveInterval()
                 when {
                     running.isFailure -> running.map { }
-                    running.getOrNull()?.start == interval.start -> timewCli.stop().map { }
+                    running.getOrNull()?.start == interval.start -> timewCli.stop().onSuccess {
+                        // Still under the lock, as a timer that another program starts would then be @1
+                        timewCli.modifyEnd(1, formatEpochForTimew(idleStartEpochMs))
+                            .onFailure { e -> onError("Failed to adjust interval: ${e.message}") }
+                    }
                     else -> Result.failure(TimewException("The timer that ran when you left has already ended."))
                 }
             }
-                .onSuccess {
-                    timewCli.modifyEnd(1, formatEpochForTimew(idleStartEpochMs))
-                        .onFailure { e -> onError("Failed to adjust interval: ${e.message}") }
-                    then(interval)
-                }
+                .onSuccess { then(interval) }
                 .onFailure { e -> onError("Failed to stop timer: ${e.message}") }
             timerViewModel.refreshActiveState()
 

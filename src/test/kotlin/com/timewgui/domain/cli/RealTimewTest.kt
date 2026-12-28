@@ -72,6 +72,16 @@ class RealTimewTest {
     }
 
     @Test
+    fun `a timer can be stopped at an earlier time`() = runBlocking<Unit> {
+        cli.start(listOf("foo"), startTime = "20260105T080000Z").getOrThrow()
+
+        cli.stop("20260105T090000Z").getOrThrow()
+
+        val stopped = Interval(1, time("20260105T080000Z"), time("20260105T090000Z"), listOf("foo"))
+        assertEquals(stopped, intervals().single())
+    }
+
+    @Test
     fun `command hits the right interval after ids shift`() = runBlocking<Unit> {
         track("20260105T080000Z", "20260105T090000Z", "a")
         val a = intervals().single()
@@ -144,7 +154,7 @@ class RealTimewTest {
     }
 
     @Test
-    fun `overlapping track fails with timew's message`() = runBlocking<Unit> {
+    fun `an overlapping entry is refused`() = runBlocking<Unit> {
         track("20260105T080000Z", "20260105T100000Z", "foo")
         val before = intervals()
 

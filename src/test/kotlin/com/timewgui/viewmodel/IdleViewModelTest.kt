@@ -1,8 +1,10 @@
 package com.timewgui.viewmodel
 
 import com.timewgui.domain.cli.ScriptedTimew
+import com.timewgui.domain.cli.TimewCli
 import com.timewgui.domain.idle.IdleDetector
 import com.timewgui.domain.model.Interval
+import com.timewgui.domain.system.SharedLock
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
@@ -19,8 +21,13 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.joinAll
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
@@ -92,19 +99,28 @@ class IdleViewModelTest {
     /** Leaves while the timer of task "a" runs, then discards the idle time while timew holds [current]. */
     private fun discardWhile(current: List<Interval>): List<String> {
         val timew = ScriptedTimew(dir, intervals = current)
+        discardIdleTime(timew.cli())
+        return timew.changes()
+    }
+
+    /** Runs [meanwhile] once the view model has begun to discard the idle time. */
+    private fun discardIdleTime(cli: TimewCli, meanwhile: () -> Unit = {}) {
         val timer = mockk<TimerViewModel>(relaxed = true) {
             every { isRunning } returns true
             every { activeInterval } returns running
         }
-        val vm = IdleViewModel(timew.cli(), timer, appState, IdleDetector { 300_000 })
+        val vm = IdleViewModel(cli, timer, appState, IdleDetector { 300_000 })
         val deadline = System.nanoTime() + 10_000_000_000
         while (!vm.isIdleDialogShowing && System.nanoTime() < deadline) Thread.sleep(10)
         vm.discardIdleTime()
+        meanwhile()
         while (vm.isIdleDialogShowing && System.nanoTime() < deadline) Thread.sleep(10)
         assertFalse(vm.isIdleDialogShowing)
         vm.cancel()
-        return timew.awaitCalls(1).filterNot { it.startsWith("export") }.map { it.substringBefore(" 20") }
     }
+
+    private fun ScriptedTimew.changes() =
+        awaitCalls(1).filterNot { it.startsWith("export") }.map { it.substringBefore(" 20") }
 
     @Test
     fun `discarding idle time stops the timer that ran`() =
@@ -120,6 +136,30 @@ class IdleViewModelTest {
         val later = running.copy(start = running.start + 5.minutes, tags = listOf("b"))
         assertEquals(emptyList(), discardWhile(listOf(later, stopped)))
         assertEquals(emptyList(), discardWhile(listOf(stopped.copy(id = 1))))
+    }
+
+    @Test
+    fun `the end is set before anything else can run`() = runBlocking {
+        val queued = File(dir, "queued")
+        val stopOnceQueued = "if [ \"$1\" = stop ]; then until [ -e '${queued.path}' ]; do sleep 0.01; done; fi"
+        val timew = ScriptedTimew(dir, stopOnceQueued, intervals = listOf(running))
+        val lockFile = File(dir, "timew.lock")
+        val app = timew.cli(sharedLock = SharedLock(lockFile))
+        val otherProgram = timew.cli(sharedLock = SharedLock(lockFile))
+
+        val starts = mutableListOf<Job>()
+        discardIdleTime(app) {
+            val deadline = System.nanoTime() + 10_000_000_000
+            while ("stop" !in timew.calls() && System.nanoTime() < deadline) Thread.sleep(10)
+            starts += launch(Dispatchers.IO, CoroutineStart.UNDISPATCHED) { app.start(listOf("app")).getOrThrow() }
+            starts += launch(Dispatchers.IO, CoroutineStart.UNDISPATCHED) { otherProgram.start(listOf("other")).getOrThrow() }
+            queued.createNewFile()
+        }
+        starts.joinAll()
+
+        val changes = timew.changes()
+        assertEquals(listOf("stop", "modify end @1"), changes.take(2))
+        assertEquals(setOf("start app", "start other"), changes.drop(2).toSet())
     }
 
     @Test

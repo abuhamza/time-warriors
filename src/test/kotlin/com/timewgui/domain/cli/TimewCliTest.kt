@@ -1,7 +1,10 @@
 package com.timewgui.domain.cli
 
 import com.timewgui.domain.model.Interval
+import com.timewgui.domain.system.SharedLock
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -12,6 +15,7 @@ import kotlin.test.Test
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
@@ -83,4 +87,77 @@ class TimewCliTest {
         }.joinAll()
         assertEquals(List(10) { listOf("export", "delete @7", "start") }.flatten(), timew.calls())
     }
+
+    @Test
+    fun `stop passes the end time`() = runBlocking {
+        val timew = ScriptedTimew(dir)
+        timew.cli().stop("20260105T090000Z").getOrThrow()
+        assertEquals(listOf("stop 20260105T090000Z"), timew.calls())
+    }
+
+    @Test
+    fun `commands wait for the shared lock`() = runBlocking {
+        val timew = ScriptedTimew(dir)
+        val cli = timew.cli(sharedLock = SharedLock(lockFile))
+        val waiting = SharedLock(lockFile).withLock {
+            val command = async(start = CoroutineStart.UNDISPATCHED) { cli.stop() }
+            delay(100)
+            assertEquals(emptyList(), timew.calls())
+            Result.success(command)
+        }
+        waiting.getOrThrow().await().getOrThrow()
+        assertEquals(listOf("stop"), timew.calls())
+    }
+
+    @Test
+    fun `a command that doesn't get the shared lock is not run and says why`() = runBlocking<Unit> {
+        val timew = ScriptedTimew(dir)
+        val cli = timew.cli(sharedLock = SharedLock(lockFile, 50.milliseconds))
+        SharedLock(lockFile).withLock {
+            for (result in listOf(cli.stop(), cli.exportIntervals())) {
+                val error = result.exceptionOrNull()
+                assertTrue(error is TimewException, "Should be TimewException, was ${error?.javaClass}")
+                assertEquals("TimewGUI's data is in use by another program. Try again.", error.message)
+            }
+            Result.success(Unit)
+        }.getOrThrow()
+        assertEquals(emptyList(), timew.calls())
+    }
+
+    @Test
+    fun `nested commands take the shared lock once`() = runBlocking {
+        val timew = ScriptedTimew(dir)
+        // The lock isn't reentrant, so taking it again would fail
+        val cli = timew.cli(sharedLock = SharedLock(lockFile, 100.milliseconds))
+        cli.exclusively {
+            cli.stop().getOrThrow()
+            val other = SharedLock(lockFile, Duration.ZERO).withLock { Result.success(Unit) }
+            assertTrue(other.isFailure, "The lock was free between two commands")
+            cli.exclusively { cli.undo() }
+        }.getOrThrow()
+        assertEquals(listOf("stop", "undo"), timew.calls())
+    }
+
+    @Test
+    fun `without a writable folder commands still run`() = runBlocking {
+        val timew = ScriptedTimew(dir)
+        timew.cli(sharedLock = SharedLock(impossibleLockFile())).stop().getOrThrow()
+        assertEquals(listOf("stop"), timew.calls())
+    }
+
+    @Test
+    fun `a block that fails on another lock file is not run again`() = runBlocking {
+        val cli = ScriptedTimew(dir).cli(sharedLock = SharedLock(lockFile))
+        var runs = 0
+        val result = cli.exclusively {
+            runs++
+            SharedLock(impossibleLockFile()).withLock { Result.success(Unit) }
+        }
+        assertTrue(result.isFailure)
+        assertEquals(1, runs)
+    }
+
+    private val lockFile get() = File(dir, "timew.lock")
+
+    private fun impossibleLockFile() = File(File(dir, "file").apply { createNewFile() }, "timew.lock")
 }

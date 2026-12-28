@@ -1,6 +1,8 @@
 package com.timewgui.domain.cli
 
 import com.timewgui.domain.model.Interval
+import com.timewgui.domain.system.LockFileException
+import com.timewgui.domain.system.SharedLock
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.asExecutor
 import kotlinx.coroutines.currentCoroutineContext
@@ -20,11 +22,14 @@ import kotlin.time.Duration.Companion.seconds
 /**
  * CLI integration service that wraps all `timew` commands.
  * This is the ONLY way the app communicates with Timewarrior.
+ *
+ * [sharedLock] keeps other programs that use the same one from running commands at the same time.
  */
 open class TimewCli(
     private val timewCommand: String = resolveTimewPath(),
     private val workingDirectory: File? = null,
-    private val timeout: Duration = 30.seconds
+    private val timeout: Duration = 30.seconds,
+    private val sharedLock: SharedLock? = null
 ) {
     companion object {
         private const val NO_INTERVAL = "@999999999"
@@ -89,12 +94,25 @@ open class TimewCli(
      * Executes a timew command and captures stdout/stderr.
      * The lock is taken before switching dispatcher so commands run in the order callers issue them.
      */
-    private suspend fun execute(vararg args: String): Result<String> = locked { run(args) }
+    private suspend fun execute(vararg args: String): Result<String> = exclusively { run(args) }
 
-    /** Lets no other command run during [block], which may itself call [execute]. */
-    private suspend fun <T> locked(block: suspend () -> T): T =
+    /** Lets no other command run during [block], which may itself run commands. Fails without running it if the lock stays busy. */
+    suspend fun <T> exclusively(block: suspend () -> Result<T>): Result<T> =
         if (currentCoroutineContext()[LockHeld] != null) block()
-        else executeMutex.withLock { withContext(LockHeld) { block() } }
+        else executeMutex.withLock { withContext(LockHeld) { withSharedLock(block) } }
+
+    /** Where the lock file can't be used, tracking time still has to work, so [block] then runs without it. */
+    private suspend fun <T> withSharedLock(block: suspend () -> Result<T>): Result<T> {
+        if (sharedLock == null) return block()
+        var started = false
+        val result = sharedLock.withLock {
+            started = true
+            block()
+        }
+        if (started) return result
+        val error = result.exceptionOrNull()
+        return if (error is LockFileException) block() else Result.failure(TimewException(error?.message.orEmpty(), cause = error))
+    }
 
     private suspend fun run(args: Array<out String>): Result<String> =
         withContext(Dispatchers.IO) {
@@ -151,10 +169,10 @@ open class TimewCli(
      * Runs [action] with the ID [interval] has now. timew renumbers intervals whenever one is added or removed,
      * so an ID read earlier may belong to another interval. Fails without running [action] if the interval was
      * removed or changed since it was read; a timer that has only been stopped still counts as the same interval.
-     * The lock is held throughout, so no other command from the app can shift the ID in between.
+     * The lock is held throughout, so no other command from TimewGUI can shift the ID in between.
      */
     suspend fun onInterval(interval: Interval, action: suspend (id: Int) -> Result<Unit>): Result<Unit> =
-        locked {
+        exclusively {
             exportIntervals().fold(
                 onSuccess = { current ->
                     val match = current.find {
@@ -175,7 +193,7 @@ open class TimewCli(
      * something else. It reads "week" as a date and "@2" as another interval, has no way to escape them, and then
      * drops the text or changes the wrong interval, often without an error.
      */
-    private suspend fun executeStoring(texts: List<String>, vararg args: String): Result<Unit> = locked {
+    private suspend fun executeStoring(texts: List<String>, vararg args: String): Result<Unit> = exclusively {
         val misread = texts.firstOrNull { isMisread(it) }
         if (misread == null) execute(*args).map { }
         else Result.failure(
@@ -203,7 +221,9 @@ open class TimewCli(
         return executeStoring(tags, "start", *args.toTypedArray())
     }
 
-    suspend fun stop(): Result<Unit> = execute("stop").map { }
+    /** Stops the timer now, or as if it had been stopped at [endTime]. */
+    suspend fun stop(endTime: String? = null): Result<Unit> =
+        execute(*listOfNotNull("stop", endTime).toTypedArray()).map { }
 
     suspend fun continueTracking(id: Int? = null): Result<Unit> {
         val args = if (id != null) listOf("@$id") else emptyList()
