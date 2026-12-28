@@ -1,6 +1,7 @@
 package com.timewgui.domain.cli
 
 import com.timewgui.domain.model.Interval
+import com.timewgui.domain.model.TimewarriorDateFormat
 import com.timewgui.domain.system.LockFileException
 import com.timewgui.domain.system.SharedLock
 import kotlinx.coroutines.Dispatchers
@@ -18,6 +19,7 @@ import java.util.concurrent.TimeoutException
 import kotlin.coroutines.CoroutineContext
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
+import kotlin.time.Instant
 
 /**
  * CLI integration service that wraps all `timew` commands.
@@ -247,6 +249,49 @@ open class TimewCli(
         args.addAll(tags)
         return executeStoring(tags, "", "track", *args.toTypedArray())
     }
+
+    /** Timewarrior can report success without storing anything when the whole interval is excluded. */
+    suspend fun addInterval(start: Instant, end: Instant, tags: List<String>): Result<Unit> = exclusively {
+        val before = exportIntervals().getOrElse { return@exclusively Result.failure(it) }
+        trackKeepingTimer(before, start, end, tags).getOrElse { return@exclusively Result.failure(it) }
+        val after = exportIntervals().getOrElse {
+            return@exclusively Result.failure(
+                TimewException("Timewarrior couldn't confirm the new interval. Check the timeline before trying again.", cause = it)
+            )
+        }
+        if (after == before) {
+            Result.failure(TimewException("The interval wasn't added. This time may be excluded in Timewarrior."))
+        } else Result.success(Unit)
+    }
+
+    /** Call under [exclusively] with the entries just read, so another TimewGUI command can't change them before track. */
+    internal suspend fun trackKeepingTimer(
+        before: List<Interval>, start: Instant, end: Instant, tags: List<String>
+    ): Result<Unit> {
+        val running = before.find { it.isActive }
+        if (running != null && running.start >= end && before.hasPartOf(running, start)) {
+            // Separate intervals with the same tags and note can look like parts of one timer.
+            val config = execute("config").getOrElse { return Result.failure(it) }
+            if (config.lineSequence().any { it.trim() == "define exclusions:" || it.startsWith("exclusions.") }) {
+                checkTexts(tags).getOrElse { return Result.failure(it) }
+                storeAsShown(running).getOrElse { return Result.failure(it) }
+            }
+        }
+        return track(TimewarriorDateFormat.format(start), TimewarriorDateFormat.format(end), tags)
+    }
+
+    /** Whether an entry that ended by [time] can belong to the same timer as the [running] one. */
+    private fun List<Interval>.hasPartOf(running: Interval, time: Instant): Boolean = any {
+        val end = it.end
+        end != null && end <= time && it.tags == running.tags && it.annotation == running.annotation
+    }
+
+    /**
+     * Timewarrior shows a timer across excluded times as several intervals but stores it as one. Adding an interval
+     * between them would hide the timer. Re-saving its note makes Timewarrior store the parts as shown.
+     */
+    private suspend fun storeAsShown(running: Interval): Result<Unit> =
+        onInterval(running) { id -> annotate(id, running.annotation.orEmpty()) }
 
     suspend fun deleteInterval(id: Int): Result<Unit> =
         execute("delete", "@$id").map { }

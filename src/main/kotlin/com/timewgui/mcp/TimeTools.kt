@@ -182,8 +182,7 @@ private suspend fun ToolContext.addEntry(input: ToolInput): JsonObject {
     val added = locked {
         val before = allEntries()
         timew.checkTexts(tags, note).orReason()
-        before.running()?.let { if (it.start >= end && before.hasPartOf(it, start)) storeAsShown(it) }
-        timew.track(TimewarriorDateFormat.format(start), TimewarriorDateFormat.format(end), tags).orReason()
+        timew.trackKeepingTimer(before, start, end, tags).orReason()
         // Not just all that changed: a terminal may have changed others, which must keep their notes. Of those that were
         // there before, timew only accepts one without length at the end of the new one.
         val entries = entriesAfterChange()
@@ -201,21 +200,6 @@ private suspend fun ToolContext.addEntry(input: ToolInput): JsonObject {
         Found(withNote.filter { it.start in starts }, withNote)
     }
     return answer(time) { json -> put("added", json(added)) }
-}
-
-/** Whether an entry that ended by [time] can belong to the same timer as the [running] one. Such parts have the same tags and note. */
-private fun List<Interval>.hasPartOf(running: Interval, time: Instant): Boolean = any {
-    val end = it.end
-    end != null && end <= time && it.tags == running.tags && it.annotation == running.annotation
-}
-
-/**
- * If the settings of `timew` exclude times, it shows a [running] entry as several, but stores it as one. An entry added in
- * between would come after that one, and then `timew` no longer finds the timer. It stores them as it shows them when
- * the last one is changed, even to the note it has.
- */
-private suspend fun ToolContext.storeAsShown(running: Interval) {
-    timew.onInterval(running) { id -> timew.annotate(id, running.annotation.orEmpty()) }.orReason()
 }
 
 private suspend fun ToolContext.editEntry(input: ToolInput): JsonObject {

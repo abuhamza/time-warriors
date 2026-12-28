@@ -189,8 +189,7 @@ class TimelineViewModel(
     /** Tracks the time from [start] to [end]. The caller tells the user about a failure. */
     suspend fun addInterval(start: Instant, end: Instant, tags: List<String>): Result<Unit> = awaitOrReport(
         scope.async {
-            timewCli.track(TimewarriorDateFormat.format(start), TimewarriorDateFormat.format(end), tags)
-                .also { refreshIntervals() }
+            timewCli.addInterval(start, end, tags).also { refreshIntervals() }
         }
     )
 
