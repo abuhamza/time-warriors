@@ -53,6 +53,7 @@ fun SettingsScreen(
             if (appState.overtimeEnabled) DaysOffCard(appState, overtimeViewModel)
             AbsenceIoCard(appState, overtimeViewModel)
             AppBehaviorCard(appState, idleViewModel, launchAtLoginViewModel)
+            AiAccessCard(appState)
             TaskDefaultsCard(appState, tagViewModel)
             ReportFolderCard(appState)
         }

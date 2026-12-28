@@ -34,7 +34,7 @@ class LaunchAtLogin internal constructor(
 }
 
 /** The jpackage launcher sets this property to its own path. */
-private fun packagedExecutable(): String? = System.getProperty("jpackage.app-path")
+internal fun packagedExecutable(): String? = System.getProperty("jpackage.app-path")
 
 private fun loginEntryFor(osName: String): LoginEntry {
     val os = osName.lowercase()
