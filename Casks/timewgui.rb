@@ -1,6 +1,6 @@
 cask "timewgui" do
-  version "1.7.0"
-  sha256 "59b2aa709b4c6d837dacf84706386bd11e115d69f66acf1d128589e587bb7503"
+  version "1.8.0"
+  sha256 "11dbaba66f654cbaea32a05800216a7c3cd0ff37c97ee646e8584fc1cfee5008"
 
   url "https://github.com/abuhamza/time-warriors/releases/download/v#{version}/TimewGUI-#{version}.dmg"
   name "TimewGUI"
