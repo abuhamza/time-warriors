@@ -50,14 +50,15 @@ import com.timewgui.ui.components.SegmentedChoice
 import com.timewgui.ui.components.StaleNotice
 import com.timewgui.ui.components.TableSheet
 import com.timewgui.ui.components.TargetBar
+import com.timewgui.ui.components.TimerToggle
 import com.timewgui.ui.components.TimewButton
-import com.timewgui.ui.components.TimewIconButton
 import com.timewgui.ui.components.TimewIcons
 import com.timewgui.ui.components.UnreviewedDaysDialog
 import com.timewgui.ui.components.capGap
 import com.timewgui.ui.components.formatDay
 import com.timewgui.ui.components.formatDurationCompact
 import com.timewgui.ui.components.formatSignedDuration
+import com.timewgui.ui.components.isRunningIn
 import com.timewgui.ui.components.rememberIsSlow
 import com.timewgui.ui.components.rememberMinute
 import com.timewgui.ui.components.rememberToday
@@ -93,6 +94,7 @@ fun DashboardScreen(
     appState: AppState,
     onStartTimer: () -> Unit,
     onContinueInterval: (Interval) -> Unit,
+    onStopTimer: (Interval) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val colors = LocalTimewColors.current
@@ -233,13 +235,16 @@ fun DashboardScreen(
                         is DashboardRow.Day -> DayRow(row, onClick = { appState.openTimeline(row.date) })
                         is DashboardRow.Gap -> GapRow(row.start, row.end, onFill = { offerGap(row.start, row.end) })
                         is DashboardRow.Entry -> IntervalRow(row.interval, row.dayStart, row.dayEnd, now, row.worked, tagViewModel::getColorForTag) {
-                            if (!row.interval.isActive) {
-                                TimewIconButton(
-                                    icon = TimewIcons.PlayArrow,
-                                    label = "Continue ${row.interval.tags.joinToString(", ").ifEmpty { "No tags" }}",
-                                    onClick = { onContinueInterval(row.interval) },
-                                    modifier = if (row.interval.start == added) Modifier.focusRequester(addedFocus) else Modifier,
-                                    tint = colors.textOnCardSecondary
+                            val running = row.interval.isRunningIn(row.dayEnd, now)
+                            // The part of an earlier day has no button while its interval goes on today
+                            if (running || !row.interval.isActive) {
+                                val tags = row.interval.tags.joinToString(", ").ifEmpty { "No tags" }
+                                TimerToggle(
+                                    running = running,
+                                    label = if (running) "Stop $tags" else "Continue $tags",
+                                    onStart = { onContinueInterval(row.interval) },
+                                    onStop = { onStopTimer(row.interval) },
+                                    modifier = if (row.interval.start == added) Modifier.focusRequester(addedFocus) else Modifier
                                 )
                             }
                         }

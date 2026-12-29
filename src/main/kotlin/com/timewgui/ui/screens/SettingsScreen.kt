@@ -11,7 +11,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.timewgui.ui.components.ScreenHeader
@@ -115,28 +114,5 @@ private fun TaskDefaultsCard(appState: AppState, tagViewModel: TagViewModel) {
             },
             onTagRemoved = { tag -> appState.updateDefaultContextTags(appState.defaultContextTags - tag) }
         )
-    }
-}
-
-@Composable
-private fun ReportFolderCard(appState: AppState) {
-    TimewCard(title = "PDF reports") {
-        SettingRow("Folder") {
-            SavedField(
-                value = appState.pdfReportDir,
-                format = { it },
-                parse = ::parseReportFolder,
-                onSave = appState::updatePdfReportDir,
-                label = "Folder for PDF reports",
-                width = null,
-                placeholder = "Your home directory"
-            )
-            val folder = remember(appState.pdfReportDir) { resolveReportDir(appState.pdfReportDir) }
-            val exists = remember(folder) { folder.isDirectory }
-            SettingHint(
-                text = "Reports are saved in $folder" + if (exists) "." else ", which is created with the first report.",
-                modifier = Modifier.padding(top = 4.dp)
-            )
-        }
     }
 }

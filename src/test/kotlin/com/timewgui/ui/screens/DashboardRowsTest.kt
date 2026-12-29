@@ -2,6 +2,7 @@ package com.timewgui.ui.screens
 
 import com.timewgui.domain.model.Interval
 import com.timewgui.domain.model.totalWithin
+import com.timewgui.ui.components.isRunningIn
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -22,6 +23,14 @@ class DashboardRowsTest {
     private fun interval(start: String, end: String?) = Interval(id = 1, start = at(start), end = end?.let(::at), tags = emptyList())
     private fun entry(interval: Interval, day: LocalDate, worked: Duration) =
         day.bounds(utc).let { (start, end) -> DashboardRow.Entry(interval, start, end, worked) }
+
+    @Test
+    fun `only the last part of a running interval is still running`() {
+        val now = at("03T01:00")
+        val parts = weekRows(listOf(interval("02T22:00", null)), week, utc, now).filterIsInstance<DashboardRow.Entry>()
+        assertEquals(listOf(true, false), parts.map { it.interval.isRunningIn(it.dayEnd, now) })
+        assertEquals(false, interval("03T00:10", "03T00:20").isRunningIn(at("04T00:00"), now))
+    }
 
     @Test
     fun `untracked time of five minutes or more gets a row`() {

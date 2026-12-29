@@ -71,11 +71,12 @@ class TimerViewModel(
         timewCli.start(tags = tags, startTime = startTime).onSuccess { loadActiveState() }.map { }
     }.await()
 
-    fun stopTimer() {
+    /** Stops the running timer. If [shown] is given, only that one, as another may have been started elsewhere since. */
+    fun stopTimer(shown: Interval? = null) {
         if (isStopping) return
         isStopping = true
         scope.launch {
-            timewCli.stop()
+            (if (shown == null) timewCli.stop() else timewCli.stopIfRunning(shown))
                 .onSuccess { loadActiveState() }
                 .onFailure { e ->
                     loadActiveState()

@@ -2,6 +2,7 @@ package com.timewgui.viewmodel
 
 import com.timewgui.domain.cli.ScriptedTimew
 import com.timewgui.domain.model.Interval
+import com.timewgui.domain.model.TimewarriorDateFormat
 import com.timewgui.ui.components.startFailure
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -70,6 +71,38 @@ class TimerViewModelTest {
         assertEquals("The timer wasn't stopped: timew stop failed: broken", errors.last())
         assertEquals(true to false, vm.loadFailed to vm.isRunning)
         assertEquals(false, vm.isStopping)
+    }
+
+    /** Clicks stop on the row of [shown] while timew has [running], and returns the commands other than reading. */
+    private fun stopRow(shown: Interval, running: Interval?): List<String> {
+        val timew = ScriptedTimew(dir, intervals = listOfNotNull(running))
+        val vm = TimerViewModel(timew.cli()) { errors += it }
+        await { vm.hasAnswered }
+        vm.stopTimer(shown)
+        await { !vm.isStopping }
+        vm.cancel()
+        return timew.calls().filterNot { it.startsWith("export") }
+    }
+
+    private fun running(tag: String, minutes: Int) =
+        Interval(1, TimewarriorDateFormat.parse(TimewarriorDateFormat.format(Clock.System.now() - minutes.minutes)), null, listOf(tag))
+
+    @Test
+    fun `the stop button of a row stops the timer it names`() {
+        val api = running("api", 40)
+        assertEquals(listOf("stop"), stopRow(api, api))
+    }
+
+    @Test
+    fun `the stop button of an outdated row leaves another timer running and says so`() {
+        assertEquals(emptyList(), stopRow(running("api", 40), running("docs", 2)))
+        assertEquals(listOf("The timer wasn't stopped: Another timer was started in the meantime."), errors)
+    }
+
+    @Test
+    fun `the stop button of a row whose timer was stopped elsewhere does nothing`() {
+        assertEquals(emptyList(), stopRow(running("api", 40), null))
+        assertEquals(emptyList(), errors)
     }
 
     @Test

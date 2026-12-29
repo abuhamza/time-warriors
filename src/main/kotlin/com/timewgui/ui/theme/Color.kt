@@ -167,96 +167,102 @@ private val TideDark = TimewColors(
     onTag = Color(0xFF051820),
 )
 
-// ---- African Savanna: warm earth tones ----
+// ---- African Savanna: dry grass, bark, burnt orange and acacia green ----
 
 private val SavannaLight = TimewColors(
     isDark = false,
-    bgPrimary = Color(0xFFFFF8ED),
-    bgSecondary = Color(0xFFF0E0CC),
-    bgTertiary = Color(0xFFE8D2B8),
-    border = Color(0xFFD4B896),
-    textPrimary = Color(0xFF2D1B0E),
-    textSecondary = Color(0xFF6B4A30),
-    textTertiary = Color(0xFF6F5035),
-    accent = Color(0xFFD4760A),
-    onAccent = Color(0xFF1A0F08),
-    selected = Color(0xFF5A3820),
-    onSelected = Color(0xFFFFF8ED),
-    accentText = Color(0xFF8F4A00),
-    success = Color(0xFF3A7224),
-    destructive = Color(0xFFAD3527),
+    bgPrimary = Color(0xFFF4EBDD),
+    bgSecondary = Color(0xFFFCF8F2),
+    bgTertiary = Color(0xFFE5D5BF),
+    border = Color(0xFFC9B197),
+    textPrimary = Color(0xFF33241B),
+    textSecondary = Color(0xFF604C3F),
+    textTertiary = Color(0xFF6B584A),
+    accent = Color(0xFFAA4C0F),
+    onAccent = Color(0xFFFFFFFF),
+    selected = Color(0xFF462D21),
+    onSelected = Color(0xFFFFFFFF),
+    accentText = Color(0xFF99440D),
+    success = Color(0xFF326A40),
+    destructive = Color(0xFFAA172A),
     onDestructive = Color(0xFFFFFFFF),
-    warning = Color(0xFF6E5000),
-    cardSurface = Color(0xFFFFFFFF),
-    textOnCardPrimary = Color(0xFF2D1B0E),
-    textOnCardSecondary = Color(0xFF6B4A30),
-    textOnCardTertiary = Color(0xFF7A5A3C),
-    borderOnCard = Color(0xFFD4B896),
-    accentOnCard = Color(0xFF8F4A00),
-    successOnCard = Color(0xFF3A7224),
-    destructiveOnCard = Color(0xFFAD3527),
-    warningOnCard = Color(0xFF6E5000),
-    rail = Color(0xFFF0E0CC),
-    railText = Color(0xFF6B4A30),
-    railTitle = Color(0xFF2D1B0E),
-    railSelected = Color(0xFF5A3820),
-    onRailSelected = Color(0xFFFFF8ED),
-    balanceAbove = Color(0xFFE8952A),
-    balanceBelow = Color(0xFFD98A7A),
-    balanceLine = Color(0xFF2D1B0E),
+    warning = Color(0xFF99440D),
+    cardSurface = Color(0xFFFFFDFA),
+    textOnCardPrimary = Color(0xFF33241B),
+    textOnCardSecondary = Color(0xFF604C3F),
+    textOnCardTertiary = Color(0xFF6B584A),
+    borderOnCard = Color(0xFFDACBB9),
+    accentOnCard = Color(0xFF99440D),
+    successOnCard = Color(0xFF326A40),
+    destructiveOnCard = Color(0xFFAA172A),
+    warningOnCard = Color(0xFF99440D),
+    rail = Color(0xFF462D21),
+    railText = Color(0xFFE8DED0),
+    railTitle = Color(0xFFFFFFFF),
+    railSelected = Color(0xFFF4EBDD),
+    onRailSelected = Color(0xFF462D21),
+    balanceAbove = Color(0xFFA6BD81),
+    balanceBelow = Color(0xFFDD988E),
+    balanceLine = Color(0xFF462D21),
     tagColors = listOf(
-        Color(0xFFB83A2A), // Rust red
-        Color(0xFF4A7C2F), // Forest green
-        Color(0xFF946A00), // Deep amber
-        Color(0xFF7A4A6A), // Mauve
-        Color(0xFF2A7A6A), // Teal
-        Color(0xFF8A2A5A), // Berry
-        Color(0xFF6B6B20), // Olive
-        Color(0xFFB4581F), // Burnt sienna
+        Color(0xFFB75141), // Rust
+        Color(0xFF2C7D43), // Acacia
+        Color(0xFF895F00), // Amber
+        Color(0xFF633571), // Jacaranda
+        Color(0xFF19706F), // Teal
+        Color(0xFF892A54), // Berry
+        Color(0xFF3D558E), // Dusk blue
+        Color(0xFF7B3A08), // Sienna
     ),
     onTag = Color(0xFFFFFFFF),
 )
 
 private val SavannaDark = TimewColors(
     isDark = true,
-    bgPrimary = Color(0xFF2D1B0E),
-    bgSecondary = Color(0xFF1A0F08),
-    bgTertiary = Color(0xFF533B28),
-    border = Color(0xFF7A583C),
-    textPrimary = Color(0xFFF5E6D0),
-    textSecondary = Color(0xFFDDBB97),
-    textTertiary = Color(0xFFD0AB87),
-    accent = Color(0xFFD4760A),
-    onAccent = Color(0xFF1A0F08),
-    selected = Color(0xFFF5E6D0),
-    onSelected = Color(0xFF2D1B0E),
-    accentText = Color(0xFFF0A050),
-    success = Color(0xFF8ABF6E),
-    destructive = Color(0xFFE58E7F),
-    onDestructive = Color(0xFF1A0F08),
-    warning = Color(0xFFD4A62B),
-    cardSurface = Color(0xFF3B2717),
-    textOnCardPrimary = Color(0xFFF5E6D0),
-    textOnCardSecondary = Color(0xFFDDBB97),
-    textOnCardTertiary = Color(0xFFD0AB87),
-    borderOnCard = Color(0xFF624630),
-    accentOnCard = Color(0xFFF0A050),
-    successOnCard = Color(0xFF9CCB82),
-    destructiveOnCard = Color(0xFFF0A092),
-    warningOnCard = Color(0xFFE0B545),
-    rail = Color(0xFF1A0F08),
-    railText = Color(0xFFC4956A),
-    railTitle = Color(0xFFF5E6D0),
-    railSelected = Color(0xFF87603C),
-    onRailSelected = Color(0xFFF5E6D0),
-    balanceAbove = Color(0xFFB0620A),
-    balanceBelow = Color(0xFFB0503F),
-    balanceLine = Color(0xFFF5E6D0),
+    bgPrimary = Color(0xFF201813),
+    bgSecondary = Color(0xFF413429),
+    bgTertiary = Color(0xFF4A3A2F),
+    border = Color(0xFF725D4C),
+    textPrimary = Color(0xFFEFE7DB),
+    textSecondary = Color(0xFFCCBCAB),
+    textTertiary = Color(0xFFBAA794),
+    accent = Color(0xFFEB904C),
+    onAccent = Color(0xFF1C0D06),
+    selected = Color(0xFFEFE7DB),
+    onSelected = Color(0xFF201813),
+    accentText = Color(0xFFF19C5A),
+    success = Color(0xFF8BCD99),
+    destructive = Color(0xFFF99091),
+    onDestructive = Color(0xFF260908),
+    warning = Color(0xFFF19C5A),
+    cardSurface = Color(0xFF32271F),
+    textOnCardPrimary = Color(0xFFEFE7DB),
+    textOnCardSecondary = Color(0xFFCCBCAB),
+    textOnCardTertiary = Color(0xFFBAA794),
+    borderOnCard = Color(0xFF5F4D3E),
+    accentOnCard = Color(0xFFF19C5A),
+    successOnCard = Color(0xFF8BCD99),
+    destructiveOnCard = Color(0xFFF99091),
+    warningOnCard = Color(0xFFF19C5A),
+    rail = Color(0xFF16100C),
+    railText = Color(0xFFCCBCAB),
+    railTitle = Color(0xFFEFE7DB),
+    railSelected = Color(0xFF7D604A),
+    onRailSelected = Color(0xFFEFE7DB),
+    balanceAbove = Color(0xFF6A834B),
+    balanceBelow = Color(0xFFA44E45),
+    balanceLine = Color(0xFFEFE7DB),
     tagColors = listOf(
-        Color(0xFFE88B76), Color(0xFF95C077), Color(0xFFDDB04A), Color(0xFFC79BC0),
-        Color(0xFF7FBDB4), Color(0xFFE59A4F), Color(0xFFA9AEDB), Color(0xFFC9AE8C),
+        Color(0xFFD57361), // Rust
+        Color(0xFF6EB685), // Acacia
+        Color(0xFFC49A46), // Amber
+        Color(0xFFCF9BE6), // Jacaranda
+        Color(0xFF81CCC7), // Teal
+        Color(0xFFD991B0), // Berry
+        Color(0xFF89A1DF), // Dusk blue
+        Color(0xFFFEB58E), // Sienna
     ),
-    onTag = Color(0xFF1A0F08),
+    onTag = Color(0xFF16100C),
 )
 
 /** A theme the user can pick in Settings. [id] is stored in the preferences, so never change it. */

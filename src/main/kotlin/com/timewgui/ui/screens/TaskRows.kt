@@ -2,7 +2,6 @@ package com.timewgui.ui.screens
 
 import com.timewgui.ui.components.SingleLine
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
@@ -16,7 +15,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.DropdownMenu
@@ -32,7 +30,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.contentDescription
@@ -46,7 +43,9 @@ import com.timewgui.domain.isOpen
 import com.timewgui.domain.isOverdue
 import com.timewgui.domain.model.Task
 import com.timewgui.domain.model.TaskStatus
+import com.timewgui.ui.components.RunningBadge
 import com.timewgui.ui.components.TagSwatch
+import com.timewgui.ui.components.TimerToggle
 import com.timewgui.ui.components.TimewIconButton
 import com.timewgui.ui.components.TimewIcons
 import com.timewgui.ui.components.focusRing
@@ -125,20 +124,12 @@ internal fun TaskRow(
                 modifier = Modifier.width(76.dp).padding(end = 8.dp)
             )
             Box(Modifier.size(32.dp)) {
-                // One button for both, so that it keeps the keyboard focus when the timer starts
                 if (running || (open && !repeating)) {
-                    var lastClick by remember { mutableStateOf(0L) }
-                    TimewIconButton(
-                        icon = if (running) TimewIcons.Stop else TimewIcons.PlayArrow,
+                    TimerToggle(
+                        running = running,
                         label = if (running) "Stop timer for ${task.title}" else "Start timer for ${task.title}",
-                        onClick = {
-                            // The second half of a double click must not undo the first
-                            val now = System.currentTimeMillis()
-                            val again = now - lastClick < 500
-                            lastClick = now
-                            if (!again) if (running) actions.onStop() else actions.onStart(task)
-                        },
-                        tint = if (running) colors.accentOnCard else colors.textOnCardSecondary
+                        onStart = { actions.onStart(task) },
+                        onStop = actions.onStop
                     )
                 }
             }
@@ -151,18 +142,7 @@ internal fun TaskRow(
 private fun TitleLine(task: Task, running: Boolean) {
     val colors = LocalTimewColors.current
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (running) {
-            Text(
-                "Running",
-                style = MaterialTheme.typography.labelSmall,
-                color = colors.onSelected,
-                maxLines = 1,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(TimewDimensions.borderRadiusControl))
-                    .background(colors.selected)
-                    .padding(horizontal = 6.dp, vertical = 1.dp)
-            )
-        }
+        if (running) RunningBadge()
         SingleLine(
             task.title,
             if (task.status == TaskStatus.DONE) colors.textOnCardSecondary else colors.textOnCardPrimary,

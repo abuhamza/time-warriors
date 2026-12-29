@@ -239,6 +239,16 @@ open class TimewCli(
     suspend fun stop(endTime: String? = null): Result<Unit> =
         execute(*listOfNotNull("stop", endTime).toTypedArray()).map { }
 
+    /** Stops [interval], but never another timer. Succeeds if none runs any more. */
+    suspend fun stopIfRunning(interval: Interval): Result<Unit> = exclusively {
+        val running = getActiveInterval().getOrElse { return@exclusively Result.failure(it) }
+        when (running?.start) {
+            null -> Result.success(Unit)
+            interval.start -> stop()
+            else -> Result.failure(TimewException("Another timer was started in the meantime."))
+        }
+    }
+
     suspend fun continueTracking(id: Int? = null): Result<Unit> {
         val args = if (id != null) listOf("@$id") else emptyList()
         return execute("continue", *args.toTypedArray()).map { }

@@ -395,7 +395,7 @@ private fun SpanCard(report: Report, onOpen: (ReportPeriod) -> Unit) {
                         HeaderText("Target" + marks.singleOrNull()?.let { " ${formatDurationCompact(it)}" }.orEmpty())
                     }
                     if (start != null) {
-                        Box(Modifier.padding(start = 10.dp).size(18.dp, 10.dp).border(1.dp, colors.balanceAbove))
+                        Box(Modifier.padding(start = 10.dp).size(18.dp, 10.dp).border(1.dp, colors.textOnCardTertiary))
                         HeaderText("Before ${formatDay(start, report.today.year)}, not counted")
                     }
                 }

@@ -18,7 +18,7 @@ object TimewDimensions {
     val borderRadiusControl: Dp = 6.dp
     val controlHeight: Dp = 36.dp
     val topBarHeight: Dp = 60.dp
-    val bannerHeight: Dp = 130.dp
+    val bannerHeight: Dp = 96.dp
     val bannerHeightCompact: Dp = 56.dp
 }
 

@@ -66,8 +66,12 @@ internal fun reportFileName(period: ReportPeriod): String {
     return "timew_summary_$name.pdf"
 }
 
-/** Resolves the directory setting: blank means [home], and `~` and relative paths start there. */
+/** Where reports go until the user chooses a folder, below the home directory. */
+private const val DEFAULT_REPORT_DIR = "TimewGUI/Exports"
+
+/** Resolves the directory setting: blank means the default, and `~` and relative paths start in [home]. */
 internal fun resolveReportDir(setting: String, home: File = File(System.getProperty("user.home"))): File {
+    if (setting.isBlank()) return File(home, DEFAULT_REPORT_DIR)
     val path = if (setting == "~") "" else setting.removePrefix("~/").removePrefix("~\\")
     if (path.isEmpty()) return home
     return File(path).takeIf { it.isAbsolute } ?: File(home, path)

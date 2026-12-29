@@ -185,6 +185,7 @@ def start(args):
     with LOG.open("w") as log:
         app = subprocess.Popen(
             [f"{home}/bin/java", f"-Duser.home={RUN / 'home'}", f"-Djava.util.prefs.userRoot={RUN / 'prefs'}",
+             *(["-Djpackage.app-path=/opt/timewgui/bin/TimewGUI"] if args.installed else []),
              "-cp", os.pathsep.join(entries), str(SKILL / "Harness.java"), str(SOCKET)],
             cwd=RUN, env=app_env(display), stdin=subprocess.DEVNULL, stdout=log, stderr=log, start_new_session=True,
         )
@@ -448,6 +449,7 @@ def main():
     p.add_argument("--seed", action="store_true", help="two weeks of sample intervals")
     p.add_argument("--keep", action="store_true", help="keep data and settings of the last run, except for --size and --pref")
     p.add_argument("--dark", action="store_true")
+    p.add_argument("--installed", action="store_true", help="behave like an installed app, for the setup of AI apps in Settings")
     p.add_argument("--theme", default="tide", choices=["tide", "savanna"])
     p.add_argument("--size", type=size, default="1200x800", help="WIDTHxHEIGHT of the window")
     p.add_argument("--pref", type=pref, action="append", default=[], metavar="KEY=VALUE", help="a setting, see PREF_* in AppState.kt")
