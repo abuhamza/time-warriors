@@ -5,6 +5,18 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.8.0](https://github.com/abuhamza/time-warriors/compare/v1.7.0...v1.8.0) (2026-12-29)
+
+
+### Features
+
+* stop the timer from its row, choose the report folder, connect more AI apps and rework African Savanna ([#64](https://github.com/abuhamza/time-warriors/issues/64)) ([4074b4e](https://github.com/abuhamza/time-warriors/commit/4074b4efd7608d55516d65ec4abbceb797927fad))
+
+
+### Bug Fixes
+
+* keep the timer when adding an entry within an excluded time ([#62](https://github.com/abuhamza/time-warriors/issues/62)) ([f3886c2](https://github.com/abuhamza/time-warriors/commit/f3886c280313edbc88a8719cef10a28fe7dd008d))
+
 ## [1.7.0](https://github.com/abuhamza/time-warriors/compare/v1.6.0...v1.7.0) (2026-12-28)
 
 
