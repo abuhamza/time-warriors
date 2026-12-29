@@ -29,7 +29,10 @@ import androidx.compose.ui.input.pointer.onPointerEvent
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import com.timewgui.domain.system.AiApp
 import com.timewgui.domain.system.McpSetup
+import com.timewgui.domain.system.SetupText
+import com.timewgui.ui.components.SegmentedChoice
 import com.timewgui.ui.components.Selectable
 import com.timewgui.ui.components.SettingSwitch
 import com.timewgui.ui.components.TimewButton
@@ -56,25 +59,26 @@ internal fun AiAccessCard(appState: AppState) {
             onCheckedChange = appState::updateAiAccess
         )
         if (!appState.aiAccess) return@TimewCard
-        val command = setup.claudeCode
-        val json = setup.otherApps
-        if (command == null || json == null) {
+        var ai by remember { mutableStateOf(AiApp.CLAUDE_CODE) }
+        val text = setup.textFor(ai)
+        if (text == null) {
             SettingHint(
                 "Setting up an AI app needs an installed TimewGUI. This copy runs from Gradle or a JAR file.",
                 Modifier.padding(top = 12.dp)
             )
             return@TimewCard
         }
-        val onCopyFailed = { appState.showError("Couldn\u2019t copy, because the clipboard can\u2019t be used right now. Try again.") }
-        SetupText("Claude Code", setup.claudeCodeHint, command, "Copy the command", onCopyFailed)
-        SetupText(
-            title = "Other AI apps",
-            hint = "Add this to the app\u2019s MCP settings, then restart the app. " +
-                "If it already has \u201CmcpServers\u201D, add only the \u201Ctimewgui\u201D part.",
-            text = json,
-            copyLabel = "Copy the JSON",
-            onCopyFailed = onCopyFailed
+        Text(
+            "Connect your AI app",
+            style = MaterialTheme.typography.bodyLarge,
+            color = LocalTimewColors.current.textOnCardPrimary,
+            modifier = Modifier.padding(top = 20.dp, bottom = 8.dp)
         )
+        SegmentedChoice(AiApp.entries, ai, onSelect = { ai = it }, label = AiApp::label)
+        // A new one for each app, so that none says "Copied" for the text of another
+        key(ai) {
+            CopyText(text) { appState.showError("Couldn\u2019t copy, because the clipboard can\u2019t be used right now. Try again.") }
+        }
         SettingHint(
             "Your AI app starts TimewGUI itself. Turning the switch off works at once, also for connected apps.",
             Modifier.padding(top = 20.dp)
@@ -82,18 +86,16 @@ internal fun AiAccessCard(appState: AppState) {
     }
 }
 
-/** A [text] to copy, and in [hint] where it goes. */
 @Composable
-private fun SetupText(title: String, hint: String, text: String, copyLabel: String, onCopyFailed: () -> Unit) {
+private fun CopyText(setup: SetupText, onCopyFailed: () -> Unit) {
     val colors = LocalTimewColors.current
-    Text(title, style = MaterialTheme.typography.bodyLarge, color = colors.textOnCardPrimary, modifier = Modifier.padding(top = 20.dp))
-    SettingHint(hint)
+    SettingHint(setup.hint, Modifier.padding(top = 12.dp))
     Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         // In line with the hint and with the button, despite the room for its focus frame
-        Selectable(text, Modifier.weight(1f).offset(x = (-4).dp).padding(top = 4.dp).scrolledToByKeyboard(), colors.textOnCardPrimary) {
-            Text(text, style = TimewTypography.monospace, color = colors.textOnCardPrimary)
+        Selectable(setup.text, Modifier.weight(1f).offset(x = (-4).dp).padding(top = 4.dp).scrolledToByKeyboard(), colors.textOnCardPrimary) {
+            Text(setup.text, style = TimewTypography.monospace, color = colors.textOnCardPrimary)
         }
-        CopyButton(text, copyLabel, onCopyFailed)
+        CopyButton(setup.text, if (setup.isCommand) "Copy the command" else "Copy the JSON", onCopyFailed)
     }
 }
 

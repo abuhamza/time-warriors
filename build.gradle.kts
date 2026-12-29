@@ -31,6 +31,8 @@ dependencies {
     implementation("org.apache.pdfbox:pdfbox:2.0.37")
     implementation("net.java.dev.jna:jna:5.19.1")
     implementation("io.modelcontextprotocol:kotlin-sdk-server:0.17.0")
+    // The system's own dialog to choose a folder, which Java only has on macOS
+    implementation("io.github.vinceglb:filekit-dialogs-jvm:0.17.1")
 
     testImplementation(kotlin("test"))
     testImplementation("io.mockk:mockk:1.13.16")
@@ -87,7 +89,8 @@ compose.desktop {
 
         nativeDistributions {
             // jdk.accessibility lets Windows screen readers read the app
-            modules("java.net.http", "jdk.accessibility")
+            // jdk.security.auth lets the folder dialog on Linux use D-Bus
+            modules("java.net.http", "jdk.accessibility", "jdk.security.auth")
             targetFormats(TargetFormat.Dmg, TargetFormat.Msi, TargetFormat.Deb)
             packageName = "TimewGUI"
             packageVersion = project.findProperty("appVersion") as String

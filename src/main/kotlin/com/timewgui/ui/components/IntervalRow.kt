@@ -43,7 +43,8 @@ private val WideTable = 640.dp
 
 /**
  * An interval with its times, all its tags, note and duration. It shows only the part inside the day, so that the rows
- * add up to the day's total, and says when the interval really started or ended. With [onClick] the row is a button.
+ * add up to the day's total, and says when the interval really started or ended. The part that is still growing says that
+ * the timer is running. With [onClick] the row is a button.
  */
 @Composable
 fun IntervalRow(
@@ -63,6 +64,7 @@ fun IntervalRow(
     val end = interval.end
     val startsEarlier = interval.start < dayStart
     val endsLater = (end ?: now) > dayEnd
+    val running = interval.isRunningIn(dayEnd, now)
     val outside = listOfNotNull(
         "Since ${formatDayAndTime(interval.start, dayStart)}".takeIf { startsEarlier },
         (if (end == null) "Still running" else "Until ${formatDayAndTime(end, dayStart)}").takeIf { endsLater }
@@ -75,9 +77,9 @@ fun IntervalRow(
         TableRow(
             start = formatInstantToTime(maxOf(interval.start, dayStart)),
             end = when {
+                running -> "now"
                 (end ?: now) >= dayEnd -> "24:00"
-                end == null -> "now"
-                else -> formatInstantToTime(end)
+                else -> formatInstantToTime(end ?: now)
             },
             duration = formatDurationCompact(worked),
             note = interval.annotation,
@@ -88,13 +90,16 @@ fun IntervalRow(
                 TagSwatch(interval.tags.firstOrNull()?.let(getTagColor))
                 Spacer(Modifier.width(9.dp))
                 Column {
-                    Text(
-                        interval.tags.joinToString(", ").ifEmpty { "No tags" },
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = colors.textOnCardPrimary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (running) RunningBadge(Modifier.padding(end = 8.dp))
+                        Text(
+                            interval.tags.joinToString(", ").ifEmpty { "No tags" },
+                            style = MaterialTheme.typography.bodyMedium.let { if (running) it.copy(fontWeight = FontWeight.Bold) else it },
+                            color = colors.textOnCardPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                     if (!wide && !interval.annotation.isNullOrBlank()) {
                         Text(
                             interval.annotation,
@@ -118,6 +123,9 @@ fun IntervalRow(
         }
     }
 }
+
+/** Whether the timer is running and it is still the day that ends at [dayEnd]. A part of an earlier day is over. */
+internal fun Interval.isRunningIn(dayEnd: Instant, now: Instant): Boolean = isActive && now < dayEnd
 
 /** Untracked time between two intervals. [onFill] is null when it can't be tracked, because it isn't over yet. */
 @Composable

@@ -127,7 +127,7 @@ class ReportExportTest {
     fun `resolves the directory setting against the home directory`() {
         val absolute = File("elsewhere").absoluteFile
 
-        assertEquals(home, resolveReportDir("", home))
+        assertEquals(File(home, "TimewGUI/Exports"), resolveReportDir("", home))
         assertEquals(home, resolveReportDir("~", home))
         assertEquals(File(home, "Reports/time"), resolveReportDir("~/Reports/time", home))
         assertEquals(File(home, "Reports"), resolveReportDir("Reports", home))

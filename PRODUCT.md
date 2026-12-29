@@ -44,12 +44,12 @@ A local desktop app that combines three things:
 
 - Start, stop, continue and cancel the timer, with tags and an optional start time.
 - Edit, move, split, join, retag, annotate and delete intervals, also by dragging on the day timeline; fill an untracked gap from the home screen or the timeline.
-- Reports for current and previous periods, with time by tag and PDF export.
+- Reports for current and previous periods, with time by tag and PDF export to a folder of the user's choice, by default `TimewGUI/Exports` in their home folder.
 - Daily and cumulative overtime balance, decimal target hours, excluded date ranges.
 - Local task board with recurring tasks, linked to intervals through generated tags.
 - Two themes, Tide (default) and African Savanna, each light, dark or following the system.
 - Idle detection on macOS, Windows, and Linux with X11 or GNOME. Launch at login for the installed app on all three systems.
-- AI access, off by default: the user's own AI app can look at, add, change and delete time entries and tasks, through an MCP server in the installed app. Settings has the switch and the setup text.
+- AI access, off by default: the user's own AI app can look at, add, change and delete time entries and tasks, through an MCP server in the installed app. Settings has the switch and the setup text for the main AI apps, and JSON for others.
 
 **Constraints:**
 

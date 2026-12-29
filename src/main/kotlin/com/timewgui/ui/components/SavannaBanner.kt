@@ -18,6 +18,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.lerp
+import com.timewgui.ui.theme.LocalTimewColors
 import kotlinx.coroutines.delay
 import java.time.LocalTime
 import kotlin.math.PI
@@ -30,43 +31,52 @@ private const val SUNSET = 19.5f
 /** Hour shown when the landscape doesn't follow the clock: the sun just above the horizon. */
 internal const val FIXED_HOUR = 18.4f
 
-/** Colors of the landscape at one time of day. */
+/** Colors of the landscape at one time of day. The ground is the page itself. */
 internal data class SavannaSky(
     val top: Color,
     val horizon: Color,
     val hills: Color,
-    val ground: Color,
-    val trees: Color,
     /** 0 = no stars, 1 = all. */
     val stars: Float,
 )
 
-/** Hour of the day to look. In between, colors are mixed. The last entry equals the first, one day later. */
-private val Skies = listOf(
-    0f to SavannaSky(Color(0xFF0B1230), Color(0xFF2A3363), Color(0xFF151A38), Color(0xFF0E1122), Color(0xFF05070F), 1f),
-    4.8f to SavannaSky(Color(0xFF141C44), Color(0xFF4A3E6E), Color(0xFF1E2042), Color(0xFF141527), Color(0xFF07080F), 0.8f),
-    6.3f to SavannaSky(Color(0xFF4F6299), Color(0xFFF2A37E), Color(0xFF6B4F62), Color(0xFF4F3828), Color(0xFF1E1410), 0f),
-    8.5f to SavannaSky(Color(0xFF5B9FCC), Color(0xFFF7DDAE), Color(0xFF93906F), Color(0xFFB98C45), Color(0xFF3A2E17), 0f),
-    12.5f to SavannaSky(Color(0xFF3D8CC8), Color(0xFFCDE5EC), Color(0xFF8FA07A), Color(0xFFCB9F4E), Color(0xFF3F3A1C), 0f),
-    16.5f to SavannaSky(Color(0xFF5E9AC2), Color(0xFFF6D591), Color(0xFF9A8558), Color(0xFFBC8638), Color(0xFF35240F), 0f),
-    18.4f to SavannaSky(Color(0xFFD4760A), Color(0xFFF5C84A), Color(0xFF8A4E1C), Color(0xFF4A2C14), Color(0xFF1A0F08), 0f),
-    19.8f to SavannaSky(Color(0xFF3B2C60), Color(0xFFCB6240), Color(0xFF45294A), Color(0xFF241520), Color(0xFF0D0709), 0.3f),
-    21.3f to SavannaSky(Color(0xFF0F1738), Color(0xFF343A6A), Color(0xFF191D3C), Color(0xFF101325), Color(0xFF05070F), 1f),
-    24f to SavannaSky(Color(0xFF0B1230), Color(0xFF2A3363), Color(0xFF151A38), Color(0xFF0E1122), Color(0xFF05070F), 1f),
+// Hour of the day to look. In between, colors are mixed. The last entry equals the first, one day later. Each brightness
+// has its own skies, so that neither a night sky on a light page nor a midday sky on a dark one dazzles.
+private val LightSkies = listOf(
+    0f to SavannaSky(Color(0xFFBDB9C9), Color(0xFFEBD9C9), Color(0xFFC3AFA3), 0f),
+    4.8f to SavannaSky(Color(0xFFBDB9C9), Color(0xFFEBD9C9), Color(0xFFC3AFA3), 0f),
+    6.5f to SavannaSky(Color(0xFFCDBFCB), Color(0xFFF3CDB3), Color(0xFFC9A894), 0f),
+    9f to SavannaSky(Color(0xFFB4CDD6), Color(0xFFF3E6CC), Color(0xFFCDBF9C), 0f),
+    16f to SavannaSky(Color(0xFFB4CDD6), Color(0xFFF3E6CC), Color(0xFFCDBF9C), 0f),
+    18.4f to SavannaSky(Color(0xFFEDB06E), Color(0xFFF7DDA6), Color(0xFFC99A6E), 0f),
+    19.8f to SavannaSky(Color(0xFFCDBFCB), Color(0xFFF3CDB3), Color(0xFFC9A894), 0f),
+    21.3f to SavannaSky(Color(0xFFBDB9C9), Color(0xFFEBD9C9), Color(0xFFC3AFA3), 0f),
+    24f to SavannaSky(Color(0xFFBDB9C9), Color(0xFFEBD9C9), Color(0xFFC3AFA3), 0f),
 )
 
-internal fun savannaSkyAt(hour: Float): SavannaSky {
+private val DarkSkies = listOf(
+    0f to SavannaSky(Color(0xFF1C1926), Color(0xFF4A3532), Color(0xFF2B2020), 1f),
+    4.8f to SavannaSky(Color(0xFF1C1926), Color(0xFF4A3532), Color(0xFF2B2020), 1f),
+    6.5f to SavannaSky(Color(0xFF4A4356), Color(0xFFA56F56), Color(0xFF4A3530), 0f),
+    9f to SavannaSky(Color(0xFF40596A), Color(0xFF9C8560), Color(0xFF5A4C36), 0f),
+    16f to SavannaSky(Color(0xFF40596A), Color(0xFF9C8560), Color(0xFF5A4C36), 0f),
+    18.4f to SavannaSky(Color(0xFF7E4310), Color(0xFFC68A3C), Color(0xFF5A3418), 0f),
+    19.8f to SavannaSky(Color(0xFF4A4356), Color(0xFFA56F56), Color(0xFF4A3530), 0f),
+    21.3f to SavannaSky(Color(0xFF1C1926), Color(0xFF4A3532), Color(0xFF2B2020), 1f),
+    24f to SavannaSky(Color(0xFF1C1926), Color(0xFF4A3532), Color(0xFF2B2020), 1f),
+)
+
+internal fun savannaSkyAt(hour: Float, dark: Boolean): SavannaSky {
+    val skies = if (dark) DarkSkies else LightSkies
     val h = hour.coerceIn(0f, 24f)
-    val next = Skies.indexOfFirst { it.first >= h }.coerceAtLeast(1)
-    val (fromHour, from) = Skies[next - 1]
-    val (toHour, to) = Skies[next]
+    val next = skies.indexOfFirst { it.first >= h }.coerceAtLeast(1)
+    val (fromHour, from) = skies[next - 1]
+    val (toHour, to) = skies[next]
     val t = (h - fromHour) / (toHour - fromHour)
     return SavannaSky(
         top = lerp(from.top, to.top, t),
         horizon = lerp(from.horizon, to.horizon, t),
         hills = lerp(from.hills, to.hills, t),
-        ground = lerp(from.ground, to.ground, t),
-        trees = lerp(from.trees, to.trees, t),
         stars = from.stars + (to.stars - from.stars) * t,
     )
 }
@@ -80,6 +90,9 @@ internal fun skyBodyAt(hour: Float): Pair<Boolean, Float> =
         false to ((hour - SUNSET + 24f) % 24f) / night
     }
 
+private val LightTrees = Color(0xFF5C4033)
+private val DarkTrees = Color(0xFF0D0906)
+
 /** The savanna landscape. With [followsClock] its light, sun, moon and stars match the time of day. Decorative. */
 @Composable
 fun SavannaBanner(followsClock: Boolean, modifier: Modifier = Modifier) {
@@ -90,13 +103,16 @@ fun SavannaBanner(followsClock: Boolean, modifier: Modifier = Modifier) {
             value = currentHour()
         }
     }
-    val sky = remember(hour) { savannaSkyAt(hour) }
-    Canvas(modifier = modifier.clipToBounds()) { drawSavanna(sky, hour) }
+    val colors = LocalTimewColors.current
+    val sky = remember(hour, colors.isDark) { savannaSkyAt(hour, colors.isDark) }
+    Canvas(modifier = modifier.clipToBounds()) {
+        drawSavanna(sky, hour, ground = colors.bgPrimary, trees = if (colors.isDark) DarkTrees else LightTrees)
+    }
 }
 
 private fun currentHour(): Float = LocalTime.now().toSecondOfDay() / 3600f
 
-private fun DrawScope.drawSavanna(sky: SavannaSky, hour: Float) {
+private fun DrawScope.drawSavanna(sky: SavannaSky, hour: Float, ground: Color, trees: Color) {
     val w = size.width
     val h = size.height
     val horizon = h * 0.74f
@@ -105,15 +121,15 @@ private fun DrawScope.drawSavanna(sky: SavannaSky, hour: Float) {
 
     if (sky.stars > 0f) {
         // Fixed positions that look random
-        for (i in 0 until 90) {
+        for (i in 0 until 32) {
             val x = (i * 0.6180340f % 1f) * w
             val y = (i * 0.7548777f % 1f) * horizon * 0.85f
-            drawCircle(Color.White.copy(alpha = sky.stars * (0.35f + (i % 5) * 0.13f)), (0.6f + i % 3 * 0.35f).dp(this), Offset(x, y))
+            drawCircle(Color.White.copy(alpha = sky.stars * (0.25f + (i % 5) * 0.1f)), (0.6f + i % 3 * 0.35f).dp(this), Offset(x, y))
         }
     }
 
     val (isSun, way) = skyBodyAt(hour)
-    val body = Offset(w * (0.08f + 0.84f * way), horizon - sin(way * PI).toFloat() * horizon * 0.78f)
+    val body = Offset(w * (0.08f + 0.84f * way), horizon - sin(way * PI).toFloat() * horizon * 0.70f)
     if (isSun) {
         drawCircle(Color(0xFFFFE9A8).copy(alpha = 0.35f), h * 0.2f, body)
         drawCircle(Color(0xFFFFF1C2), h * 0.135f, body)
@@ -134,20 +150,21 @@ private fun DrawScope.drawSavanna(sky: SavannaSky, hour: Float) {
         close()
     }
     drawPath(hills, sky.hills)
-    drawRect(sky.ground, Offset(0f, horizon), Size(w, h - horizon))
+    drawRect(ground, Offset(0f, horizon), Size(w, h - horizon))
 
-    acacia(Offset(w * 0.13f, h * 0.90f), h * 0.62f, sky.trees)
-    acacia(Offset(w * 0.27f, h * 0.80f), h * 0.30f, sky.trees)
-    acacia(Offset(w * 0.66f, h * 0.79f), h * 0.26f, sky.trees)
-    acacia(Offset(w * 0.86f, h * 0.93f), h * 0.72f, sky.trees)
+    acacia(Offset(w * 0.13f, h * 0.90f), h * 0.62f, trees)
+    acacia(Offset(w * 0.27f, h * 0.80f), h * 0.30f, trees)
+    acacia(Offset(w * 0.66f, h * 0.79f), h * 0.26f, trees)
+    acacia(Offset(w * 0.86f, h * 0.93f), h * 0.72f, trees)
 
-    // Grass in front
+    // Grass in front, fainter than the trees, as it stands right above the figures
+    val grass = trees.copy(alpha = 0.45f)
     var x = 0f
     var i = 0
     while (x < w) {
         val blade = h * (0.05f + (i * 0.6180340f % 1f) * 0.07f)
         val lean = ((i * 0.7548777f % 1f) - 0.5f) * blade
-        drawLine(sky.trees, Offset(x, h), Offset(x + lean, h - blade), 1.2f.dp(this), StrokeCap.Round)
+        drawLine(grass, Offset(x, h), Offset(x + lean, h - blade), 1.2f.dp(this), StrokeCap.Round)
         x += 5f.dp(this)
         i++
     }

@@ -156,7 +156,7 @@ class AppState {
     }
 
     fun updatePdfReportDir(path: String) {
-        pdfReportDir = path.trim()
+        pdfReportDir = path
         prefs.put(PREF_PDF_REPORT_DIR, pdfReportDir)
     }
 

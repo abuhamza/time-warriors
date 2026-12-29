@@ -440,6 +440,10 @@ fun main(args: Array<String>) {
                                 // Also when it is refused: the clicked row was out of date
                                 timelineViewModel.refreshIntervals()
                             },
+                            onStopTimer = { interval ->
+                                timerViewModel.stopTimer(interval)
+                                timelineViewModel.refreshIntervals()
+                            },
                             modifier = pageModifier
                         )
                         Screen.TIMELINE -> TimelineScreen(

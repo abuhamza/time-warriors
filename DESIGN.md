@@ -211,10 +211,10 @@ This is a native desktop app (Kotlin, Compose Multiplatform). All sizes here are
 
 ## Colors
 
-Tide is pale water, deep sea blue and one chart magenta. African Savanna is cream, brown and one orange. Screens read colors from `LocalTimewColors.current`, never as fixed values, so that they work in all four palettes.
+Tide is pale water, deep sea blue and one chart magenta. African Savanna is dry grass, bark brown and burnt orange, with acacia green for tracked hours. Screens read colors from `LocalTimewColors.current`, never as fixed values, so that they work in all four palettes.
 
 ### Primary
-- **accent** (Tide: chart magenta, Savanna: orange): fill of the primary action, and the dot on the balance curve. Text on it is `onAccent`. As text or icon use `accentText`, on cards `accentOnCard`; in Savanna these differ from the fill, because the orange doesn't have enough contrast as text.
+- **accent** (Tide: chart magenta, Savanna: orange): fill of the primary action, and the dot on the balance curve. Text on it is `onAccent`. As text or icon use `accentText`, on cards `accentOnCard`; in Savanna these differ from the fill, so that they stand out enough on every ground.
 
 ### Secondary
 - **selected** (Tide light: deep sea, Savanna light: dark brown, dark palettes: the light text color): fill of what is chosen or switched on: segments, workdays, switches, the picked day, the highlighted suggestion. Text on it is `onSelected`.
@@ -224,7 +224,7 @@ Tide is pale water, deep sea blue and one chart magenta. African Savanna is crea
 - **tagColors**: eight fills for tags, with `onTag` for text on them. A tag keeps its slot number; the theme decides the color of the slot.
 
 ### State
-- **warning**: missing time and overdue tasks. In Tide it is the same magenta as `accent`; the warning icon, hatching or wording tells them apart.
+- **warning**: missing time and overdue tasks. It has the hue of `accent`; the warning icon, hatching or wording tells them apart.
 - **destructive**: fill of deleting actions (text: `onDestructive`), and the color of error text.
 - **success / successOnCard**: timer running, task done, export saved.
 
@@ -242,48 +242,48 @@ Tide is pale water, deep sea blue and one chart magenta. African Savanna is crea
 
 | Token | Tide light | Tide dark | Savanna light | Savanna dark |
 |---|---|---|---|---|
-| bgPrimary | #E3F1F5 | #08222B | #FFF8ED | #2D1B0E |
-| bgSecondary | #F4FAFC | #174150 | #F0E0CC | #1A0F08 |
-| bgTertiary | #C9E0E7 | #1B4654 | #E8D2B8 | #533B28 |
-| border | #9DC1CC | #3B6D7D | #D4B896 | #7A583C |
-| textPrimary | #0B2E3A | #E3F1F5 | #2D1B0E | #F5E6D0 |
-| textSecondary | #2E5564 | #A8CBD6 | #6B4A30 | #DDBB97 |
-| textTertiary | #41636F | #8DB5C2 | #6F5035 | #D0AB87 |
-| accent | #A3155F | #F58AC0 | #D4760A | #D4760A |
-| onAccent | #FFFFFF | #2B0418 | #1A0F08 | #1A0F08 |
-| selected | #0B3A4A | #E3F1F5 | #5A3820 | #F5E6D0 |
-| onSelected | #FFFFFF | #08222B | #FFF8ED | #2D1B0E |
-| accentText | #A3155F | #F58AC0 | #8F4A00 | #F0A050 |
-| success | #1E6B52 | #6FD3A8 | #3A7224 | #8ABF6E |
-| destructive | #B3261E | #FF9C92 | #AD3527 | #E58E7F |
-| onDestructive | #FFFFFF | #3A0500 | #FFFFFF | #1A0F08 |
-| warning | #A3155F | #F58AC0 | #6E5000 | #D4A62B |
-| cardSurface | #FFFFFF | #103440 | #FFFFFF | #3B2717 |
-| textOnCardPrimary | #0B2E3A | #E3F1F5 | #2D1B0E | #F5E6D0 |
-| textOnCardSecondary | #2E5564 | #A8CBD6 | #6B4A30 | #DDBB97 |
-| textOnCardTertiary | #41636F | #8DB5C2 | #7A5A3C | #D0AB87 |
-| borderOnCard | #B9D5DD | #2F6070 | #D4B896 | #624630 |
-| accentOnCard | #A3155F | #F58AC0 | #8F4A00 | #F0A050 |
-| successOnCard | #1E6B52 | #6FD3A8 | #3A7224 | #9CCB82 |
-| destructiveOnCard | #B3261E | #FF9C92 | #AD3527 | #F0A092 |
-| warningOnCard | #A3155F | #F58AC0 | #6E5000 | #E0B545 |
-| rail | #0B3A4A | #051820 | #F0E0CC | #1A0F08 |
-| railText | #CFE6EC | #A8CBD6 | #6B4A30 | #C4956A |
-| railTitle | #FFFFFF | #E3F1F5 | #2D1B0E | #F5E6D0 |
-| railSelected | #E3F1F5 | #38717F | #5A3820 | #87603C |
-| onRailSelected | #0B3A4A | #E3F1F5 | #FFF8ED | #F5E6D0 |
-| balanceAbove | #6FC1D6 | #2F8FA8 | #E8952A | #B0620A |
-| balanceBelow | #E9A8CB | #9C3F74 | #D98A7A | #B0503F |
-| balanceLine | #0B3A4A | #E3F1F5 | #2D1B0E | #F5E6D0 |
-| tag1 | #1F7A8C | #5FB8CB | #B83A2A | #E88B76 |
-| tag2 | #66751F | #B3C45A | #4A7C2F | #95C077 |
-| tag3 | #9A6200 | #E0A94A | #946A00 | #DDB04A |
-| tag4 | #6C4AB0 | #B49AEC | #7A4A6A | #C79BC0 |
-| tag5 | #AD4A2C | #EB937A | #2A7A6A | #7FBDB4 |
-| tag6 | #2E7D4F | #74C695 | #8A2A5A | #E59A4F |
-| tag7 | #3A62A8 | #8FB0EC | #6B6B20 | #A9AEDB |
-| tag8 | #75505F | #D0A3B5 | #B4581F | #C9AE8C |
-| onTag | #FFFFFF | #051820 | #FFFFFF | #1A0F08 |
+| bgPrimary | #E3F1F5 | #08222B | #F4EBDD | #201813 |
+| bgSecondary | #F4FAFC | #174150 | #FCF8F2 | #413429 |
+| bgTertiary | #C9E0E7 | #1B4654 | #E5D5BF | #4A3A2F |
+| border | #9DC1CC | #3B6D7D | #C9B197 | #725D4C |
+| textPrimary | #0B2E3A | #E3F1F5 | #33241B | #EFE7DB |
+| textSecondary | #2E5564 | #A8CBD6 | #604C3F | #CCBCAB |
+| textTertiary | #41636F | #8DB5C2 | #6B584A | #BAA794 |
+| accent | #A3155F | #F58AC0 | #AA4C0F | #EB904C |
+| onAccent | #FFFFFF | #2B0418 | #FFFFFF | #1C0D06 |
+| selected | #0B3A4A | #E3F1F5 | #462D21 | #EFE7DB |
+| onSelected | #FFFFFF | #08222B | #FFFFFF | #201813 |
+| accentText | #A3155F | #F58AC0 | #99440D | #F19C5A |
+| success | #1E6B52 | #6FD3A8 | #326A40 | #8BCD99 |
+| destructive | #B3261E | #FF9C92 | #AA172A | #F99091 |
+| onDestructive | #FFFFFF | #3A0500 | #FFFFFF | #260908 |
+| warning | #A3155F | #F58AC0 | #99440D | #F19C5A |
+| cardSurface | #FFFFFF | #103440 | #FFFDFA | #32271F |
+| textOnCardPrimary | #0B2E3A | #E3F1F5 | #33241B | #EFE7DB |
+| textOnCardSecondary | #2E5564 | #A8CBD6 | #604C3F | #CCBCAB |
+| textOnCardTertiary | #41636F | #8DB5C2 | #6B584A | #BAA794 |
+| borderOnCard | #B9D5DD | #2F6070 | #DACBB9 | #5F4D3E |
+| accentOnCard | #A3155F | #F58AC0 | #99440D | #F19C5A |
+| successOnCard | #1E6B52 | #6FD3A8 | #326A40 | #8BCD99 |
+| destructiveOnCard | #B3261E | #FF9C92 | #AA172A | #F99091 |
+| warningOnCard | #A3155F | #F58AC0 | #99440D | #F19C5A |
+| rail | #0B3A4A | #051820 | #462D21 | #16100C |
+| railText | #CFE6EC | #A8CBD6 | #E8DED0 | #CCBCAB |
+| railTitle | #FFFFFF | #E3F1F5 | #FFFFFF | #EFE7DB |
+| railSelected | #E3F1F5 | #38717F | #F4EBDD | #7D604A |
+| onRailSelected | #0B3A4A | #E3F1F5 | #462D21 | #EFE7DB |
+| balanceAbove | #6FC1D6 | #2F8FA8 | #A6BD81 | #6A834B |
+| balanceBelow | #E9A8CB | #9C3F74 | #DD988E | #A44E45 |
+| balanceLine | #0B3A4A | #E3F1F5 | #462D21 | #EFE7DB |
+| tag1 | #1F7A8C | #5FB8CB | #B75141 | #D57361 |
+| tag2 | #66751F | #B3C45A | #2C7D43 | #6EB685 |
+| tag3 | #9A6200 | #E0A94A | #895F00 | #C49A46 |
+| tag4 | #6C4AB0 | #B49AEC | #633571 | #CF9BE6 |
+| tag5 | #AD4A2C | #EB937A | #19706F | #81CCC7 |
+| tag6 | #2E7D4F | #74C695 | #892A54 | #D991B0 |
+| tag7 | #3A62A8 | #8FB0EC | #3D558E | #89A1DF |
+| tag8 | #75505F | #D0A3B5 | #7B3A08 | #FEB58E |
+| onTag | #FFFFFF | #051820 | #FFFFFF | #16100C |
 
 `tag1` to `tag8` are the entries of `tagColors` in order.
 
@@ -293,7 +293,7 @@ Tide is pale water, deep sea blue and one chart magenta. African Savanna is crea
 
 **The Matching Surface Rule.** On `cardSurface` use the `...OnCard` colors, everywhere else the plain ones. Some are equal today, but a theme may set them apart.
 
-**The Tested Pair Rule.** `ThemeContrastTest` checks the listed pairs in all four palettes: 4.5:1 for text, 3:1 for graphics. Whoever puts a color on a new ground adds that pair to the test.
+**The Tested Pair Rule.** `ThemeContrastTest` checks the listed pairs in all four palettes: 4.5:1 for text, 3:1 for graphics. Whoever puts a color on a new ground adds that pair to the test. It also checks that tags, warnings and errors don't look like each other or like plain text.
 
 ## Typography
 
@@ -331,7 +331,7 @@ The smallest window is 720 x 520dp. Below these widths the layout drops somethin
 | Timeline page 860dp wide | Edit panel lies over the page instead of beside it |
 | Task row 860dp wide | Tags move under the title, the note is left out |
 | Interval table 640dp wide | The note goes under the tags |
-| Home page 620dp high | Landscape is 56dp high instead of 130dp |
+| Home page 620dp high | Landscape is 56dp high instead of 96dp |
 
 Rows of controls wrap (`FlowRow`), long tags and notes end in an ellipsis.
 
@@ -368,7 +368,7 @@ Compact and flat (`TimewButton`, 36dp high, 6dp radius, 14dp side padding, optio
 ### Cards and tables
 - **TimewCard:** `cardSurface`, 8dp radius, 16dp padding, optional title, no border.
 - **TableSheet:** a table row as part of one card, with 1dp `borderOnCard` dividers.
-- **IntervalRow:** start, end, tag swatch with all tags, note, duration, one action. It shows only the part inside the day and says when the interval really started or ended ("Since Sat 22:52").
+- **IntervalRow:** start, end, tag swatch with all tags, note, duration, one action. It shows only the part inside the day and says when the interval really started or ended ("Since Sat 22:52"). The running one has the `RunningBadge` and, on Home, a stop button, as in the task list (`TimerToggle`).
 - **GapRow:** untracked time as a row in `warningOnCard` with the word "Untracked" and a Fill button.
 - **EmptyState:** says why an area is empty and offers the next step where there is one.
 
@@ -403,7 +403,7 @@ The overtime balance of up to 60 days as a filled curve over a zero line, 148dp 
 - **TargetBar:** 6dp high; today against the target while overtime tracking is off.
 
 ### Landscape
-`SavannaBanner` is only on the home screen of African Savanna. It is a drawing whose sky follows the time of day; when that is turned off in Settings it always shows the sunset. It has its own fixed colors and carries no information.
+`SavannaBanner` is only on the home screen of African Savanna. It is a drawing whose sky follows the time of day; when that is turned off in Settings it always shows the sunset. Its ground is the page itself, and light and dark have skies of their own, so that it never stands out from the page like a picture: no night sky on a light page, no bright noon on a dark one. It carries no information.
 
 ## Do's and Don'ts
 

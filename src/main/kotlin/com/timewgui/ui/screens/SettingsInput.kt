@@ -5,7 +5,6 @@ import com.timewgui.ui.components.formatDay
 import kotlinx.datetime.DatePeriod
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.plus
-import java.io.File
 
 /** What a text field holds: a value that can be saved, or the reason why it can't. */
 internal sealed interface Parsed<out T> {
@@ -83,13 +82,6 @@ internal fun parseDaysOff(first: String, last: String, label: String, existing: 
 /** "Thu 24 Dec" or "Thu 24 Dec – Fri 25 Dec". */
 internal fun formatDays(range: ExcludedDateRange): String =
     if (range.start == range.end) formatDay(range.start) else "${formatDay(range.start)} \u2013 ${formatDay(range.end)}"
-
-internal fun parseReportFolder(text: String): Parsed<String> {
-    val path = text.trim()
-    // An existing parent that is a file can't hold the folder either
-    val blocked = generateSequence(resolveReportDir(path)) { it.parentFile }.firstOrNull(File::exists)?.isDirectory == false
-    return if (blocked) Parsed.Invalid("This is a file, not a folder.") else Parsed.Valid(path)
-}
 
 /** "Sat 26 Dec, 14:05" from the stored "2026-12-26 14:05", or null before the first sync. */
 internal fun formatLastSync(stored: String): String? {

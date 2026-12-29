@@ -4,7 +4,6 @@ import com.timewgui.domain.model.ExcludedDateRange
 import com.timewgui.ui.components.calendarWeeks
 import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalDate
-import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -94,16 +93,6 @@ class SettingsInputTest {
         val existing = listOf(ExcludedDateRange(day, LocalDate(2026, 11, 25)), ExcludedDateRange(LocalDate(2026, 11, 26), LocalDate(2026, 11, 26)))
         assertEquals("Already in the list of days off.", parseDaysOff("24.11.2026", "26.11.2026", "", existing).firstError)
         assertEquals(LocalDate(2026, 11, 27), parseDaysOff("24.11.2026", "27.11.2026", "", existing).range?.end)
-    }
-
-    @Test
-    fun `report folder can't be a file`() {
-        val file = File.createTempFile("settings", ".txt").apply { deleteOnExit() }
-        assertIs<Parsed.Invalid>(parseReportFolder(file.path))
-        assertIs<Parsed.Invalid>(parseReportFolder("${file.path}/reports"))
-        assertEquals(Parsed.Valid(file.parent), parseReportFolder(" ${file.parent} "))
-        assertEquals(Parsed.Valid("${file.parent}/not/there/yet"), parseReportFolder("${file.parent}/not/there/yet"))
-        assertEquals(Parsed.Valid(""), parseReportFolder(" "))
     }
 
     @Test
