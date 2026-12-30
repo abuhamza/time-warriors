@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -26,17 +27,23 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.timewgui.domain.isOpen
+import com.timewgui.domain.leftFromEarlier
 import com.timewgui.domain.model.Interval
+import com.timewgui.domain.model.TaskStatus
+import com.timewgui.domain.todaysTasks
 import com.timewgui.ui.components.BalanceCurve
 import com.timewgui.ui.components.DayTimeline
 import com.timewgui.ui.components.EmptyState
@@ -71,6 +78,7 @@ import com.timewgui.ui.theme.TimewTypography
 import com.timewgui.viewmodel.AppState
 import com.timewgui.viewmodel.OvertimeViewModel
 import com.timewgui.viewmodel.TagViewModel
+import com.timewgui.viewmodel.TaskViewModel
 import com.timewgui.viewmodel.TimelineViewModel
 import com.timewgui.viewmodel.TimerViewModel
 import com.timewgui.viewmodel.ViewMode
@@ -91,6 +99,7 @@ fun DashboardScreen(
     timelineViewModel: TimelineViewModel,
     tagViewModel: TagViewModel,
     overtimeViewModel: OvertimeViewModel,
+    taskViewModel: TaskViewModel,
     appState: AppState,
     onStartTimer: () -> Unit,
     onContinueInterval: (Interval) -> Unit,
@@ -147,11 +156,29 @@ fun DashboardScreen(
         if (added != null && pendingGap == null && addedFocus.requestSoon()) added = null
     }
 
+    val scope = rememberCoroutineScope()
+    val list = rememberLazyListState()
+    val quickAdd = remember(taskViewModel) { QuickAdd(taskViewModel, scope) }
+    val taskHost = rememberTaskListHost(taskViewModel, timerViewModel, list, quickAdd.focus)
+    var showLeftDialog by remember { mutableStateOf(false) }
+    val runningTaskId = taskViewModel.runningTask(timerViewModel.activeInterval?.tags.orEmpty())?.id
+    val todaysTasks = remember(taskViewModel.tasks, today, runningTaskId) { todaysTasks(taskViewModel.tasks, today, runningTaskId) }
+    val leftTasks = remember(taskViewModel.tasks, today, runningTaskId) { leftFromEarlier(taskViewModel.tasks, today, runningTaskId) }
+    taskHost.Show(
+        rows = todaysTasks,
+        groups = remember(todaysTasks) { listOf(todaysTasks.filter { it.isOpen }) },
+        today = today,
+        runningId = runningTaskId,
+        leavesOnUnplan = true,
+        leavesOnMove = { it == TaskStatus.ARCHIVED }
+    )
+
     BoxWithConstraints(modifier.fillMaxSize().background(colors.bgPrimary)) {
         // In a low window the landscape must not push today out of view
         val bannerHeight = if (maxHeight < 620.dp) TimewDimensions.bannerHeightCompact else TimewDimensions.bannerHeight
         LazyColumn(
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier.fillMaxSize().onGloballyPositioned(taskHost.reorder::placeList),
+            state = list,
             contentPadding = PaddingValues(bottom = 20.dp)
         ) {
             if (appState.theme.hasBanner) {
@@ -175,6 +202,7 @@ fun DashboardScreen(
                             overtimeViewModel.refresh()
                         }
                     }
+                    UnreadableTasksNotice(taskViewModel, Modifier.padding(bottom = 12.dp))
                     if (appState.overtimeEnabled) {
                         BalanceSection(
                             overtimeViewModel = overtimeViewModel,
@@ -201,16 +229,36 @@ fun DashboardScreen(
                         onGapClicked = ::offerGap,
                         startHour = hours.first,
                         endHour = hours.last,
-                        modifier = Modifier.padding(top = 16.dp, bottom = 16.dp)
+                        modifier = Modifier.padding(top = 16.dp)
                     )
-                    SegmentedChoice(
-                        options = Period.entries,
-                        selected = period,
-                        onSelect = { period = it },
-                        label = { it.label },
-                        modifier = Modifier.padding(top = if (loaded) 0.dp else 16.dp, bottom = 10.dp)
-                    )
+                    Spacer(Modifier.height(20.dp))
                 }
+            }
+            todayList(
+                host = taskHost,
+                tasks = todaysTasks,
+                left = leftTasks,
+                quickAdd = quickAdd,
+                defaultTags = appState.defaultContextTags,
+                tagColor = tagViewModel::getColorForTag,
+                onAddLeft = {
+                    taskViewModel.plan(leftTasks.map { it.id }.toSet(), today)
+                    scope.focusOn(quickAdd)
+                },
+                onChooseLeft = { showLeftDialog = true },
+                onDismissLeft = {
+                    taskViewModel.plan(leftTasks.map { it.id }.toSet(), null)
+                    scope.focusOn(quickAdd)
+                }
+            )
+            item {
+                SegmentedChoice(
+                    options = Period.entries,
+                    selected = period,
+                    onSelect = { period = it },
+                    label = { it.label },
+                    modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 24.dp, bottom = 10.dp)
+                )
             }
             if (rows.isEmpty() || !loaded) {
                 item {
@@ -252,6 +300,20 @@ fun DashboardScreen(
                 }
             }
         }
+    }
+
+    taskHost.Dialogs(appState.defaultContextTags, tagViewModel.activeTags)
+
+    if (showLeftDialog) {
+        LeftTasksDialog(
+            tasks = leftTasks,
+            onConfirm = { chosen, others ->
+                taskViewModel.chooseLeft(chosen, others, today)
+                showLeftDialog = false
+                scope.focusOn(quickAdd)
+            },
+            onDismiss = { showLeftDialog = false }
+        )
     }
 
     if (showUnreviewedDialog && overtimeViewModel.unreviewedDays.isNotEmpty()) {

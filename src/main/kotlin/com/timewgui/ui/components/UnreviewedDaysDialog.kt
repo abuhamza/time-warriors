@@ -87,7 +87,7 @@ fun UnreviewedDaysDialog(
 }
 
 @Composable
-private fun DayCheckRow(text: String, checked: Boolean, modifier: Modifier = Modifier, onChange: (Boolean) -> Unit) {
+internal fun DayCheckRow(text: String, checked: Boolean, modifier: Modifier = Modifier, onChange: (Boolean) -> Unit) {
     val colors = LocalTimewColors.current
     val interactionSource = remember { MutableInteractionSource() }
     val focused by interactionSource.collectIsFocusedAsState()
@@ -115,6 +115,6 @@ private fun DayCheckRow(text: String, checked: Boolean, modifier: Modifier = Mod
                 uncheckedColor = colors.textSecondary,
             ),
         )
-        Text(text = "  $text", style = MaterialTheme.typography.bodyMedium, color = colors.textPrimary)
+        SingleLine("  $text", colors.textPrimary)
     }
 }

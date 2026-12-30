@@ -40,12 +40,12 @@ import com.timewgui.ui.theme.TimewDimensions
 
 /** One row's part of a card, so that the rows can be lazy items of the page and still look like one table. */
 @Composable
-fun TableSheet(first: Boolean, last: Boolean, content: @Composable () -> Unit) {
+fun TableSheet(first: Boolean, last: Boolean, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     val colors = LocalTimewColors.current
     val top = if (first) TimewDimensions.borderRadiusCard else 0.dp
     val bottom = if (last) TimewDimensions.borderRadiusCard else 0.dp
     Column(
-        Modifier
+        modifier
             .fillMaxWidth()
             .padding(horizontal = 20.dp)
             .clip(RoundedCornerShape(top, top, bottom, bottom))

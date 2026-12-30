@@ -1,6 +1,5 @@
 package com.timewgui.ui.screens
 
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -8,57 +7,38 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.key.key
-import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import com.timewgui.domain.model.Task
 import com.timewgui.domain.model.TaskStatus
 import com.timewgui.ui.components.ButtonKind
 import com.timewgui.ui.components.EmptyState
-import com.timewgui.ui.components.Notice
 import com.timewgui.ui.components.ScreenHeader
 import com.timewgui.ui.components.SegmentedChoice
 import com.timewgui.ui.components.StaleNotice
 import com.timewgui.ui.components.TableSheet
 import com.timewgui.ui.components.TimewButton
 import com.timewgui.ui.components.TimewIcons
-import com.timewgui.ui.components.rememberMinute
 import com.timewgui.ui.components.rememberToday
-import com.timewgui.ui.components.requestSoon
 import com.timewgui.ui.theme.LocalTimewColors
 import com.timewgui.viewmodel.AppState
 import com.timewgui.viewmodel.TagViewModel
 import com.timewgui.viewmodel.TaskViewModel
 import com.timewgui.viewmodel.TimerViewModel
-import kotlin.time.Clock
-import kotlin.time.Duration.Companion.seconds
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
-import kotlinx.datetime.TimeZone
-import kotlinx.datetime.todayIn
-
-/** The one dialog that can be open. */
-private sealed interface OpenDialog {
-    data object Create : OpenDialog
-    data class Edit(val task: Task) : OpenDialog
-    data class Delete(val task: Task) : OpenDialog
-}
 
 @Composable
 fun TasksScreen(
@@ -73,62 +53,42 @@ fun TasksScreen(
 ) {
     val colors = LocalTimewColors.current
     var filter by remember { mutableStateOf(TaskFilter.ALL) }
-    var dialog by remember { mutableStateOf<OpenDialog?>(null) }
-    // Take the focus from a row that is gone: the menu of the row next to it, or else the button above the list
-    var focusNext by remember { mutableStateOf<String?>(null) }
-    val nextFocus = remember { FocusRequester() }
+    val list = rememberLazyListState()
     val createFocus = remember { FocusRequester() }
-    // Also what was changed in the terminal
-    val minute by rememberMinute(timerViewModel)
-    val isFocused = LocalWindowInfo.current.isWindowFocused
-    val scope = rememberCoroutineScope()
+    val host = rememberTaskListHost(taskViewModel, timerViewModel, list, createFocus)
     val today = rememberToday()
 
     LaunchedEffect(createRequested) {
         if (!createRequested) return@LaunchedEffect
-        if (dialog == null) dialog = OpenDialog.Create
+        if (host.dialog == null) host.dialog = OpenDialog.Create
         onCreateShown()
     }
-    LaunchedEffect(today) { taskViewModel.generateInstancesForToday() }
-    LaunchedEffect(timerViewModel.activeInterval, minute, isFocused, taskViewModel.tasks) { taskViewModel.refreshTimeAggregation() }
 
     val runningTask = taskViewModel.runningTask(timerViewModel.activeInterval?.tags.orEmpty())
     val sections = remember(taskViewModel.tasks, filter) { taskSections(taskViewModel.tasks, filter) }
-    val rows by rememberUpdatedState(sections.flatMap { it.tasks })
-    fun focusNextTo(task: Task) {
-        val index = rows.indexOfFirst { it.id == task.id }
-        focusNext = (rows.getOrNull(index + 1) ?: rows.getOrNull(index - 1))?.id
-        scope.launch { if (focusNext == null || !nextFocus.requestSoon()) createFocus.requestSoon() }
-    }
-    val actions = remember(taskViewModel, timerViewModel) {
-        TaskActions(
-            onEdit = { dialog = OpenDialog.Edit(it) },
-            onDelete = { dialog = OpenDialog.Delete(it) },
-            onMove = { task, status ->
-                if (status == TaskStatus.ARCHIVED || filter != TaskFilter.ALL) focusNextTo(task)
-                taskViewModel.updateStatus(task.id, status)
-            },
-            onStart = { taskViewModel.startTimerForTask(it, timerViewModel) },
-            onStop = timerViewModel::stopTimer
-        )
-    }
+    host.Show(
+        rows = remember(sections) { sections.flatMap { it.tasks } },
+        groups = remember(sections) { sections.filter { it.canBeSorted }.map { it.tasks } },
+        today = today,
+        runningId = runningTask?.id,
+        leavesOnUnplan = false,
+        leavesOnMove = { it == TaskStatus.ARCHIVED || filter != TaskFilter.ALL }
+    )
 
     LazyColumn(
         modifier = modifier
             .fillMaxSize()
-            .background(colors.bgPrimary),
+            .background(colors.bgPrimary)
+            .onGloballyPositioned(host.reorder::placeList),
+        state = list,
         contentPadding = PaddingValues(bottom = 20.dp)
     ) {
         item(key = "header") {
             Column(Modifier.padding(horizontal = 20.dp).padding(top = 16.dp, bottom = 4.dp)) {
                 ScreenHeader("Tasks", Modifier.padding(bottom = 8.dp)) {
-                    TimewButton("New task", { dialog = OpenDialog.Create }, Modifier.focusRequester(createFocus), kind = ButtonKind.PRIMARY, icon = TimewIcons.Add)
+                    TimewButton("New task", { host.dialog = OpenDialog.Create }, Modifier.focusRequester(createFocus), kind = ButtonKind.PRIMARY, icon = TimewIcons.Add)
                 }
-                taskViewModel.unreadableFile?.let {
-                    Column(Modifier.padding(bottom = 12.dp)) {
-                        Notice(TimewIcons.Warning, colors.destructive, "Your tasks couldn't be read when the app started. The file was kept as $it.")
-                    }
-                }
+                UnreadableTasksNotice(taskViewModel, Modifier.padding(bottom = 12.dp))
                 if (taskViewModel.timesFailed) {
                     StaleNotice(Modifier.padding(bottom = 12.dp), "Couldn't refresh. The times may be out of date.", taskViewModel::refreshTimeAggregation)
                 }
@@ -154,52 +114,12 @@ fun TasksScreen(
                 )
             }
             itemsIndexed(section.tasks, key = { _, task -> task.id }) { index, task ->
-                TableSheet(first = index == 0, last = index == section.tasks.lastIndex) {
-                    TaskRow(
-                        task = task,
-                        today = today,
-                        tracked = taskViewModel.timePerTask[task.id],
-                        running = task.id == runningTask?.id,
-                        tagColor = tagViewModel::getColorForTag,
-                        actions = actions,
-                        menuModifier = if (task.id == focusNext) Modifier.focusRequester(nextFocus) else Modifier
-                    )
-                }
+                host.Row(task, first = index == 0, last = index == section.tasks.lastIndex, tagViewModel::getColorForTag)
             }
         }
     }
 
-    when (val open = dialog) {
-        null -> {}
-        OpenDialog.Create -> TaskDialog(
-            task = null,
-            defaultTags = appState.defaultContextTags,
-            suggestedTags = tagViewModel.activeTags,
-            onSave = {
-                taskViewModel.createTask(it.title, it.contextTags, it.note, it.rule).onSuccess { dialog = null }
-            },
-            onDismiss = { dialog = null }
-        )
-        is OpenDialog.Edit -> TaskDialog(
-            task = open.task,
-            defaultTags = emptyList(),
-            suggestedTags = tagViewModel.activeTags,
-            onSave = {
-                taskViewModel.updateTask(open.task, it.changesTo(open.task)).onSuccess { dialog = null }
-            },
-            onDismiss = { dialog = null }
-        )
-        is OpenDialog.Delete -> DeleteTaskDialog(
-            task = open.task,
-            tracked = taskViewModel.timePerTask[open.task.id],
-            onConfirm = {
-                focusNextTo(open.task)
-                taskViewModel.deleteTask(open.task.id)
-                dialog = null
-            },
-            onDismiss = { dialog = null }
-        )
-    }
+    host.Dialogs(appState.defaultContextTags, tagViewModel.activeTags)
 }
 
 private val TaskFilter.emptyText: String

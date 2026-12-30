@@ -5,6 +5,7 @@ import com.timewgui.domain.dateOf
 import com.timewgui.domain.dueDay
 import com.timewgui.domain.isOpen
 import com.timewgui.domain.isOverdue
+import com.timewgui.domain.isPlannable
 import com.timewgui.domain.model.RecurrenceEndType
 import com.timewgui.domain.model.RecurrenceFrequency
 import com.timewgui.domain.model.RecurrenceRule
@@ -30,7 +31,10 @@ internal val TaskStatus.label: String
     }
 
 /** Tasks under one heading. */
-internal data class TaskSection(val filter: TaskFilter, val tasks: List<Task>)
+internal data class TaskSection(val filter: TaskFilter, val tasks: List<Task>) {
+    /** Only open tasks have an order of the user's. */
+    val canBeSorted: Boolean get() = filter == TaskFilter.TODO || filter == TaskFilter.IN_PROGRESS
+}
 
 private fun Task.belongsTo(filter: TaskFilter): Boolean = when (filter) {
     TaskFilter.REPEATING -> recurrenceRule != null
@@ -77,6 +81,26 @@ internal fun Task.dateText(today: LocalDate): String {
         planned == today -> "Planned today"
         else -> "Planned ${formatDay(planned, today.year)}"
     }
+}
+
+/** The same on today's list, where it goes without saying that a task is planned for, repeats or was finished today. */
+internal fun Task.dateTextOnToday(today: LocalDate): String = if (isOpen && (dueDate != null || isOverdue(today))) dateText(today) else ""
+
+/** How the menu of a task changes the day for which it is planned. */
+internal enum class PlanAction(val label: String) {
+    ADD("Add to today"), REMOVE("Remove from today"), CLEAR("Clear planned day")
+}
+
+/** Only what makes a difference. [onListAnyway] has the tasks that are due or running, and so on today's list in any case. */
+internal fun planActions(task: Task, today: LocalDate, onListAnyway: Set<String>): List<PlanAction> {
+    if (!task.isPlannable) return emptyList()
+    val staysAnyway = task.id in onListAnyway
+    val planned = task.plannedDate
+    return listOfNotNull(
+        PlanAction.ADD.takeIf { !staysAnyway && planned != today },
+        PlanAction.REMOVE.takeIf { !staysAnyway && planned == today },
+        PlanAction.CLEAR.takeIf { planned != null && planned > today },
+    )
 }
 
 /** Such as "Mon". The app's texts are English, so this is too. */

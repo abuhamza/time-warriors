@@ -54,6 +54,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
+import com.timewgui.domain.DateEdit
 import com.timewgui.domain.TaskEdit
 import com.timewgui.domain.cleanContextTags
 import com.timewgui.domain.model.RecurrenceEndType
@@ -80,6 +81,7 @@ import java.time.format.TextStyle
 import java.util.Locale
 import kotlin.time.Duration
 import kotlinx.coroutines.launch
+import kotlinx.datetime.LocalDate
 
 /** What the task form was filled with. [status] is null for a repeating task, [rule] for one that doesn't repeat. */
 internal data class TaskInput(
@@ -88,6 +90,7 @@ internal data class TaskInput(
     val note: String,
     val status: TaskStatus?,
     val rule: RecurrenceRule?,
+    val due: LocalDate? = null,
 ) {
     /** Only what differs from [task], so that saving keeps what another program changed since the form was opened. */
     fun changesTo(task: Task) = TaskEdit(
@@ -96,6 +99,7 @@ internal data class TaskInput(
         note = note.takeIf { it != task.note },
         status = status.takeIf { it != task.status },
         rule = rule.takeIf { it != task.recurrenceRule },
+        due = DateEdit(due).takeIf { due != task.dueDate },
     )
 }
 
@@ -115,6 +119,10 @@ internal fun TaskDialog(
     var status by remember { mutableStateOf(task?.status ?: TaskStatus.TODO) }
     var repeats by remember { mutableStateOf(task?.recurrenceRule != null) }
     var repeat by remember { mutableStateOf(task?.recurrenceRule?.let(::RepeatInput) ?: RepeatInput()) }
+    // A single day of a repeating task is due on that day
+    val hasDue = task?.recurrenceTemplateId == null && !repeats
+    var due by remember { mutableStateOf(task?.dueDate?.let(::formatDayInput).orEmpty()) }
+    val parsedDue = if (due.isBlank()) null else parseDay(due)
     var failure by remember { mutableStateOf<String?>(null) }
     var saving by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
@@ -129,17 +137,17 @@ internal fun TaskDialog(
         }
     }
 
-    LaunchedEffect(title, tags, pendingTag, note, status, repeats, repeat) { failure = null }
+    LaunchedEffect(title, tags, pendingTag, note, status, repeats, repeat, due) { failure = null }
 
     val rule = if (repeats) repeat.toRule() else null
-    val valid = title.isNotBlank() && (!repeats || rule != null)
+    val valid = title.isNotBlank() && (!repeats || rule != null) && (!hasDue || parsedDue !is Parsed.Invalid)
 
     fun save() {
         if (!valid || saving) return
         saving = true
         // A tag that was typed but not confirmed with Enter counts too
         val allTags = cleanContextTags(tags + pendingTag)
-        val input = TaskInput(title.trim(), allTags, note, status.takeIf { !repeats }, rule)
+        val input = TaskInput(title.trim(), allTags, note, status.takeIf { !repeats }, rule, (parsedDue as? Parsed.Valid)?.value?.takeIf { hasDue })
         scope.launch {
             failure = onSave(input).exceptionOrNull()?.message
             saving = false
@@ -186,6 +194,7 @@ internal fun TaskDialog(
                     SegmentedChoice(TaskStatus.entries, status, onSelect = { status = it }, label = { it.label })
                 }
             }
+            if (hasDue) DueField(due, parsedDue, onChange = { due = it }, onSubmit = ::save)
             NoteField(note, onChange = { note = it })
             if (task == null) CheckRow("Repeating task", repeats) { repeats = it }
             if (repeats) RepeatFields(repeat, onChange = { repeat = it }, onSubmit = ::save)
@@ -200,6 +209,26 @@ private fun Labelled(label: String, content: @Composable () -> Unit) {
         Text(label, style = MaterialTheme.typography.labelMedium, color = LocalTimewColors.current.textSecondary)
         content()
     }
+}
+
+@Composable
+private fun DueField(text: String, parsed: Parsed<LocalDate>?, onChange: (String) -> Unit, onSubmit: () -> Unit) {
+    val error = (parsed as? Parsed.Invalid)?.reason
+    OutlinedTextField(
+        value = text,
+        onValueChange = onChange,
+        label = { Text("Due (optional)") },
+        trailingIcon = {
+            DatePickerButton("Pick the due date", (parsed as? Parsed.Valid)?.value, onPick = { onChange(formatDayInput(it)) })
+        },
+        isError = error != null,
+        supportingText = error?.let { { Text(it) } },
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+        keyboardActions = KeyboardActions(onDone = { onSubmit() }),
+        modifier = Modifier.width(280.dp).fieldName("Due", error),
+        colors = timewFieldColors(onCard = false),
+    )
 }
 
 @Composable
