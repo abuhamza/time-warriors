@@ -2,6 +2,8 @@ package com.timewgui.ui.screens
 
 import com.timewgui.domain.RecurrenceEngine
 import com.timewgui.domain.dateOf
+import com.timewgui.domain.dueDay
+import com.timewgui.domain.isOpen
 import com.timewgui.domain.isOverdue
 import com.timewgui.domain.model.RecurrenceEndType
 import com.timewgui.domain.model.RecurrenceFrequency
@@ -39,8 +41,8 @@ private fun Task.belongsTo(filter: TaskFilter): Boolean = when (filter) {
     TaskFilter.ARCHIVED -> recurrenceRule == null && status == TaskStatus.ARCHIVED
 }
 
-/** The sections to show for [filter], without empty ones. The running task and overdue tasks come first in theirs. */
-internal fun taskSections(tasks: List<Task>, filter: TaskFilter, today: LocalDate, runningId: String?): List<TaskSection> {
+/** The sections to show for [filter], without empty ones. Open tasks stay in the order of the list, which is the user's. */
+internal fun taskSections(tasks: List<Task>, filter: TaskFilter): List<TaskSection> {
     val shown = if (filter == TaskFilter.ALL) listOf(TaskFilter.IN_PROGRESS, TaskFilter.TODO, TaskFilter.DONE) else listOf(filter)
     return shown.map { section ->
         val members = tasks.filter { it.belongsTo(section) }
@@ -49,21 +51,31 @@ internal fun taskSections(tasks: List<Task>, filter: TaskFilter, today: LocalDat
             when (section) {
                 TaskFilter.DONE -> members.sortedByDescending { it.completedAt ?: 0L }
                 TaskFilter.ARCHIVED -> members.sortedByDescending { it.createdAt }
-                else -> members.sortedWith(compareBy({ it.id != runningId }, { !it.isOverdue(today) }))
+                else -> members
             }
         )
     }.filter { it.tasks.isNotEmpty() }
 }
 
-/** What the date column says about the task, empty if it has no date. */
+/** What the date column says about the task, empty if there is nothing to say. */
 internal fun Task.dateText(today: LocalDate): String {
     if (status == TaskStatus.DONE) return completedAt?.let { formatDay(dateOf(it), today.year) }.orEmpty()
-    val date = scheduledDate?.let(::dateOf) ?: return ""
-    val day = formatDay(date, today.year)
+    val due = dueDay
+    val planned = plannedDate
     return when {
-        isOverdue(today) -> "Overdue, $day"
-        date == today -> "Today"
-        else -> day
+        due != null -> {
+            val day = formatDay(due, today.year)
+            when {
+                isOverdue(today) -> "Overdue, $day"
+                // A single day of a repeating task is that day's by nature
+                dueDate == null -> if (due == today) "Today" else day
+                due == today -> "Due today"
+                else -> "Due $day"
+            }
+        }
+        !isOpen || planned == null || planned < today -> ""
+        planned == today -> "Planned today"
+        else -> "Planned ${formatDay(planned, today.year)}"
     }
 }
 

@@ -8,6 +8,7 @@ import com.timewgui.domain.model.RecurrenceRule
 import com.timewgui.domain.model.Task
 import com.timewgui.domain.model.TaskStatus
 import kotlinx.datetime.LocalDate
+import kotlinx.datetime.Month
 import kotlinx.datetime.toJavaLocalDate
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -26,8 +27,8 @@ class TaskListTest {
 
     private val template = Task("daily", "daily", "task:daily", createdAt = 0, recurrenceRule = RecurrenceRule(RecurrenceFrequency.DAILY))
 
-    private fun ids(tasks: List<Task>, filter: TaskFilter, runningId: String? = null) =
-        taskSections(tasks, filter, today, runningId).associate { section -> section.filter to section.tasks.map { it.id } }
+    private fun ids(tasks: List<Task>, filter: TaskFilter) =
+        taskSections(tasks, filter).associate { section -> section.filter to section.tasks.map { it.id } }
 
     @Test
     fun `all shows the states in order without empty, archived and repeating ones`() {
@@ -40,10 +41,10 @@ class TaskListTest {
     }
 
     @Test
-    fun `the running task and then overdue ones come first`() {
-        val tasks = listOf(task("a"), task("late", scheduled = thursday), task("running"))
+    fun `open tasks keep the order of the list, also overdue ones`() {
+        val tasks = listOf(task("b"), task("late", scheduled = thursday), task("a"))
 
-        assertEquals(listOf("running", "late", "a"), ids(tasks, TaskFilter.TODO, runningId = "running")[TaskFilter.TODO])
+        assertEquals(listOf("b", "late", "a"), ids(tasks, TaskFilter.TODO)[TaskFilter.TODO])
     }
 
     @Test
@@ -60,6 +61,22 @@ class TaskListTest {
         assertEquals("Sat 26 Dec", task("a", TaskStatus.DONE, scheduled = thursday, completed = today).dateText(today))
         assertEquals("Thu 24 Dec", task("a", TaskStatus.ARCHIVED, scheduled = thursday).dateText(today))
         assertEquals("", task("a").dateText(today))
+    }
+
+    @Test
+    fun `due and planned days are told apart in words`() {
+        fun text(planned: LocalDate? = null, due: LocalDate? = null, status: TaskStatus = TaskStatus.TODO) =
+            task("a", status, completed = today.takeIf { status == TaskStatus.DONE }).copy(plannedDate = planned, dueDate = due).dateText(today)
+        val sunday = LocalDate(2026, Month.DECEMBER, 27)
+
+        assertEquals("Overdue, Thu 24 Dec", text(due = thursday))
+        assertEquals("Due today", text(due = today))
+        assertEquals("Due Sun 27 Dec", text(planned = today, due = sunday))
+        assertEquals("Planned today", text(planned = today))
+        assertEquals("Planned Sun 27 Dec", text(planned = sunday))
+        assertEquals("", text(planned = thursday), "over, so it says nothing any more")
+        assertEquals("Sat 26 Dec", text(planned = today, due = thursday, status = TaskStatus.DONE))
+        assertEquals("Due Thu 24 Dec", text(due = thursday, status = TaskStatus.ARCHIVED))
     }
 
     @Test

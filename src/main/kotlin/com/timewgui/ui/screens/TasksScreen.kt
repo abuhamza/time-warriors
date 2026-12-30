@@ -93,9 +93,7 @@ fun TasksScreen(
     LaunchedEffect(timerViewModel.activeInterval, minute, isFocused, taskViewModel.tasks) { taskViewModel.refreshTimeAggregation() }
 
     val runningTask = taskViewModel.runningTask(timerViewModel.activeInterval?.tags.orEmpty())
-    val sections = remember(taskViewModel.tasks, filter, today, runningTask?.id) {
-        taskSections(taskViewModel.tasks, filter, today, runningTask?.id)
-    }
+    val sections = remember(taskViewModel.tasks, filter) { taskSections(taskViewModel.tasks, filter) }
     val rows by rememberUpdatedState(sections.flatMap { it.tasks })
     fun focusNextTo(task: Task) {
         val index = rows.indexOfFirst { it.id == task.id }
