@@ -4,7 +4,6 @@ import com.timewgui.domain.applyChanges
 import com.timewgui.domain.cli.TimewException
 import com.timewgui.domain.cli.TimewTimeoutException
 import com.timewgui.domain.dateOf
-import com.timewgui.domain.isPlannable
 import com.timewgui.domain.model.Interval
 import com.timewgui.domain.model.Task
 import com.timewgui.domain.model.TaskStatus
@@ -115,9 +114,8 @@ private suspend fun ToolContext.startTimer(input: ToolInput): JsonObject {
 
     // Only now, as in the app. The timer runs in any case, and an error would make the AI start it again.
     val task = work.task
-    val moved = if (task != null && task.isPlannable && (task.status == TaskStatus.TODO || task.plannedDate != time.today)) {
-        tasks.change { it.withStarted(task.id, time.now.toEpochMilliseconds(), time.today) }
-    } else null
+    fun List<Task>.started(id: String) = withStarted(id, time.now.toEpochMilliseconds(), time.today)
+    val moved = if (task != null && listOf(task).started(task.id) != listOf(task)) tasks.change { it.started(task.id) } else null
     val stored = if (moved?.isSuccess == true) moved else readTasks()
     val shown = stored.getOrDefault(listOfNotNull(work.task))
     return buildJsonObject {

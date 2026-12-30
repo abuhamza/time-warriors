@@ -98,9 +98,12 @@ internal class ReorderState(private val list: LazyListState) {
     private var groups: List<List<Any>> by mutableStateOf(emptyList())
     private var listTop = 0f
 
-    /** Of the dragged row, from the top of the list. */
-    private var center by mutableFloatStateOf(0f)
+    /** From the top of the list. */
     private var pointer by mutableFloatStateOf(0f)
+
+    /** How far the pointer was from the middle of the dragged row when it took it. */
+    private var grip = 0f
+    private val center get() = pointer + grip
 
     /** The key of the row that is dragged, or was just dropped and isn't in its new place yet. */
     var dragged: Any? by mutableStateOf(null)
@@ -131,22 +134,20 @@ internal class ReorderState(private val list: LazyListState) {
         awayMiddle = coordinates.positionInRoot().y - listTop + coordinates.size.height / 2f
     }
 
-    /** Returns how far the pointer is from the middle of the row, or null if the row can't be dragged now. */
-    fun start(key: Any, pointerInRoot: Float): Float? {
-        if (dragged != null) return null
-        val row = visibleRows(listOf(key)).singleOrNull() ?: return null
-        val middle = (row.top + row.bottom) / 2
+    /** Returns whether the row can be dragged now. */
+    fun start(key: Any, pointerInRoot: Float): Boolean {
+        if (dragged != null) return false
+        val row = visibleRows(listOf(key)).singleOrNull() ?: return false
         draggedHeight = row.bottom - row.top
-        val grip = middle - (pointerInRoot - listTop)
-        drag(pointerInRoot, grip)
+        drag(pointerInRoot)
+        grip = (row.top + row.bottom) / 2 - pointer
         isReleased = false
         dragged = key
-        return grip
+        return true
     }
 
-    fun drag(pointerInRoot: Float, grip: Float) {
+    fun drag(pointerInRoot: Float) {
         pointer = pointerInRoot - listTop
-        center = pointer + grip
     }
 
     fun cancel() {
@@ -206,13 +207,15 @@ internal class ReorderState(private val list: LazyListState) {
 @Composable
 internal fun Modifier.reorderRow(state: ReorderState, key: Any): Modifier {
     val colors = LocalTimewColors.current
-    return zIndex(if (state.dragged == key) 1f else 0f)
-        .then(if (state.dragged == key) Modifier.onGloballyPositioned(state::placeDragged) else Modifier)
+    // So that a drag only recomposes its own row
+    val isDragged by remember(state, key) { derivedStateOf { state.dragged == key } }
+    return zIndex(if (isDragged) 1f else 0f)
+        .then(if (isDragged) Modifier.onGloballyPositioned(state::placeDragged) else Modifier)
         .graphicsLayer { translationY = state.shiftOf(key) }
         .drawWithContent {
             drawContent()
             val inset = 20.dp.toPx() // Of the table from the edge of the page
-            if (state.dragged == key) drawRoundRect(
+            if (isDragged) drawRoundRect(
                 colors.textOnCardPrimary, Offset(inset, 0f), Size(size.width - 2 * inset, size.height),
                 CornerRadius(TimewDimensions.borderRadiusControl.toPx()), Stroke(2.dp.toPx())
             )
@@ -229,6 +232,7 @@ internal fun DragHandle(state: ReorderState, key: Any, onDrop: (Drop) -> Unit) {
     val focus = remember { FocusRequester() }
     var reachable by remember { mutableStateOf(false) }
     var focused by remember { mutableStateOf(false) }
+    val isDragged by remember(state, key) { derivedStateOf { state.dragged == key } }
     val currentOnDrop by rememberUpdatedState(onDrop)
     // Keeps the row, and with it this gesture, when the list is scrolled away from it
     val container by rememberUpdatedState(LocalPinnableContainer.current)
@@ -237,7 +241,7 @@ internal fun DragHandle(state: ReorderState, key: Any, onDrop: (Drop) -> Unit) {
         contentAlignment = Alignment.Center,
         modifier = Modifier
             .size(20.dp, 32.dp)
-            .focusRing(focused && state.dragged != key, color = colors.textOnCardPrimary)
+            .focusRing(focused && !isDragged, color = colors.textOnCardPrimary)
             .onGloballyPositioned { coordinates[0] = it }
             .pointerHoverIcon(MoveIcon)
             .pointerInput(state, key) {
@@ -246,7 +250,7 @@ internal fun DragHandle(state: ReorderState, key: Any, onDrop: (Drop) -> Unit) {
                     val down = awaitFirstDown()
                     down.consume()
                     val startY = inRoot(down.position)
-                    var grip: Float? = null
+                    var dragging = false
                     val pinned = container?.pin()
                     try {
                         while (true) {
@@ -255,21 +259,22 @@ internal fun DragHandle(state: ReorderState, key: Any, onDrop: (Drop) -> Unit) {
                             change.consume()
                             if (!change.pressed) {
                                 // The drag is gone if Escape cancelled it
-                                if (grip != null && state.dragged == key) state.release()?.let(currentOnDrop)
-                                grip = null
+                                if (dragging && state.dragged == key) state.release()?.let(currentOnDrop)
+                                dragging = false
                                 break
                             }
                             val y = inRoot(change.position)
-                            if (grip == null) {
+                            if (!dragging) {
                                 if (abs(y - startY) < DragSlop.toPx()) continue
-                                grip = state.start(key, y) ?: break
+                                dragging = state.start(key, y)
+                                if (!dragging) break
                                 reachable = true
                                 focus.requestFocus()
                             }
-                            if (state.dragged == key) state.drag(y, grip)
+                            if (state.dragged == key) state.drag(y)
                         }
                     } finally {
-                        if (grip != null) state.cancel()
+                        if (dragging) state.cancel()
                         pinned?.release()
                     }
                 }

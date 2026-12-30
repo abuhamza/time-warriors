@@ -10,7 +10,6 @@ import com.timewgui.domain.model.Task
 import com.timewgui.domain.model.TaskStatus
 import com.timewgui.domain.repository.FileStamp
 import com.timewgui.domain.repository.TaskRepository
-import com.timewgui.domain.isPlannable
 import com.timewgui.domain.runningTask
 import com.timewgui.domain.timeByTask
 import com.timewgui.domain.timerTags
@@ -75,6 +74,9 @@ class TaskViewModel(
     private var isStarting = false
     private var lastStartedTaskId: String? by mutableStateOf(null)
 
+    /** For a running timer without a task: another program may have started it for a new one that isn't read yet. */
+    private var noticeOnceRead: (() -> Unit)? = null
+
     /** Of the file that [tasks] were read from. */
     private var shownStamp: FileStamp? = null
 
@@ -114,6 +116,7 @@ class TaskViewModel(
         result
             .onSuccess {
                 show(it, stamp)
+                noticeOnceRead?.invoke()
                 generateInstancesForToday()
             }
             .onFailure { e ->
@@ -174,9 +177,11 @@ class TaskViewModel(
      */
     fun noticeRunning(activeTags: List<String>, today: kotlinx.datetime.LocalDate) {
         if (tasks.none { it.id == lastStartedTaskId && it.tag in activeTags }) lastStartedTaskId = null
-        val task = runningTask(activeTags) ?: return
-        if (!task.isPlannable || (task.status == TaskStatus.IN_PROGRESS && task.plannedDate == today)) return
-        launchChange { it.withStarted(task.id, System.currentTimeMillis(), today) }
+        val task = runningTask(activeTags)
+        noticeOnceRead = if (task == null && activeTags.isNotEmpty()) ({ noticeRunning(activeTags, today) }) else null
+        if (task == null) return
+        val now = System.currentTimeMillis()
+        if (tasks.withStarted(task.id, now, today) != tasks) launchChange { it.withStarted(task.id, now, today) }
     }
 
     /** Deletes a task, and with a repeating one also its task for today. */

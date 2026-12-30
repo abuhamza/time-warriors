@@ -110,6 +110,15 @@ class TaskViewModelTest {
 
     private fun stored() = TaskRepository().read().getOrThrow()
 
+    /** For what a real process has to answer first. */
+    private fun TestScope.awaitUntil(condition: () -> Boolean) {
+        val deadline = System.nanoTime() + 10.seconds.inWholeNanoseconds
+        while (!condition() && System.nanoTime() < deadline) {
+            Thread.sleep(10)
+            runCurrent()
+        }
+    }
+
     private fun TestScope.nextPoll() {
         advanceTimeBy(10.seconds)
         runCurrent()
@@ -401,11 +410,7 @@ class TaskViewModelTest {
         }
         fun awaitStatus(id: String, status: TaskStatus) {
             started.createNewFile()
-            val deadline = System.nanoTime() + 10.seconds.inWholeNanoseconds
-            while (vm.runningTask(listOf("task:0", "task:1", "task:2"))?.id != id && System.nanoTime() < deadline) {
-                Thread.sleep(10)
-                runCurrent()
-            }
+            awaitUntil { vm.runningTask(listOf("task:0", "task:1", "task:2"))?.id == id }
             assertEquals(status, vm.tasks.single { it.id == id }.status)
         }
 
@@ -491,6 +496,23 @@ class TaskViewModelTest {
     }
 
     @Test
+    fun `a running task joins today once the file has it`() = test {
+        val vm = viewModel()
+        vm.noticeRunning(listOf("task:a"), today)
+        otherProgram { listOf(task("a")) }
+
+        nextPoll()
+        assertEquals(TaskStatus.IN_PROGRESS to today, stored().single().run { status to plannedDate })
+
+        // Only once: what the user does with it while it runs stays
+        vm.plan(setOf("a"), null)
+        runCurrent()
+        otherProgram { it + task("b") }
+        nextPoll()
+        assertEquals(listOf(null, null), stored().map { it.plannedDate })
+    }
+
+    @Test
     fun `the day of a repeating task that was started before is forgotten when its timer ends`() = test {
         fun standup(id: String, daysAgo: Int) = task(id).copy(
             tag = "task:standup", recurrenceTemplateId = "standup",
@@ -500,11 +522,7 @@ class TaskViewModelTest {
         val vm = viewModel(timewCli = ScriptedTimew(home, "exit 0").cli())
         val tags = listOf("task:standup")
         vm.startTimerForTask(vm.tasks.first(), TimerViewModel(stubCli).also { cancelAll += it::cancel })
-        val deadline = System.nanoTime() + 10.seconds.inWholeNanoseconds
-        while (vm.tasks.first().status != TaskStatus.IN_PROGRESS && System.nanoTime() < deadline) {
-            Thread.sleep(10)
-            runCurrent()
-        }
+        awaitUntil { vm.tasks.first().status == TaskStatus.IN_PROGRESS }
         vm.noticeRunning(tags, today)
         assertEquals("yesterday", vm.runningTask(tags)?.id)
         vm.updateStatus("yesterday", TaskStatus.DONE)

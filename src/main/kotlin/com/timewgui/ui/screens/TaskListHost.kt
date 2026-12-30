@@ -119,8 +119,12 @@ internal class TaskListHost(
         // Also what was changed in the terminal
         val minute by rememberMinute(timerViewModel)
         val isFocused = LocalWindowInfo.current.isWindowFocused
-        LaunchedEffect(today) { taskViewModel.generateInstancesForToday() }
-        LaunchedEffect(timerViewModel.activeInterval, minute, isFocused, taskViewModel.tasks) { taskViewModel.refreshTimeAggregation() }
+        // Of the tasks only what decides which time is theirs, as each refresh reads all entries
+        val owners = remember(taskViewModel.tasks) { taskViewModel.tasks.map { listOf(it.id, it.tag, it.recurrenceTemplateId, it.scheduledDate) } }
+        val isEmpty = rows.isEmpty()
+        LaunchedEffect(timerViewModel.activeInterval, minute, isFocused, owners, isEmpty) {
+            if (!isEmpty) taskViewModel.refreshTimeAggregation()
+        }
     }
 
     @Composable

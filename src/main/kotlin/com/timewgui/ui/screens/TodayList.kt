@@ -51,6 +51,10 @@ internal class QuickAdd(private val taskViewModel: TaskViewModel, private val sc
         private set
     private var isSaving = false
 
+    fun takeFocus() {
+        scope.launch { focus.requestSoon() }
+    }
+
     fun type(new: String) {
         text = new
         failure = null
@@ -150,14 +154,13 @@ private fun LeftRow(count: Int, onAdd: () -> Unit, onChoose: () -> Unit, onDismi
 
 /** Lets the user pick which of the [tasks] left from earlier to plan for today. All are ticked at first. */
 @Composable
-internal fun LeftTasksDialog(tasks: List<Task>, onConfirm: (chosen: Set<String>, others: Set<String>) -> Unit, onDismiss: () -> Unit) {
+internal fun LeftTasksDialog(tasks: List<Task>, onConfirm: (chosen: Set<String>) -> Unit, onDismiss: () -> Unit) {
     var skipped by remember { mutableStateOf(emptySet<String>()) }
-    val ids = tasks.map { it.id }.toSet()
-    val chosen = ids - skipped
+    val chosen = tasks.map { it.id }.toSet() - skipped
     TimewDialog(
         title = "Left from earlier",
         confirmText = if (chosen.isEmpty()) "Add none" else "Add ${chosen.size} to today",
-        onConfirm = { onConfirm(chosen, ids - chosen) },
+        onConfirm = { onConfirm(chosen) },
         onDismiss = onDismiss
     ) {
         Text(
@@ -171,9 +174,4 @@ internal fun LeftTasksDialog(tasks: List<Task>, onConfirm: (chosen: Set<String>,
             }
         }
     }
-}
-
-/** After an action that took its own button away. */
-internal fun CoroutineScope.focusOn(quickAdd: QuickAdd) {
-    launch { quickAdd.focus.requestSoon() }
 }

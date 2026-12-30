@@ -24,13 +24,10 @@ fun todaysTasks(tasks: List<Task>, today: LocalDate, runningId: String?): List<T
  * repeating task was deleted, as its latest day may have gone with it.
  */
 fun onListAnyway(tasks: List<Task>, today: LocalDate, runningId: String?): Set<String> {
-    val latestDays = tasks.filter { it.recurrenceTemplateId != null }.groupingBy { it.recurrenceTemplateId }
-        .fold(0L) { latest, day -> maxOf(latest, day.scheduledDate ?: 0L) }.toMutableMap()
-    val templates = tasks.filter { it.recurrenceRule != null }
-    latestDays.keys.retainAll(templates.map { it.id }.toSet())
-    // The latest day may be deleted by now
-    templates.forEach { template ->
-        template.lastGeneratedDate?.let { latestDays[template.id] = maxOf(it, latestDays[template.id] ?: 0L) }
+    val days = tasks.groupBy { it.recurrenceTemplateId }
+    val latestDays = tasks.filter { it.recurrenceRule != null }.associate { template ->
+        // The latest one may be deleted by now
+        template.id to (days[template.id].orEmpty().map { it.scheduledDate } + template.lastGeneratedDate).filterNotNull().maxOrNull()
     }
     return tasks.filter { task ->
         val isLatest = task.recurrenceTemplateId == null || task.scheduledDate == latestDays[task.recurrenceTemplateId]

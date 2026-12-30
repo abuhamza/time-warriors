@@ -194,6 +194,8 @@ fun main(args: Array<String>) {
     val today = rememberToday()
     LaunchedEffect(timerViewModel.activeInterval?.let { it.start to it.tags }, today) {
         taskViewModel.noticeRunning(timerViewModel.activeInterval?.tags.orEmpty(), today)
+        // Only then, or else a timer that runs over midnight would go to the new day of its repeating task
+        taskViewModel.generateInstancesForToday()
     }
 
     // Show the right elapsed time after the running interval's start was changed on the timeline

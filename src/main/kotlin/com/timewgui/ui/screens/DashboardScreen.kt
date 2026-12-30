@@ -164,6 +164,13 @@ fun DashboardScreen(
     val runningTaskId = taskViewModel.runningTask(timerViewModel.activeInterval?.tags.orEmpty())?.id
     val todaysTasks = remember(taskViewModel.tasks, today, runningTaskId) { todaysTasks(taskViewModel.tasks, today, runningTaskId) }
     val leftTasks = remember(taskViewModel.tasks, today, runningTaskId) { leftFromEarlier(taskViewModel.tasks, today, runningTaskId) }
+    val leftIds = leftTasks.map { it.id }.toSet()
+
+    /** Plans the [chosen] ones for today and the others for no day. The button for it is gone then, so the field gets the focus. */
+    fun chooseLeft(chosen: Set<String>) {
+        taskViewModel.chooseLeft(chosen, leftIds - chosen, today)
+        quickAdd.takeFocus()
+    }
     taskHost.Update(
         rows = todaysTasks,
         groups = remember(todaysTasks) { listOf(todaysTasks.filter { it.isOpen }) },
@@ -241,15 +248,9 @@ fun DashboardScreen(
                 quickAdd = quickAdd,
                 defaultTags = appState.defaultContextTags,
                 tagColor = tagViewModel::getColorForTag,
-                onAddLeft = {
-                    taskViewModel.chooseLeft(chosen = leftTasks.map { it.id }.toSet(), others = emptySet(), today)
-                    scope.focusOn(quickAdd)
-                },
+                onAddLeft = { chooseLeft(leftIds) },
                 onChooseLeft = { showLeftDialog = true },
-                onDismissLeft = {
-                    taskViewModel.chooseLeft(chosen = emptySet(), others = leftTasks.map { it.id }.toSet(), today)
-                    scope.focusOn(quickAdd)
-                }
+                onDismissLeft = { chooseLeft(emptySet()) }
             )
             item {
                 SegmentedChoice(
@@ -307,10 +308,9 @@ fun DashboardScreen(
     if (showLeftDialog) {
         LeftTasksDialog(
             tasks = leftTasks,
-            onConfirm = { chosen, others ->
-                taskViewModel.chooseLeft(chosen, others, today)
+            onConfirm = { chosen ->
                 showLeftDialog = false
-                scope.focusOn(quickAdd)
+                chooseLeft(chosen)
             },
             onDismiss = { showLeftDialog = false }
         )
