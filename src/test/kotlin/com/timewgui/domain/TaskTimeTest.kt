@@ -97,7 +97,9 @@ class TaskTimeTest {
     @Test
     fun `a running entry belongs to the task that the app shows as running`() {
         val template = Task("t", "Standup", "task:standup", createdAt = 0, recurrenceRule = RecurrenceRule(RecurrenceFrequency.DAILY))
-        val older = RecurrenceEngine.generateInstance(template, monday).copy(status = TaskStatus.IN_PROGRESS)
+        // Started again on Tuesday, which also plans it for that day
+        val older = RecurrenceEngine.generateInstance(template, monday)
+            .copy(status = TaskStatus.IN_PROGRESS, plannedDate = monday.plusDays(1).toKotlinLocalDate())
         val todays = RecurrenceEngine.generateInstance(template, monday.plusDays(1))
         val tasks = listOf(template, older, todays)
         fun taskOf(to: Int?) =

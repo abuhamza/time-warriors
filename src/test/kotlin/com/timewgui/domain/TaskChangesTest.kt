@@ -257,6 +257,17 @@ class TaskChangesTest {
     }
 
     @Test
+    fun `a day of a repeating task that was left in progress runs only if it was started again today`() {
+        val yesterday = RecurrenceEngine.generateInstance(template, today.minusDays(1))
+        val current = RecurrenceEngine.generateInstance(template, today)
+        val tags = listOf("task:standup")
+        fun startedOn(day: java.time.LocalDate) = listOf(template, yesterday, current).withStarted(yesterday.id, 5, day.toKotlinLocalDate())
+
+        assertEquals(current.id, runningTask(startedOn(today.minusDays(1)), tags)?.id)
+        assertEquals(yesterday.id, runningTask(startedOn(today), tags)?.id)
+    }
+
+    @Test
     fun `a timer gets the tag of its task once`() {
         assertEquals(listOf("team", "task:title"), task.timerTags())
         assertEquals(listOf("task:title", "team"), task.copy(contextTags = listOf("task:title", "team")).timerTags())

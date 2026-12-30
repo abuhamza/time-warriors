@@ -65,7 +65,12 @@ internal fun taskSections(tasks: List<Task>, filter: TaskFilter): List<TaskSecti
 internal fun Task.dateText(today: LocalDate): String {
     if (status == TaskStatus.DONE) return completedAt?.let { formatDay(dateOf(it), today.year) }.orEmpty()
     val due = dueDay
-    val planned = plannedDate
+    val planned = plannedDate?.takeIf { isOpen && it >= today }
+    val plannedText = when (planned) {
+        null -> ""
+        today -> "Planned today"
+        else -> "Planned ${formatDay(planned, today.year)}"
+    }
     return when {
         due != null -> {
             val day = formatDay(due, today.year)
@@ -75,11 +80,9 @@ internal fun Task.dateText(today: LocalDate): String {
                 dueDate == null -> if (due == today) "Today" else day
                 due == today -> "Due today"
                 else -> "Due $day"
-            }
+            }.let { if (planned != null && planned > today) "$it\n$plannedText" else it }
         }
-        !isOpen || planned == null || planned < today -> ""
-        planned == today -> "Planned today"
-        else -> "Planned ${formatDay(planned, today.year)}"
+        else -> plannedText
     }
 }
 

@@ -345,7 +345,7 @@ class LookToolsTest {
     @Test
     fun `every tool names the running task that the app shows`() {
         val older = RecurrenceEngine.generateInstance(standup, LocalDate(2026, 12, 27).toJavaLocalDate())
-            .copy(status = TaskStatus.IN_PROGRESS)
+            .copy(status = TaskStatus.IN_PROGRESS, plannedDate = today) // As starting it today does
         val todays = RecurrenceEngine.generateInstance(standup, today.toJavaLocalDate())
         val context = context(listOf(entry(at(28, 14), null, "task:standup")), listOf(standup, older, todays))
 

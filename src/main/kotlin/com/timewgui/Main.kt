@@ -193,7 +193,7 @@ fun main(args: Array<String>) {
     // Wherever its timer was started, a task belongs to the day on which it is worked on
     val today = rememberToday()
     LaunchedEffect(timerViewModel.activeInterval?.let { it.start to it.tags }, today) {
-        timerViewModel.activeInterval?.let { taskViewModel.noticeRunning(it.tags, today) }
+        taskViewModel.noticeRunning(timerViewModel.activeInterval?.tags.orEmpty(), today)
     }
 
     // Show the right elapsed time after the running interval's start was changed on the timeline

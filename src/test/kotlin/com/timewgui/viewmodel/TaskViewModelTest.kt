@@ -35,6 +35,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.minus
+import kotlinx.datetime.plus
 import kotlinx.datetime.toKotlinLocalDate
 import org.junit.jupiter.api.io.TempDir
 
@@ -447,6 +448,20 @@ class TaskViewModelTest {
     }
 
     @Test
+    fun `a task that another program planned anew is not left from earlier any more`() = test {
+        val yesterday = today.minus(1, DateTimeUnit.DAY)
+        val friday = today.plus(2, DateTimeUnit.DAY)
+        otherProgram { listOf(task("a"), task("b")).map { it.copy(plannedDate = yesterday) } }
+        val vm = viewModel()
+        otherProgram { tasks -> tasks.map { it.copy(plannedDate = friday) } }
+
+        vm.chooseLeft(chosen = setOf("b"), others = setOf("a"), today)
+        runCurrent()
+
+        assertEquals(listOf(friday, friday), stored().map { it.plannedDate })
+    }
+
+    @Test
     fun `a plan that can't be stored is told and not shown`() = test {
         otherProgram { listOf(task("a")) }
         val vm = viewModel()
@@ -473,6 +488,34 @@ class TaskViewModelTest {
         runCurrent()
         assertEquals(stamp, repository.stamp())
         assertEquals(TaskStatus.DONE, stored().last().status)
+    }
+
+    @Test
+    fun `the day of a repeating task that was started before is forgotten when its timer ends`() = test {
+        fun standup(id: String, daysAgo: Int) = task(id).copy(
+            tag = "task:standup", recurrenceTemplateId = "standup",
+            scheduledDate = RecurrenceEngine.startOfDay(LocalDate.now().minusDays(daysAgo.toLong()))
+        )
+        otherProgram { listOf(standup("yesterday", 1), standup("today", 0)) }
+        val vm = viewModel(timewCli = ScriptedTimew(home, "exit 0").cli())
+        val tags = listOf("task:standup")
+        vm.startTimerForTask(vm.tasks.first(), TimerViewModel(stubCli).also { cancelAll += it::cancel })
+        val deadline = System.nanoTime() + 10.seconds.inWholeNanoseconds
+        while (vm.tasks.first().status != TaskStatus.IN_PROGRESS && System.nanoTime() < deadline) {
+            Thread.sleep(10)
+            runCurrent()
+        }
+        vm.noticeRunning(tags, today)
+        assertEquals("yesterday", vm.runningTask(tags)?.id)
+        vm.updateStatus("yesterday", TaskStatus.DONE)
+        runCurrent()
+
+        vm.noticeRunning(emptyList(), today)
+        vm.noticeRunning(tags, today)
+        runCurrent()
+
+        assertEquals("today", vm.runningTask(tags)?.id)
+        assertEquals(TaskStatus.IN_PROGRESS to today, stored().last().run { status to plannedDate })
     }
 
     @Test

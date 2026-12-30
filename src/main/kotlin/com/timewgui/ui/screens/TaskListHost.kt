@@ -15,9 +15,9 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalWindowInfo
-import com.timewgui.domain.dueToday
 import com.timewgui.domain.model.Task
 import com.timewgui.domain.model.TaskStatus
+import com.timewgui.domain.onListAnyway
 import com.timewgui.ui.components.DragHandle
 import com.timewgui.ui.components.Notice
 import com.timewgui.ui.components.ReorderState
@@ -98,7 +98,7 @@ internal class TaskListHost(
 
     /** Call it on every composition with what the screen shows. */
     @Composable
-    fun Show(
+    fun Update(
         rows: List<Task>,
         groups: List<List<Task>>,
         today: LocalDate,
@@ -106,13 +106,12 @@ internal class TaskListHost(
         leavesOnUnplan: Boolean,
         leavesOnMove: (TaskStatus) -> Boolean
     ) {
-        val due = remember(taskViewModel.tasks, today) { dueToday(taskViewModel.tasks, today) }
         // Written before any row reads it, so that no row is drawn with older values
         this.rows = rows
         this.groups = groups
         this.today = today
         this.runningId = runningId
-        this.onListAnyway = remember(due, runningId) { due + setOfNotNull(runningId) }
+        this.onListAnyway = remember(taskViewModel.tasks, today, runningId) { onListAnyway(taskViewModel.tasks, today, runningId) }
         this.leavesOnUnplan = leavesOnUnplan
         this.leavesOnMove = leavesOnMove
         reorder.Effects(remember(groups) { groups.map { group -> group.map { it.id } } })

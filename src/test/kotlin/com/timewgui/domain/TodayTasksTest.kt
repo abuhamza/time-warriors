@@ -63,7 +63,14 @@ class TodayTasksTest {
         // A weekly one that was missed, also once it no longer repeats
         val weekly = template.copy(lastGeneratedDate = millis(day(28)))
         assertEquals(listOf("standup 28"), ids(weekly, standup(21), standup(28)))
-        assertEquals(listOf("standup 28"), ids(standup(21), standup(28)))
+    }
+
+    @Test
+    fun `missed days of a deleted repeating task are not due`() {
+        val left = listOf(template, standup(29), standup(30)).withoutTask("standup", today.toJavaLocalDate())
+
+        assertEquals(listOf("standup 29"), left.map { it.id })
+        assertEquals(emptyList(), ids(*left.toTypedArray()))
     }
 
     @Test

@@ -3,12 +3,12 @@ package com.timewgui.ui.screens
 import com.timewgui.domain.DateEdit
 import com.timewgui.domain.RecurrenceEngine
 import com.timewgui.domain.TaskEdit
-import com.timewgui.domain.dueToday
 import com.timewgui.domain.model.RecurrenceEndType
 import com.timewgui.domain.model.RecurrenceFrequency
 import com.timewgui.domain.model.RecurrenceRule
 import com.timewgui.domain.model.Task
 import com.timewgui.domain.model.TaskStatus
+import com.timewgui.domain.onListAnyway
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.Month
 import kotlinx.datetime.toJavaLocalDate
@@ -74,6 +74,8 @@ class TaskListTest {
         assertEquals("Overdue, Thu 24 Dec", text(due = thursday))
         assertEquals("Due today", text(due = today))
         assertEquals("Due Sun 27 Dec", text(planned = today, due = sunday))
+        assertEquals("Due Tue 29 Dec\nPlanned Sun 27 Dec", text(planned = sunday, due = LocalDate(2026, Month.DECEMBER, 29)))
+        assertEquals("Overdue, Thu 24 Dec\nPlanned Sun 27 Dec", text(planned = sunday, due = thursday))
         assertEquals("Planned today", text(planned = today))
         assertEquals("Planned Sun 27 Dec", text(planned = sunday))
         assertEquals("", text(planned = thursday), "over, so it says nothing any more")
@@ -152,7 +154,7 @@ class TaskListTest {
     @Test
     fun `the menu offers what changes today's list`() {
         val tomorrow = LocalDate(2026, Month.DECEMBER, 27)
-        fun actions(task: Task, runningId: String? = null) = planActions(task, today, dueToday(listOf(task), today) + setOfNotNull(runningId))
+        fun actions(task: Task, runningId: String? = null) = planActions(task, today, onListAnyway(listOf(task), today, runningId))
 
         assertEquals(listOf(PlanAction.ADD), actions(task("a")))
         assertEquals(listOf(PlanAction.ADD), actions(task("a").copy(plannedDate = thursday)))

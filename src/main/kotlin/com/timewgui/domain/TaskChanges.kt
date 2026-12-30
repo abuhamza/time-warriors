@@ -101,6 +101,15 @@ fun List<Task>.withStarted(id: String, now: Long, today: LocalDate): List<Task> 
 fun List<Task>.withPlanned(ids: Set<String>, date: LocalDate?): List<Task> =
     map { if (it.id in ids && it.isPlannable) it.copy(plannedDate = date) else it }
 
+/**
+ * Of the open tasks that were planned for a day before [today], plans the [chosen] ones for it and the [others] for no
+ * day. Leaves out those that another program has planned anew since they were shown.
+ */
+fun List<Task>.withLeftChosen(chosen: Set<String>, others: Set<String>, today: LocalDate): List<Task> {
+    val left = filter { it.plannedDate?.let { day -> day < today } == true }.map { it.id }.toSet()
+    return withPlanned(chosen intersect left, today).withPlanned(others intersect left, null)
+}
+
 /** Removes a task, and with a repeating one also its tasks from [today] on. */
 fun List<Task>.withoutTask(id: String, today: java.time.LocalDate): List<Task> {
     val todayStart = RecurrenceEngine.startOfDay(today)
@@ -160,15 +169,19 @@ fun List<Task>.withMoved(id: String, targetId: String, after: Boolean): List<Tas
 
 /**
  * The task a timer with [activeTags] belongs to, told by its tag. All days of a repeating task share one tag, so of
- * those it is the one with the [preferredId], or else the latest that is open.
+ * those it is the one with the [preferredId], or else the latest that is open. One in progress counts for the day on
+ * which it was started, as an earlier day may have been left in progress.
  */
 fun runningTask(tasks: List<Task>, activeTags: List<String>, preferredId: String? = null): Task? {
     val candidates = tasks.filter { it.recurrenceRule == null && it.tag in activeTags }
     return candidates.find { it.id == preferredId }
         ?: candidates.maxWithOrNull(
-            compareBy({ it.status == TaskStatus.IN_PROGRESS }, { it.status == TaskStatus.TODO }, { it.scheduledDate ?: 0L })
+            compareBy<Task>({ it.isOpen }, { it.workDay }, { it.status == TaskStatus.IN_PROGRESS }, { it.scheduledDate ?: 0L })
         )
 }
+
+private val Task.workDay: LocalDate?
+    get() = listOfNotNull(scheduledDate?.let(::dateOf), plannedDate.takeIf { status == TaskStatus.IN_PROGRESS }).maxOrNull()
 
 /** The tags of a timer for this task. */
 fun Task.timerTags(): List<String> = (contextTags + tag).distinct()

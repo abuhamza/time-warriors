@@ -17,6 +17,7 @@ import com.timewgui.domain.timerTags
 import com.timewgui.domain.withEdit
 import com.timewgui.domain.withMoved
 import com.timewgui.domain.withNewTask
+import com.timewgui.domain.withLeftChosen
 import com.timewgui.domain.withPlanned
 import com.timewgui.domain.withStarted
 import com.timewgui.domain.withTasksForToday
@@ -162,13 +163,17 @@ class TaskViewModel(
 
     /** Of the tasks left from an earlier day, plans the [chosen] ones for [today] and takes the [others] off any list. */
     fun chooseLeft(chosen: Set<String>, others: Set<String>, today: kotlinx.datetime.LocalDate) =
-        launchChange { it.withPlanned(chosen, today).withPlanned(others, null) }
+        launchChange { it.withLeftChosen(chosen, others, today) }
 
     /** Puts a task directly before or [after] another one. */
     fun move(id: String, targetId: String, after: Boolean) = launchChange { it.withMoved(id, targetId, after) }
 
-    /** Lets the task of a timer that runs with [activeTags] join [today]'s list, wherever that timer was started. */
+    /**
+     * Lets the task of a timer that runs with [activeTags] join [today]'s list, wherever that timer was started. Also
+     * call it with none when the timer stops: the next one with the same tag may be for another day of a repeating task.
+     */
     fun noticeRunning(activeTags: List<String>, today: kotlinx.datetime.LocalDate) {
+        if (tasks.none { it.id == lastStartedTaskId && it.tag in activeTags }) lastStartedTaskId = null
         val task = runningTask(activeTags) ?: return
         if (!task.isPlannable || (task.status == TaskStatus.IN_PROGRESS && task.plannedDate == today)) return
         launchChange { it.withStarted(task.id, System.currentTimeMillis(), today) }

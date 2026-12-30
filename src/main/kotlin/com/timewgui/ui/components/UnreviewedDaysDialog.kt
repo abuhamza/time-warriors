@@ -69,14 +69,14 @@ fun UnreviewedDaysDialog(
         LazyColumn(modifier = Modifier.heightIn(max = 280.dp)) {
             if (unreviewedDays.size > 1) {
                 item {
-                    DayCheckRow("All ${unreviewedDays.size} days", selectedDates.size == unreviewedDays.size) { all ->
+                    ListCheckRow("All ${unreviewedDays.size} days", selectedDates.size == unreviewedDays.size) { all ->
                         selectedDates = if (all) unreviewedDays.toSet() else emptySet()
                     }
                 }
             }
             items(unreviewedDays) { date ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    DayCheckRow(formatDay(date), date in selectedDates, Modifier.weight(1f)) { checked ->
+                    ListCheckRow(formatDay(date), date in selectedDates, Modifier.weight(1f)) { checked ->
                         selectedDates = if (checked) selectedDates + date else selectedDates - date
                     }
                     TimewIconButton(TimewIcons.ArrowForward, "Open ${formatDay(date)} to add its time", { onOpenDay(date) })
@@ -87,7 +87,7 @@ fun UnreviewedDaysDialog(
 }
 
 @Composable
-internal fun DayCheckRow(text: String, checked: Boolean, modifier: Modifier = Modifier, onChange: (Boolean) -> Unit) {
+internal fun ListCheckRow(text: String, checked: Boolean, modifier: Modifier = Modifier, onChange: (Boolean) -> Unit) {
     val colors = LocalTimewColors.current
     val interactionSource = remember { MutableInteractionSource() }
     val focused by interactionSource.collectIsFocusedAsState()

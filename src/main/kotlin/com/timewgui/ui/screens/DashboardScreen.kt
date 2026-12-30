@@ -164,7 +164,7 @@ fun DashboardScreen(
     val runningTaskId = taskViewModel.runningTask(timerViewModel.activeInterval?.tags.orEmpty())?.id
     val todaysTasks = remember(taskViewModel.tasks, today, runningTaskId) { todaysTasks(taskViewModel.tasks, today, runningTaskId) }
     val leftTasks = remember(taskViewModel.tasks, today, runningTaskId) { leftFromEarlier(taskViewModel.tasks, today, runningTaskId) }
-    taskHost.Show(
+    taskHost.Update(
         rows = todaysTasks,
         groups = remember(todaysTasks) { listOf(todaysTasks.filter { it.isOpen }) },
         today = today,
@@ -242,12 +242,12 @@ fun DashboardScreen(
                 defaultTags = appState.defaultContextTags,
                 tagColor = tagViewModel::getColorForTag,
                 onAddLeft = {
-                    taskViewModel.plan(leftTasks.map { it.id }.toSet(), today)
+                    taskViewModel.chooseLeft(chosen = leftTasks.map { it.id }.toSet(), others = emptySet(), today)
                     scope.focusOn(quickAdd)
                 },
                 onChooseLeft = { showLeftDialog = true },
                 onDismissLeft = {
-                    taskViewModel.plan(leftTasks.map { it.id }.toSet(), null)
+                    taskViewModel.chooseLeft(chosen = emptySet(), others = leftTasks.map { it.id }.toSet(), today)
                     scope.focusOn(quickAdd)
                 }
             )

@@ -28,7 +28,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.timewgui.domain.model.Task
-import com.timewgui.ui.components.DayCheckRow
+import com.timewgui.ui.components.ListCheckRow
 import com.timewgui.ui.components.TableSheet
 import com.timewgui.ui.components.TimewButton
 import com.timewgui.ui.components.TimewDialog
@@ -167,7 +167,7 @@ internal fun LeftTasksDialog(tasks: List<Task>, onConfirm: (chosen: Set<String>,
         )
         LazyColumn(Modifier.heightIn(max = 280.dp)) {
             items(tasks, key = { it.id }) { task ->
-                DayCheckRow(task.title, task.id in chosen) { checked -> skipped = if (checked) skipped - task.id else skipped + task.id }
+                ListCheckRow(task.title, task.id in chosen) { checked -> skipped = if (checked) skipped - task.id else skipped + task.id }
             }
         }
     }
