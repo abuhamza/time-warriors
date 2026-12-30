@@ -33,6 +33,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
+import kotlinx.datetime.Month
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toInstant
 import kotlinx.datetime.toJavaLocalDate
@@ -542,19 +543,30 @@ class LookToolsTest {
     fun `a task is shown with every field`() {
         val full = Task(
             "full-id", "Full", "task:full", listOf("office"), TaskStatus.DONE, "A note", createdAt = millis(20) + 5000,
-            completedAt = millis(22) + 5000, sortOrder = 3, recurrenceTemplateId = "gone", scheduledDate = millis(21)
+            completedAt = millis(22) + 5000, sortOrder = 3, recurrenceTemplateId = "gone", scheduledDate = millis(21),
+            plannedDate = LocalDate(2026, Month.DECEMBER, 21), dueDate = LocalDate(2026, Month.DECEMBER, 23)
         )
         val context = context(listOf(entry(at(21, 9), at(21, 10), "task:full")), listOf(full))
 
         assertEquals(
             json(
                 """{"id": "full-id", "title": "Full", "tag": "task:full", "context_tags": ["office"], "status": "done",
-                    "note": "A note", "created_at": "2026-12-20", "completed_at": "2026-12-22", "sort_order": 3, "repeat": null,
+                    "note": "A note", "created_at": "2026-12-20", "completed_at": "2026-12-22", "sort_order": 0, "repeat": null,
                     "recurrence_template_id": "gone", "scheduled_date": "2026-12-21", "last_generated_date": null,
-                    "tracked_minutes": 60, "running": false, "overdue": false}"""
+                    "planned_date": "2026-12-21", "due_date": "2026-12-23",
+                    "tracked_minutes": 60, "running": false, "overdue": false, "on_today": false}"""
             ),
             context.answer("list_tasks").list("tasks").single()
         )
+    }
+
+    @Test
+    fun `the order of tasks is that of the app`() {
+        // Numbers as they are after others were deleted
+        val tasks = listOf(docs.copy(id = "first", sortOrder = 2, createdAt = millis(1)), docs.copy(id = "second", sortOrder = 2))
+
+        val listed = context(tasks = tasks).answer("list_tasks").list("tasks")
+        assertEquals(mapOf<String?, String?>("first" to "0", "second" to "1"), listed.associate { it.string("id") to it.string("sort_order") })
     }
 
     @Test
@@ -564,7 +576,7 @@ class LookToolsTest {
 
         assertEquals(
             stored.map { it.replace(Regex("[A-Z]")) { letter -> "_" + letter.value.lowercase() } }
-                .map { if (it == "recurrence_rule") "repeat" else it } + listOf("tracked_minutes", "running", "overdue"),
+                .map { if (it == "recurrence_rule") "repeat" else it } + listOf("tracked_minutes", "running", "overdue", "on_today"),
             shown.toList()
         )
     }
@@ -600,6 +612,7 @@ class LookToolsTest {
             listOf(Triple("docs-id", "true", "false"), Triple("late-id", "false", "true")),
             tasks.map { Triple(it.string("id"), it.string("running"), it.string("overdue")) }
         )
+        assertEquals(listOf<String?>("true", "true"), tasks.map { it.string("on_today") })
     }
 
     @Test

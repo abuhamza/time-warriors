@@ -385,6 +385,16 @@ class TimeToolsTest {
     }
 
     @Test
+    fun `starting a task plans it for today, also if it is in progress`() {
+        store(task("docs"), task("report", TaskStatus.IN_PROGRESS))
+
+        answer("start_timer", "task_id" to "docs")
+        answer("start_timer", "task_id" to "report")
+
+        assertEquals(listOf("2026-12-28", "2026-12-28"), tasks().map { it.plannedDate.toString() })
+    }
+
+    @Test
     fun `starting a finished task doesn't reopen it`() {
         store(task("docs", TaskStatus.DONE).copy(completedAt = 5))
         val before = tasks()

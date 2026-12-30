@@ -33,6 +33,9 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import kotlinx.datetime.DateTimeUnit
+import kotlinx.datetime.minus
+import kotlinx.datetime.toKotlinLocalDate
 import org.junit.jupiter.api.io.TempDir
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -110,6 +113,8 @@ class TaskViewModelTest {
         advanceTimeBy(10.seconds)
         runCurrent()
     }
+
+    private val today = LocalDate.now().toKotlinLocalDate()
 
     private fun task(id: String) = Task(id, "Title $id", "task:$id", createdAt = 0)
 
@@ -409,6 +414,65 @@ class TaskViewModelTest {
         start("2")
         awaitStatus("2", TaskStatus.IN_PROGRESS)
         assertEquals(emptyList(), errors)
+    }
+
+    @Test
+    fun `the day can be planned and tasks put in order`() = test {
+        otherProgram { listOf(task("a"), task("b"), task("c")) }
+        val vm = viewModel()
+
+        vm.createTask("New", emptyList(), planned = today, due = today)
+        vm.plan(setOf("a", "b"), today)
+        vm.plan(setOf("a"), null)
+        vm.move("c", "a", after = false)
+        runCurrent()
+
+        assertEquals(listOf("c", "a", "b"), vm.tasks.take(3).map { it.id })
+        assertEquals(listOf(null, null, today, today), vm.tasks.map { it.plannedDate })
+        assertEquals(today, vm.tasks.last().dueDate)
+        assertEquals(vm.tasks, stored())
+        assertEquals(emptyList(), errors)
+    }
+
+    @Test
+    fun `of the tasks left from earlier the chosen ones are planned and the others no more`() = test {
+        val yesterday = today.minus(1, DateTimeUnit.DAY)
+        otherProgram { listOf(task("a"), task("b")).map { it.copy(plannedDate = yesterday) } }
+        val vm = viewModel()
+
+        vm.chooseLeft(chosen = setOf("b"), others = setOf("a"), today)
+        runCurrent()
+
+        assertEquals(listOf(null, today), stored().map { it.plannedDate })
+    }
+
+    @Test
+    fun `a plan that can't be stored is told and not shown`() = test {
+        otherProgram { listOf(task("a")) }
+        val vm = viewModel()
+        repository.failing = true
+
+        vm.plan(setOf("a"), today)
+        runCurrent()
+
+        assertEquals(listOf("disk full"), errors)
+        assertNull(vm.tasks.single().plannedDate)
+    }
+
+    @Test
+    fun `a task whose timer was started elsewhere joins today`() = test {
+        otherProgram { listOf(task("a"), task("done").copy(status = TaskStatus.DONE, completedAt = 5)) }
+        val vm = viewModel()
+
+        vm.noticeRunning(listOf("task:a"), today)
+        runCurrent()
+        assertEquals(TaskStatus.IN_PROGRESS to today, stored().first().run { status to plannedDate })
+
+        val stamp = repository.stamp()
+        for (tags in listOf(listOf("task:a"), listOf("task:done"), listOf("other"), emptyList())) vm.noticeRunning(tags, today)
+        runCurrent()
+        assertEquals(stamp, repository.stamp())
+        assertEquals(TaskStatus.DONE, stored().last().status)
     }
 
     @Test

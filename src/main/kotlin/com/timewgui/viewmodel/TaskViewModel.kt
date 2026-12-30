@@ -10,11 +10,14 @@ import com.timewgui.domain.model.Task
 import com.timewgui.domain.model.TaskStatus
 import com.timewgui.domain.repository.FileStamp
 import com.timewgui.domain.repository.TaskRepository
+import com.timewgui.domain.isPlannable
 import com.timewgui.domain.runningTask
 import com.timewgui.domain.timeByTask
 import com.timewgui.domain.timerTags
 import com.timewgui.domain.withEdit
+import com.timewgui.domain.withMoved
 import com.timewgui.domain.withNewTask
+import com.timewgui.domain.withPlanned
 import com.timewgui.domain.withStarted
 import com.timewgui.domain.withTasksForToday
 import com.timewgui.domain.withoutTask
@@ -131,9 +134,16 @@ class TaskViewModel(
     }
 
     /** Creates a task, or with a [rule] a repeating one, which creates its task for today right away. The caller tells the user about a failure. */
-    suspend fun createTask(title: String, contextTags: List<String>, note: String = "", rule: RecurrenceRule? = null): Result<Unit> =
+    suspend fun createTask(
+        title: String,
+        contextTags: List<String>,
+        note: String = "",
+        rule: RecurrenceRule? = null,
+        planned: kotlinx.datetime.LocalDate? = null,
+        due: kotlinx.datetime.LocalDate? = null,
+    ): Result<Unit> =
         changeOrReport {
-            it.withNewTask(title, contextTags, note, TaskStatus.TODO, rule, System.currentTimeMillis())
+            it.withNewTask(title, contextTags, note, TaskStatus.TODO, rule, System.currentTimeMillis(), planned, due)
                 .withTasksForToday(LocalDate.now())
         }
 
@@ -146,6 +156,23 @@ class TaskViewModel(
 
     fun updateStatus(taskId: String, status: TaskStatus) =
         launchChange { it.withEdit(taskId, TaskEdit(status = status), System.currentTimeMillis()) }
+
+    /** Plans the open ones of these tasks for [date], or for no day. */
+    fun plan(ids: Set<String>, date: kotlinx.datetime.LocalDate?) = launchChange { it.withPlanned(ids, date) }
+
+    /** Of the tasks left from an earlier day, plans the [chosen] ones for [today] and takes the [others] off any list. */
+    fun chooseLeft(chosen: Set<String>, others: Set<String>, today: kotlinx.datetime.LocalDate) =
+        launchChange { it.withPlanned(chosen, today).withPlanned(others, null) }
+
+    /** Puts a task directly before or [after] another one. */
+    fun move(id: String, targetId: String, after: Boolean) = launchChange { it.withMoved(id, targetId, after) }
+
+    /** Lets the task of a timer that runs with [activeTags] join [today]'s list, wherever that timer was started. */
+    fun noticeRunning(activeTags: List<String>, today: kotlinx.datetime.LocalDate) {
+        val task = runningTask(activeTags) ?: return
+        if (!task.isPlannable || (task.status == TaskStatus.IN_PROGRESS && task.plannedDate == today)) return
+        launchChange { it.withStarted(task.id, System.currentTimeMillis(), today) }
+    }
 
     /** Deletes a task, and with a repeating one also its task for today. */
     fun deleteTask(taskId: String) = launchChange { it.withoutTask(taskId, LocalDate.now()) }
