@@ -105,7 +105,7 @@ class TaskTimeTest {
         fun taskOf(to: Int?) =
             taskOf(worked(1, monday.plusDays(1), 9, to, "task:standup"), tasks, TimeZone.currentSystemDefault())
 
-        assertEquals(runningTask(tasks, listOf("task:standup")), taskOf(to = null))
+        assertEquals(runningTask(tasks, worked(1, monday.plusDays(1), 9, null, "task:standup")), taskOf(to = null))
         assertEquals(older, taskOf(to = null))
         // Once it has ended, it belongs to its day, as its time does
         assertEquals(todays, taskOf(to = 10))

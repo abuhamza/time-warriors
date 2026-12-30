@@ -64,7 +64,7 @@ fun TasksScreen(
         onCreateShown()
     }
 
-    val runningTask = taskViewModel.runningTask(timerViewModel.activeInterval?.tags.orEmpty())
+    val runningTask = taskViewModel.runningTask(timerViewModel.activeInterval)
     val sections = remember(taskViewModel.tasks, filter) { taskSections(taskViewModel.tasks, filter) }
     host.Update(
         rows = remember(sections) { sections.flatMap { it.tasks } },

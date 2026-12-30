@@ -1,5 +1,6 @@
 package com.timewgui.domain
 
+import com.timewgui.domain.model.Interval
 import com.timewgui.domain.model.RecurrenceRule
 import com.timewgui.domain.model.Task
 import com.timewgui.domain.model.TaskStatus
@@ -168,15 +169,20 @@ fun List<Task>.withMoved(id: String, targetId: String, after: Boolean): List<Tas
 }
 
 /**
- * The task a timer with [activeTags] belongs to, told by its tag. All days of a repeating task share one tag, so of
- * those it is the one with the [preferredId], or else the latest that is open. One in progress counts for the day on
- * which it was started, as an earlier day may have been left in progress.
+ * The task that a [timer] belongs to, told by its tag. All days of a repeating task share one tag, so of those it is the
+ * one with the [preferredId], or else the latest that is open. One in progress counts for the day on which it was
+ * started, as an earlier day may have been left in progress. A day after the one on which the timer was started is only
+ * taken if there is no other: a timer that runs over midnight stays with its task.
  */
-fun runningTask(tasks: List<Task>, activeTags: List<String>, preferredId: String? = null): Task? {
-    val candidates = tasks.filter { it.recurrenceRule == null && it.tag in activeTags }
+fun runningTask(tasks: List<Task>, timer: Interval, preferredId: String? = null): Task? {
+    val candidates = tasks.filter { it.recurrenceRule == null && it.tag in timer.tags }
+    val timerDay = dateOf(timer.start.toEpochMilliseconds())
+    fun Task.isLaterDay() = scheduledDate?.let { dateOf(it) > timerDay } == true
     return candidates.find { it.id == preferredId }
         ?: candidates.maxWithOrNull(
-            compareBy<Task>({ it.isOpen }, { it.workDay }, { it.status == TaskStatus.IN_PROGRESS }, { it.scheduledDate ?: 0L })
+            compareBy<Task>(
+                { it.isOpen }, { !it.isLaterDay() }, { it.workDay }, { it.status == TaskStatus.IN_PROGRESS }, { it.scheduledDate ?: 0L }
+            )
         )
 }
 

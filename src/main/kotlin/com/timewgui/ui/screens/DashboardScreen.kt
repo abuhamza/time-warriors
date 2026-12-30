@@ -161,7 +161,7 @@ fun DashboardScreen(
     val quickAdd = remember(taskViewModel) { QuickAdd(taskViewModel, scope) }
     val taskHost = rememberTaskListHost(taskViewModel, timerViewModel, list, quickAdd.focus)
     var showLeftDialog by remember { mutableStateOf(false) }
-    val runningTaskId = taskViewModel.runningTask(timerViewModel.activeInterval?.tags.orEmpty())?.id
+    val runningTaskId = taskViewModel.runningTask(timerViewModel.activeInterval)?.id
     val todaysTasks = remember(taskViewModel.tasks, today, runningTaskId) { todaysTasks(taskViewModel.tasks, today, runningTaskId) }
     val leftTasks = remember(taskViewModel.tasks, today, runningTaskId) { leftFromEarlier(taskViewModel.tasks, today, runningTaskId) }
     val leftIds = leftTasks.map { it.id }.toSet()

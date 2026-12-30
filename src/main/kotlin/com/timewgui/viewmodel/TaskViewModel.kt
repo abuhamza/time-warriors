@@ -5,6 +5,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.timewgui.domain.TaskEdit
 import com.timewgui.domain.cli.TimewCli
+import com.timewgui.domain.model.Interval
 import com.timewgui.domain.model.RecurrenceRule
 import com.timewgui.domain.model.Task
 import com.timewgui.domain.model.TaskStatus
@@ -172,13 +173,13 @@ class TaskViewModel(
     fun move(id: String, targetId: String, after: Boolean) = launchChange { it.withMoved(id, targetId, after) }
 
     /**
-     * Lets the task of a timer that runs with [activeTags] join [today]'s list, wherever that timer was started. Also
-     * call it with none when the timer stops: the next one with the same tag may be for another day of a repeating task.
+     * Lets the task of the running [timer] join [today]'s list, wherever that timer was started. Also call it with none
+     * when the timer stops: the next one with the same tag may be for another day of a repeating task.
      */
-    fun noticeRunning(activeTags: List<String>, today: kotlinx.datetime.LocalDate) {
-        if (tasks.none { it.id == lastStartedTaskId && it.tag in activeTags }) lastStartedTaskId = null
-        val task = runningTask(activeTags)
-        noticeOnceRead = if (task == null && activeTags.isNotEmpty()) ({ noticeRunning(activeTags, today) }) else null
+    fun noticeRunning(timer: Interval?, today: kotlinx.datetime.LocalDate) {
+        if (tasks.none { it.id == lastStartedTaskId && it.tag in timer?.tags.orEmpty() }) lastStartedTaskId = null
+        val task = runningTask(timer)
+        noticeOnceRead = if (task == null && timer != null) ({ noticeRunning(timer, today) }) else null
         if (task == null) return
         val now = System.currentTimeMillis()
         if (tasks.withStarted(task.id, now, today) != tasks) launchChange { it.withStarted(task.id, now, today) }
@@ -204,8 +205,8 @@ class TaskViewModel(
         }
     }
 
-    /** The task the running timer belongs to. */
-    fun runningTask(activeTags: List<String>): Task? = runningTask(tasks, activeTags, preferredId = lastStartedTaskId)
+    /** The task that the running [timer] belongs to. */
+    fun runningTask(timer: Interval?): Task? = timer?.let { runningTask(tasks, it, preferredId = lastStartedTaskId) }
 
     fun refreshTimeAggregation() {
         refresher.request()

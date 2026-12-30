@@ -193,8 +193,7 @@ fun main(args: Array<String>) {
     // Wherever its timer was started, a task belongs to the day on which it is worked on
     val today = rememberToday()
     LaunchedEffect(timerViewModel.activeInterval?.let { it.start to it.tags }, today) {
-        taskViewModel.noticeRunning(timerViewModel.activeInterval?.tags.orEmpty(), today)
-        // Only then, or else a timer that runs over midnight would go to the new day of its repeating task
+        taskViewModel.noticeRunning(timerViewModel.activeInterval, today)
         taskViewModel.generateInstancesForToday()
     }
 

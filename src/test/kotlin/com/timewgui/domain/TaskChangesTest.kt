@@ -1,5 +1,6 @@
 package com.timewgui.domain
 
+import com.timewgui.domain.model.Interval
 import com.timewgui.domain.model.RecurrenceEndType
 import com.timewgui.domain.model.RecurrenceFrequency
 import com.timewgui.domain.model.RecurrenceRule
@@ -12,7 +13,10 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.datetime.DateTimeUnit
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.atTime
 import kotlinx.datetime.minus
+import kotlinx.datetime.toInstant
 import kotlinx.datetime.toKotlinLocalDate
 
 class TaskChangesTest {
@@ -25,6 +29,9 @@ class TaskChangesTest {
 
     private fun List<Task>.withNew(title: String, status: TaskStatus = TaskStatus.TODO, rule: RecurrenceRule? = null) =
         withNewTask(title, listOf("team"), "Note", status, rule, now = 5)
+
+    private fun timer(startedOn: LocalDate, vararg tags: String) =
+        Interval(1, startedOn.toKotlinLocalDate().atTime(22, 0).toInstant(TimeZone.currentSystemDefault()), null, tags.toList())
 
     @Test
     fun `a new task comes last`() {
@@ -248,23 +255,36 @@ class TaskChangesTest {
         val yesterday = RecurrenceEngine.generateInstance(template, today.minusDays(1))
         val current = RecurrenceEngine.generateInstance(template, today)
         val tasks = listOf(template, yesterday, current)
-        val tags = listOf("team", "task:standup")
+        val timer = timer(today, "team", "task:standup")
 
-        assertEquals(current, runningTask(tasks, tags))
-        assertEquals(yesterday, runningTask(tasks, tags, preferredId = yesterday.id))
-        assertEquals(yesterday, runningTask(tasks.withEdit(current.id, TaskEdit(status = TaskStatus.DONE), now = 5), tags))
-        assertNull(runningTask(tasks, listOf("team"), preferredId = yesterday.id))
+        assertEquals(current, runningTask(tasks, timer))
+        assertEquals(yesterday, runningTask(tasks, timer, preferredId = yesterday.id))
+        assertEquals(yesterday, runningTask(tasks.withEdit(current.id, TaskEdit(status = TaskStatus.DONE), now = 5), timer))
+        assertNull(runningTask(tasks, timer(today, "team"), preferredId = yesterday.id))
     }
 
     @Test
     fun `a day of a repeating task that was left in progress runs only if it was started again today`() {
         val yesterday = RecurrenceEngine.generateInstance(template, today.minusDays(1))
         val current = RecurrenceEngine.generateInstance(template, today)
-        val tags = listOf("task:standup")
+        val timer = timer(today, "task:standup")
         fun startedOn(day: java.time.LocalDate) = listOf(template, yesterday, current).withStarted(yesterday.id, 5, day.toKotlinLocalDate())
 
-        assertEquals(current.id, runningTask(startedOn(today.minusDays(1)), tags)?.id)
-        assertEquals(yesterday.id, runningTask(startedOn(today), tags)?.id)
+        assertEquals(current.id, runningTask(startedOn(today.minusDays(1)), timer)?.id)
+        assertEquals(yesterday.id, runningTask(startedOn(today), timer)?.id)
+    }
+
+    @Test
+    fun `a timer that runs over midnight stays with the day it was started on`() {
+        val yesterday = RecurrenceEngine.generateInstance(template, today.minusDays(1)).copy(status = TaskStatus.IN_PROGRESS)
+        val current = RecurrenceEngine.generateInstance(template, today)
+        val overnight = timer(today.minusDays(1), "task:standup")
+
+        assertEquals(yesterday, runningTask(listOf(template, yesterday, current), overnight))
+        // Unless there is nothing left to do on that one, or it is gone
+        val done = yesterday.copy(status = TaskStatus.DONE)
+        assertEquals(current, runningTask(listOf(template, done, current), overnight))
+        assertEquals(current, runningTask(listOf(template, current), overnight))
     }
 
     @Test

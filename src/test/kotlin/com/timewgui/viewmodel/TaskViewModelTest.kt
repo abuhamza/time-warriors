@@ -4,12 +4,14 @@ import com.timewgui.domain.RecurrenceEngine
 import com.timewgui.domain.TaskEdit
 import com.timewgui.domain.cli.ScriptedTimew
 import com.timewgui.domain.cli.TimewCli
+import com.timewgui.domain.model.Interval
 import com.timewgui.domain.model.RecurrenceFrequency
 import com.timewgui.domain.model.RecurrenceRule
 import com.timewgui.domain.model.Task
 import com.timewgui.domain.model.TaskStatus
 import com.timewgui.domain.repository.TaskRepository
 import com.timewgui.domain.system.configFile
+import com.timewgui.domain.withTasksForToday
 import java.io.File
 import java.io.IOException
 import java.time.LocalDate
@@ -20,6 +22,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Clock
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -34,8 +37,11 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import kotlinx.datetime.DateTimeUnit
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.atTime
 import kotlinx.datetime.minus
 import kotlinx.datetime.plus
+import kotlinx.datetime.toInstant
 import kotlinx.datetime.toKotlinLocalDate
 import org.junit.jupiter.api.io.TempDir
 
@@ -127,6 +133,8 @@ class TaskViewModelTest {
     private val today = LocalDate.now().toKotlinLocalDate()
 
     private fun task(id: String) = Task(id, "Title $id", "task:$id", createdAt = 0)
+
+    private fun timer(vararg tags: String) = Interval(1, Clock.System.now(), null, tags.toList())
 
     @Test
     fun `createTask adds task with TODO status and generated tag`() = test {
@@ -410,7 +418,7 @@ class TaskViewModelTest {
         }
         fun awaitStatus(id: String, status: TaskStatus) {
             started.createNewFile()
-            awaitUntil { vm.runningTask(listOf("task:0", "task:1", "task:2"))?.id == id }
+            awaitUntil { vm.runningTask(timer("task:0", "task:1", "task:2"))?.id == id }
             assertEquals(status, vm.tasks.single { it.id == id }.status)
         }
 
@@ -484,12 +492,12 @@ class TaskViewModelTest {
         otherProgram { listOf(task("a"), task("done").copy(status = TaskStatus.DONE, completedAt = 5)) }
         val vm = viewModel()
 
-        vm.noticeRunning(listOf("task:a"), today)
+        vm.noticeRunning(timer("task:a"), today)
         runCurrent()
         assertEquals(TaskStatus.IN_PROGRESS to today, stored().first().run { status to plannedDate })
 
         val stamp = repository.stamp()
-        for (tags in listOf(listOf("task:a"), listOf("task:done"), listOf("other"), emptyList())) vm.noticeRunning(tags, today)
+        for (timer in listOf(timer("task:a"), timer("task:done"), timer("other"), timer(), null)) vm.noticeRunning(timer, today)
         runCurrent()
         assertEquals(stamp, repository.stamp())
         assertEquals(TaskStatus.DONE, stored().last().status)
@@ -498,7 +506,7 @@ class TaskViewModelTest {
     @Test
     fun `a running task joins today once the file has it`() = test {
         val vm = viewModel()
-        vm.noticeRunning(listOf("task:a"), today)
+        vm.noticeRunning(timer("task:a"), today)
         otherProgram { listOf(task("a")) }
 
         nextPoll()
@@ -520,20 +528,41 @@ class TaskViewModelTest {
         )
         otherProgram { listOf(standup("yesterday", 1), standup("today", 0)) }
         val vm = viewModel(timewCli = ScriptedTimew(home, "exit 0").cli())
-        val tags = listOf("task:standup")
+        val timer = timer("task:standup")
         vm.startTimerForTask(vm.tasks.first(), TimerViewModel(stubCli).also { cancelAll += it::cancel })
         awaitUntil { vm.tasks.first().status == TaskStatus.IN_PROGRESS }
-        vm.noticeRunning(tags, today)
-        assertEquals("yesterday", vm.runningTask(tags)?.id)
+        vm.noticeRunning(timer, today)
+        assertEquals("yesterday", vm.runningTask(timer)?.id)
         vm.updateStatus("yesterday", TaskStatus.DONE)
         runCurrent()
 
-        vm.noticeRunning(emptyList(), today)
-        vm.noticeRunning(tags, today)
+        vm.noticeRunning(null, today)
+        vm.noticeRunning(timer, today)
         runCurrent()
 
-        assertEquals("today", vm.runningTask(tags)?.id)
+        assertEquals("today", vm.runningTask(timer)?.id)
         assertEquals(TaskStatus.IN_PROGRESS to today, stored().last().run { status to plannedDate })
+    }
+
+    @Test
+    fun `a timer that ran overnight while the app was closed stays with its day of a repeating task`() = test {
+        val yesterday = LocalDate.now().minusDays(1)
+        val template = task("standup").copy(recurrenceRule = RecurrenceRule(RecurrenceFrequency.DAILY))
+        otherProgram {
+            listOf(template).withTasksForToday(yesterday).map {
+                if (it.recurrenceRule != null) it
+                else it.copy(status = TaskStatus.IN_PROGRESS, plannedDate = yesterday.toKotlinLocalDate())
+            }
+        }
+        val vm = viewModel()
+        runCurrent()
+        val start = yesterday.toKotlinLocalDate().atTime(22, 0).toInstant(TimeZone.currentSystemDefault())
+
+        vm.noticeRunning(Interval(1, start, null, listOf("task:standup")), today)
+        runCurrent()
+
+        val days = stored().filter { it.recurrenceTemplateId != null }.sortedBy { it.scheduledDate }
+        assertEquals(listOf(TaskStatus.IN_PROGRESS to today, TaskStatus.TODO to null), days.map { it.status to it.plannedDate })
     }
 
     @Test
