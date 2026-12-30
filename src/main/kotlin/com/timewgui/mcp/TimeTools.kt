@@ -114,7 +114,7 @@ private suspend fun ToolContext.startTimer(input: ToolInput): JsonObject {
 
     // Only now, as in the app. The timer runs in any case, and an error would make the AI start it again.
     val moved = if (work.task?.status == TaskStatus.TODO) {
-        tasks.change { it.withStarted(work.task.id, time.now.toEpochMilliseconds()) }
+        tasks.change { it.withStarted(work.task.id, time.now.toEpochMilliseconds(), time.today) }
     } else null
     val stored = if (moved?.isSuccess == true) moved else readTasks()
     val shown = stored.getOrDefault(listOfNotNull(work.task))

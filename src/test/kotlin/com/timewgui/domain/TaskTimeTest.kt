@@ -14,6 +14,7 @@ import kotlin.test.assertNull
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Instant
 import kotlinx.datetime.TimeZone
+import kotlinx.datetime.toKotlinLocalDate
 
 class TaskTimeTest {
 
@@ -42,6 +43,13 @@ class TaskTimeTest {
         )
 
         assertEquals(mapOf("t" to 7.hours, first.id to 3.hours, second.id to 4.hours), time)
+    }
+
+    @Test
+    fun `time from before the due date counts`() {
+        val task = Task("a", "Docs", "task:docs", createdAt = 0, dueDate = monday.plusDays(4).toKotlinLocalDate())
+
+        assertEquals(mapOf("a" to 2.hours), timeByTask(listOf(task), listOf(worked(1, monday, 9, 11, "task:docs")), at(monday, 12)))
     }
 
     @Test

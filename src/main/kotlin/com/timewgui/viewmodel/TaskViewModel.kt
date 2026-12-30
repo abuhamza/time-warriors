@@ -35,6 +35,7 @@ import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.datetime.toKotlinLocalDate
 
 class TaskViewModel(
     private val taskRepository: TaskRepository,
@@ -156,7 +157,7 @@ class TaskViewModel(
             timewCli.start(tags = task.timerTags())
                 .onSuccess {
                     lastStartedTaskId = task.id
-                    launchChange { it.withStarted(task.id, System.currentTimeMillis()) }
+                    launchChange { it.withStarted(task.id, System.currentTimeMillis(), LocalDate.now().toKotlinLocalDate()) }
                     timerViewModel.refreshActiveState()
                 }
                 .onFailure { e ->

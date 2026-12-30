@@ -11,6 +11,7 @@ import com.timewgui.domain.system.configFile
 import java.io.File
 import java.io.IOException
 import java.time.LocalDate
+import java.util.TimeZone
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.test.AfterTest
@@ -33,6 +34,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
+import kotlinx.datetime.toKotlinLocalDate
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -186,6 +188,23 @@ class TaskRepositoryTest {
         assertTrue(results.isNotEmpty(), "must have read")
         // A list without the task would mean that the file was missing for a moment
         assertEquals(emptyList(), results.filter { it.getOrNull()?.size != 1 })
+    }
+
+    @Test
+    fun `planned and due days are the same in another time zone`() = runBlocking {
+        val zone = TimeZone.getDefault()
+        try {
+            TimeZone.setDefault(TimeZone.getTimeZone("Asia/Tokyo"))
+            val task = task("1").copy(plannedDate = LocalDate.of(2026, 12, 30).toKotlinLocalDate(), dueDate = LocalDate.of(2026, 12, 31).toKotlinLocalDate())
+            repo.change { listOf(task) }.orFail()
+            TimeZone.setDefault(TimeZone.getTimeZone("America/Los_Angeles"))
+
+            assertEquals(listOf(task), repo.read().getOrThrow())
+            val stored = Json.parseToJsonElement(file.readText()).jsonArray.single().jsonObject
+            assertEquals(listOf("\"2026-12-30\"", "\"2026-12-31\""), listOf("plannedDate", "dueDate").map { stored[it].toString() })
+        } finally {
+            TimeZone.setDefault(zone)
+        }
     }
 
     @Test
