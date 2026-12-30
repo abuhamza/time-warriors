@@ -121,9 +121,10 @@ internal fun TaskRow(
                 text = task.recurrenceRule?.let(::ruleDescription) ?: dateText,
                 color = if (task.isOverdue(today)) colors.warningOnCard else colors.textOnCardSecondary,
                 style = MaterialTheme.typography.bodyMedium,
-                maxLines = if (repeating) 2 else 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.width(if (repeating) 210.dp else 146.dp).padding(end = 8.dp)
+                // Wide enough for "Overdue, Wed 30 Dec 2026", which takes two lines where there is less room
+                modifier = Modifier.width(if (repeating) 210.dp else if (wide) 188.dp else 146.dp).padding(end = 8.dp)
             )
             Text(
                 text = tracked?.let(::formatDurationCompact).orEmpty(),
