@@ -48,7 +48,7 @@ A local desktop app that combines three things:
 - Daily and cumulative overtime balance, decimal target hours, excluded date ranges.
 - Local task board with recurring tasks, linked to intervals through generated tags. One-off tasks can have a due date, and dragging puts tasks in order.
 - Today's tasks on the home screen: those planned for today, due, repeating today or running, with a field to add one. Tasks left from an earlier day are offered again. A task joins today when its timer starts, wherever that happens.
-- Two themes, Tide (default) and African Savanna, each light, dark or following the system.
+- Three themes, Tide (default), African Savanna and Granite, each light, dark or following the system.
 - Idle detection on macOS, Windows, and Linux with X11 or GNOME. Launch at login for the installed app on all three systems.
 - AI access, off by default: the user's own AI app can look at, add, change and delete time entries and tasks, and plan tasks for a day, through an MCP server in the installed app. Settings has the switch and the setup text for the main AI apps, and JSON for others.
 
@@ -72,7 +72,7 @@ A local desktop app that combines three things:
 
 - Product name: **TimewGUI**.
 - Sidebar name: **TimeTrackAI**. The difference is intentional and must be kept.
-- **Tide** is the default look and **African Savanna** a choice in Settings. Themes bring only colors, tag colors and an optional banner on the home screen; layout, type and spacing are shared. `DESIGN.md` documents them.
+- **Tide** is the default look; **African Savanna** and **Granite** are choices in Settings. Granite is the neutral one, with stronger text contrast and colors that work with red-green color blindness. Themes bring only colors, tag colors and an optional banner on the home screen; layout, type and spacing are shared. `DESIGN.md` documents them.
 - The savanna landscape follows the time of day. People can turn that off in Settings.
 
 ## Evidence on Hand

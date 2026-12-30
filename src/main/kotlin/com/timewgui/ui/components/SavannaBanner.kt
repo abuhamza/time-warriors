@@ -43,27 +43,27 @@ internal data class SavannaSky(
 // Hour of the day to look. In between, colors are mixed. The last entry equals the first, one day later. Each brightness
 // has its own skies, so that neither a night sky on a light page nor a midday sky on a dark one dazzles.
 private val LightSkies = listOf(
-    0f to SavannaSky(Color(0xFFBDB9C9), Color(0xFFEBD9C9), Color(0xFFC3AFA3), 0f),
-    4.8f to SavannaSky(Color(0xFFBDB9C9), Color(0xFFEBD9C9), Color(0xFFC3AFA3), 0f),
-    6.5f to SavannaSky(Color(0xFFCDBFCB), Color(0xFFF3CDB3), Color(0xFFC9A894), 0f),
-    9f to SavannaSky(Color(0xFFB4CDD6), Color(0xFFF3E6CC), Color(0xFFCDBF9C), 0f),
-    16f to SavannaSky(Color(0xFFB4CDD6), Color(0xFFF3E6CC), Color(0xFFCDBF9C), 0f),
-    18.4f to SavannaSky(Color(0xFFEDB06E), Color(0xFFF7DDA6), Color(0xFFC99A6E), 0f),
-    19.8f to SavannaSky(Color(0xFFCDBFCB), Color(0xFFF3CDB3), Color(0xFFC9A894), 0f),
-    21.3f to SavannaSky(Color(0xFFBDB9C9), Color(0xFFEBD9C9), Color(0xFFC3AFA3), 0f),
-    24f to SavannaSky(Color(0xFFBDB9C9), Color(0xFFEBD9C9), Color(0xFFC3AFA3), 0f),
+    0f to SavannaSky(Color(0xFFC3CAD8), Color(0xFFE6E4E4), Color(0xFFB9C2BE), 0f),
+    4.8f to SavannaSky(Color(0xFFC3CAD8), Color(0xFFE6E4E4), Color(0xFFB9C2BE), 0f),
+    6.5f to SavannaSky(Color(0xFFD3D3DE), Color(0xFFF8DEC8), Color(0xFFC6C6B6), 0f),
+    9f to SavannaSky(Color(0xFFC2DDE6), Color(0xFFF1F2E6), Color(0xFFC3CFB0), 0f),
+    16f to SavannaSky(Color(0xFFC2DDE6), Color(0xFFF1F2E6), Color(0xFFC3CFB0), 0f),
+    18.4f to SavannaSky(Color(0xFFF3CB9C), Color(0xFFFBEBCB), Color(0xFFCDBE96), 0f),
+    19.8f to SavannaSky(Color(0xFFD9CEDA), Color(0xFFF8DDC9), Color(0xFFC4BDAE), 0f),
+    21.3f to SavannaSky(Color(0xFFC3CAD8), Color(0xFFE6E4E4), Color(0xFFB9C2BE), 0f),
+    24f to SavannaSky(Color(0xFFC3CAD8), Color(0xFFE6E4E4), Color(0xFFB9C2BE), 0f),
 )
 
 private val DarkSkies = listOf(
-    0f to SavannaSky(Color(0xFF1C1926), Color(0xFF4A3532), Color(0xFF2B2020), 1f),
-    4.8f to SavannaSky(Color(0xFF1C1926), Color(0xFF4A3532), Color(0xFF2B2020), 1f),
-    6.5f to SavannaSky(Color(0xFF4A4356), Color(0xFFA56F56), Color(0xFF4A3530), 0f),
-    9f to SavannaSky(Color(0xFF40596A), Color(0xFF9C8560), Color(0xFF5A4C36), 0f),
-    16f to SavannaSky(Color(0xFF40596A), Color(0xFF9C8560), Color(0xFF5A4C36), 0f),
-    18.4f to SavannaSky(Color(0xFF7E4310), Color(0xFFC68A3C), Color(0xFF5A3418), 0f),
-    19.8f to SavannaSky(Color(0xFF4A4356), Color(0xFFA56F56), Color(0xFF4A3530), 0f),
-    21.3f to SavannaSky(Color(0xFF1C1926), Color(0xFF4A3532), Color(0xFF2B2020), 1f),
-    24f to SavannaSky(Color(0xFF1C1926), Color(0xFF4A3532), Color(0xFF2B2020), 1f),
+    0f to SavannaSky(Color(0xFF151B26), Color(0xFF2B3338), Color(0xFF1F2826), 1f),
+    4.8f to SavannaSky(Color(0xFF151B26), Color(0xFF2B3338), Color(0xFF1F2826), 1f),
+    6.5f to SavannaSky(Color(0xFF39404F), Color(0xFF8A6A5A), Color(0xFF39403A), 0f),
+    9f to SavannaSky(Color(0xFF35505C), Color(0xFF7C8468), Color(0xFF3D4A39), 0f),
+    16f to SavannaSky(Color(0xFF35505C), Color(0xFF7C8468), Color(0xFF3D4A39), 0f),
+    18.4f to SavannaSky(Color(0xFF4C3B50), Color(0xFFB8805A), Color(0xFF3F3A30), 0f),
+    19.8f to SavannaSky(Color(0xFF3B3D50), Color(0xFF8A6458), Color(0xFF3A3B38), 0f),
+    21.3f to SavannaSky(Color(0xFF151B26), Color(0xFF2B3338), Color(0xFF1F2826), 1f),
+    24f to SavannaSky(Color(0xFF151B26), Color(0xFF2B3338), Color(0xFF1F2826), 1f),
 )
 
 internal fun savannaSkyAt(hour: Float, dark: Boolean): SavannaSky {
@@ -90,8 +90,11 @@ internal fun skyBodyAt(hour: Float): Pair<Boolean, Float> =
         false to ((hour - SUNSET + 24f) % 24f) / night
     }
 
-private val LightTrees = Color(0xFF5C4033)
-private val DarkTrees = Color(0xFF0D0906)
+/** Trees in front and trees far away, which are fainter. */
+private class Trees(val near: Color, val far: Color)
+
+private val LightTrees = Trees(near = Color(0xFF556A5C), far = Color(0xFF929F93))
+private val DarkTrees = Trees(near = Color(0xFF0A0C0A), far = Color(0xFF151815))
 
 /** The savanna landscape. With [followsClock] its light, sun, moon and stars match the time of day. Decorative. */
 @Composable
@@ -112,7 +115,7 @@ fun SavannaBanner(followsClock: Boolean, modifier: Modifier = Modifier) {
 
 private fun currentHour(): Float = LocalTime.now().toSecondOfDay() / 3600f
 
-private fun DrawScope.drawSavanna(sky: SavannaSky, hour: Float, ground: Color, trees: Color) {
+private fun DrawScope.drawSavanna(sky: SavannaSky, hour: Float, ground: Color, trees: Trees) {
     val w = size.width
     val h = size.height
     val horizon = h * 0.74f
@@ -121,7 +124,7 @@ private fun DrawScope.drawSavanna(sky: SavannaSky, hour: Float, ground: Color, t
 
     if (sky.stars > 0f) {
         // Fixed positions that look random
-        for (i in 0 until 32) {
+        for (i in 0 until 20) {
             val x = (i * 0.6180340f % 1f) * w
             val y = (i * 0.7548777f % 1f) * horizon * 0.85f
             drawCircle(Color.White.copy(alpha = sky.stars * (0.25f + (i % 5) * 0.1f)), (0.6f + i % 3 * 0.35f).dp(this), Offset(x, y))
@@ -150,24 +153,22 @@ private fun DrawScope.drawSavanna(sky: SavannaSky, hour: Float, ground: Color, t
         close()
     }
     drawPath(hills, sky.hills)
-    drawRect(ground, Offset(0f, horizon), Size(w, h - horizon))
+    acacia(Offset(w * 0.30f, h * 0.80f), h * 0.22f, trees.far)
+    acacia(Offset(w * 0.60f, h * 0.76f), h * 0.24f, trees.far)
+    acacia(Offset(w * 0.655f, h * 0.75f), h * 0.18f, trees.far)
 
-    acacia(Offset(w * 0.13f, h * 0.90f), h * 0.62f, trees)
-    acacia(Offset(w * 0.27f, h * 0.80f), h * 0.30f, trees)
-    acacia(Offset(w * 0.66f, h * 0.79f), h * 0.26f, trees)
-    acacia(Offset(w * 0.86f, h * 0.93f), h * 0.72f, trees)
-
-    // Grass in front, fainter than the trees, as it stands right above the figures
-    val grass = trees.copy(alpha = 0.45f)
-    var x = 0f
-    var i = 0
-    while (x < w) {
-        val blade = h * (0.05f + (i * 0.6180340f % 1f) * 0.07f)
-        val lean = ((i * 0.7548777f % 1f) - 0.5f) * blade
-        drawLine(grass, Offset(x, h), Offset(x + lean, h - blade), 1.2f.dp(this), StrokeCap.Round)
-        x += 5f.dp(this)
-        i++
+    // The page itself rises into the picture, so there is no edge between the two
+    val rise = Path().apply {
+        moveTo(0f, h * 0.84f)
+        cubicTo(w * 0.18f, h * 0.72f, w * 0.32f, h * 0.80f, w * 0.50f, h * 0.83f)
+        cubicTo(w * 0.68f, h * 0.86f, w * 0.82f, h * 0.70f, w, h * 0.80f)
+        lineTo(w, h)
+        lineTo(0f, h)
+        close()
     }
+    drawPath(rise, ground)
+    acacia(Offset(w * 0.12f, h * 0.83f), h * 0.52f, trees.near)
+    acacia(Offset(w * 0.87f, h * 0.80f), h * 0.62f, trees.near)
 }
 
 /** An umbrella acacia standing on [foot]: a trunk that forks into spread branches under a wide, flat crown. */

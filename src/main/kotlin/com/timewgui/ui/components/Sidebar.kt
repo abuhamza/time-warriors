@@ -46,6 +46,9 @@ import com.timewgui.ui.navigation.Screen
 import com.timewgui.ui.theme.LocalTimewColors
 import com.timewgui.ui.theme.TimewDimensions
 
+/** How much of the text color a sidebar row takes on under the pointer. */
+internal const val RAIL_HOVER_ALPHA = 0.14f
+
 private val ItemShape = RoundedCornerShape(TimewDimensions.borderRadiusControl)
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -147,7 +150,7 @@ private fun RailRow(label: String, icon: ImageVector, selected: Boolean?, expand
                 .background(
                     when {
                         selected == true -> colors.railSelected
-                        hovered -> colors.railText.copy(alpha = 0.14f)
+                        hovered -> colors.railText.copy(alpha = RAIL_HOVER_ALPHA)
                         else -> Color.Transparent
                     }
                 )
