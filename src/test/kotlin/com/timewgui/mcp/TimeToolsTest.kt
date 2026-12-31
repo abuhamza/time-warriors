@@ -386,12 +386,15 @@ class TimeToolsTest {
 
     @Test
     fun `starting a task plans it for today, also if it is in progress`() {
+        useTimew(TimeZone.UTC, clock = object : Clock {
+            override fun now() = at("12:00")
+        })
         store(task("docs"), task("report", TaskStatus.IN_PROGRESS))
 
-        answer("start_timer", "task_id" to "docs")
-        answer("start_timer", "task_id" to "report")
+        answer("start_timer", "task_id" to "docs", "start" to time("10:00"))
+        answer("start_timer", "task_id" to "report", "start" to time("11:00"))
 
-        assertEquals(listOf("2026-12-28", "2026-12-28"), tasks().map { it.plannedDate.toString() })
+        assertEquals(listOf("2026-01-05", "2026-01-05"), tasks().map { it.plannedDate.toString() })
     }
 
     @Test
