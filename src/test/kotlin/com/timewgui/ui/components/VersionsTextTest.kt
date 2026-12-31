@@ -2,6 +2,7 @@ package com.timewgui.ui.components
 
 import com.timewgui.domain.cli.TimewException
 import com.timewgui.domain.system.appVersion
+import com.timewgui.domain.text.Phrase
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -14,7 +15,7 @@ class VersionsTextTest {
 
     @Test
     fun `says so when timew doesn't tell its version`() {
-        val failure = Result.failure<String>(TimewException("timew --version timed out"))
+        val failure = Result.failure<String>(TimewException(Phrase { "timew --version timed out" }))
         assertEquals("TimewGUI $appVersion\nTimewarrior (version unknown)", versionsText(failure))
     }
 

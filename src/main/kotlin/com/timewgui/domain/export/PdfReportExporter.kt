@@ -3,6 +3,8 @@ package com.timewgui.domain.export
 import com.timewgui.domain.model.ReportDocument
 import com.timewgui.domain.model.ReportRow
 import com.timewgui.domain.model.TagTotal
+import com.timewgui.domain.text.ExplainedException
+import com.timewgui.domain.text.Phrase
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.apache.fontbox.ttf.TTFParser
@@ -14,7 +16,6 @@ import org.apache.pdfbox.pdmodel.common.PDRectangle
 import org.apache.pdfbox.pdmodel.font.PDType0Font
 import java.io.Closeable
 import java.io.File
-import java.io.IOException
 
 class PdfReportExporter {
 
@@ -22,7 +23,7 @@ class PdfReportExporter {
     suspend fun export(report: ReportDocument, target: File): Result<File> = withContext(Dispatchers.IO) {
         runCatching {
             val folder = target.absoluteFile.parentFile
-            if (!folder.isDirectory && !folder.mkdirs()) throw IOException("Cannot create folder $folder")
+            if (!folder.isDirectory && !folder.mkdirs()) throw ExplainedException(Phrase { it.errors.pdfFolderNotCreated("$folder") })
 
             PDDocument().use { document ->
                 loadFont().use { font ->

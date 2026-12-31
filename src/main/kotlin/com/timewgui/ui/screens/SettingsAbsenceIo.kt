@@ -25,9 +25,11 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import com.timewgui.domain.api.absenceErrorText
 import com.timewgui.domain.model.ExclusionSource
+import com.timewgui.domain.text.Phrase
 import com.timewgui.ui.components.SettingSwitch
 import com.timewgui.ui.components.TimewButton
 import com.timewgui.ui.components.TimewCard
+import com.timewgui.ui.theme.LocalTexts
 import com.timewgui.ui.theme.LocalTimewColors
 import com.timewgui.viewmodel.AppState
 import com.timewgui.viewmodel.OvertimeViewModel
@@ -35,7 +37,7 @@ import com.timewgui.viewmodel.OvertimeViewModel
 private sealed interface ConnectionTest {
     data object Running : ConnectionTest
     data object Passed : ConnectionTest
-    data class Failed(val reason: String) : ConnectionTest
+    data class Failed(val reason: Phrase) : ConnectionTest
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -126,7 +128,7 @@ private fun SyncStatus(appState: AppState, overtimeViewModel: OvertimeViewModel,
     val imported = appState.excludedDateRanges.count { it.source == ExclusionSource.ABSENCE_IO }
     val error = overtimeViewModel.syncError
     Column(modifier.heightIn(min = 20.dp).semantics { liveRegion = LiveRegionMode.Polite }) {
-        if (error != null && !overtimeViewModel.isSyncing) SettingError("The last sync failed. $error")
+        if (error != null && !overtimeViewModel.isSyncing) SettingError(LocalTexts.current.settings.syncFailed(error.say(LocalTexts.current)))
         SettingHint(
             when {
                 overtimeViewModel.isSyncing -> "Syncing\u2026"
@@ -149,6 +151,6 @@ private fun TestStatus(test: ConnectionTest?) {
             color = LocalTimewColors.current.successOnCard,
             modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
         )
-        is ConnectionTest.Failed -> SettingError("The connection test failed. ${test.reason}")
+        is ConnectionTest.Failed -> SettingError(LocalTexts.current.settings.testFailed(test.reason.say(LocalTexts.current)))
     }
 }

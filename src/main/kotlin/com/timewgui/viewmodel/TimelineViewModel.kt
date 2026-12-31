@@ -8,6 +8,10 @@ import com.timewgui.domain.cli.TimewCli
 import com.timewgui.domain.model.Interval
 import com.timewgui.domain.model.TimewarriorDateFormat
 import com.timewgui.domain.model.totalWithin
+import com.timewgui.domain.text.ErrorTexts
+import com.timewgui.domain.text.Phrase
+import com.timewgui.domain.text.asPhrase
+import com.timewgui.domain.text.reasonIn
 import kotlin.time.Clock
 import kotlin.time.Duration
 import kotlin.time.Instant
@@ -32,8 +36,8 @@ enum class ViewMode { DAY, WEEK }
 class TimelineViewModel(
     private val timewCli: TimewCli,
     /** For what goes wrong while something is loaded that the user didn't ask for. */
-    private val onLoadError: ((String) -> Unit)? = null,
-    private val onError: (String) -> Unit = {}
+    private val onLoadError: ((Phrase) -> Unit)? = null,
+    private val onError: (Phrase) -> Unit = {}
 ) {
     var selectedDate: LocalDate by mutableStateOf(Clock.System.todayIn(TimeZone.currentSystemDefault()))
         private set
@@ -121,7 +125,7 @@ class TimelineViewModel(
                 loadedRange = range
             }
             // Once is enough when every refresh fails
-            .onFailure { e -> if (!refreshFailed) (onLoadError ?: onError)(e.message ?: "Failed to load intervals") }
+            .onFailure { e -> if (!refreshFailed) (onLoadError ?: onError)(e.asPhrase { it.errors.intervalsNotLoaded }) }
         refreshFailed = result.isFailure
         loadFailed = range != loadedRange
         isLoading = false
@@ -130,7 +134,7 @@ class TimelineViewModel(
     fun deleteInterval(interval: Interval) {
         scope.launch {
             timewCli.onInterval(interval) { timewCli.deleteInterval(it) }
-                .onFailure { e -> onError("The interval wasn't deleted: ${e.message}") }
+                .onFailure { e -> onError(e.reasonIn(ErrorTexts::intervalNotDeleted)) }
             refreshIntervals()
         }
     }
@@ -156,7 +160,7 @@ class TimelineViewModel(
     suspend fun awaitOrReport(change: Deferred<Result<Unit>>): Result<Unit> = try {
         change.await()
     } catch (e: CancellationException) {
-        scope.launch { change.await().onFailure { onError("The interval wasn't saved: ${it.message}") } }
+        scope.launch { change.await().onFailure { onError(it.reasonIn(ErrorTexts::intervalNotSaved)) } }
         throw e
     }
 
@@ -173,7 +177,7 @@ class TimelineViewModel(
                     newStart == interval.start -> timewCli.modifyEnd(id, TimewarriorDateFormat.format(newEnd))
                     else -> timewCli.moveInterval(id, start)
                 }
-            }.onFailure { e -> onError("The interval's times weren't changed: ${e.message}") }
+            }.onFailure { e -> onError(e.reasonIn(ErrorTexts::intervalNotMoved)) }
             refreshIntervals().join()
         }
     }
@@ -181,7 +185,7 @@ class TimelineViewModel(
     fun splitInterval(interval: Interval) {
         scope.launch {
             timewCli.onInterval(interval) { timewCli.splitInterval(it) }
-                .onFailure { e -> onError("The interval wasn't split: ${e.message}") }
+                .onFailure { e -> onError(e.reasonIn(ErrorTexts::intervalNotSplit)) }
             refreshIntervals()
         }
     }

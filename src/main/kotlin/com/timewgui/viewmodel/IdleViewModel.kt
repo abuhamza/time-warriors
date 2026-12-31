@@ -7,6 +7,9 @@ import com.timewgui.domain.cli.TimewCli
 import com.timewgui.domain.cli.TimewException
 import com.timewgui.domain.idle.IdleDetector
 import com.timewgui.domain.model.Interval
+import com.timewgui.domain.text.ErrorTexts
+import com.timewgui.domain.text.Phrase
+import com.timewgui.domain.text.reasonIn
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import kotlin.time.Duration.Companion.seconds
@@ -22,7 +25,7 @@ class IdleViewModel(
     private val timerViewModel: TimerViewModel,
     private val appState: AppState,
     private val idleDetector: IdleDetector = IdleDetector(),
-    private val onError: (String) -> Unit = {}
+    private val onError: (Phrase) -> Unit = {}
 ) {
     private val job = SupervisorJob()
     private val scope = CoroutineScope(job + Dispatchers.Main.immediate)
@@ -76,7 +79,7 @@ class IdleViewModel(
 
     fun pauseAndResume() = endWhenIdleBegan { interval ->
         timewCli.start(tags = interval.tags)
-            .onFailure { e -> onError("Failed to restart timer: ${e.message}") }
+            .onFailure { e -> onError(e.reasonIn(ErrorTexts::timerNotRestarted)) }
     }
 
     fun discardIdleTime() = endWhenIdleBegan()
@@ -93,13 +96,13 @@ class IdleViewModel(
                     running.getOrNull()?.start == interval.start -> timewCli.stop().onSuccess {
                         // Still under the lock, as a timer that another program starts would then be @1
                         timewCli.modifyEnd(1, formatEpochForTimew(idleStartEpochMs))
-                            .onFailure { e -> onError("Failed to adjust interval: ${e.message}") }
+                            .onFailure { e -> onError(e.reasonIn(ErrorTexts::timerNotAdjusted)) }
                     }
-                    else -> Result.failure(TimewException("The timer that ran when you left has already ended."))
+                    else -> Result.failure(TimewException(Phrase { it.errors.awayTimerEnded }))
                 }
             }
                 .onSuccess { then(interval) }
-                .onFailure { e -> onError("Failed to stop timer: ${e.message}") }
+                .onFailure { e -> onError(e.reasonIn(ErrorTexts::awayTimerNotStopped)) }
             timerViewModel.refreshActiveState()
 
             isIdleDialogShowing = false

@@ -7,6 +7,8 @@ import com.timewgui.domain.cli.TimewCli
 import com.timewgui.domain.model.Interval
 import com.timewgui.domain.model.PeriodKind
 import com.timewgui.domain.model.ReportPeriod
+import com.timewgui.domain.text.Phrase
+import com.timewgui.domain.text.asPhrase
 import kotlinx.datetime.DatePeriod
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.plus
@@ -26,7 +28,7 @@ class ReportViewModel(private val timewCli: TimewCli) {
         private set
 
     /** Why the last load failed. */
-    var error: String? by mutableStateOf(null)
+    var error: Phrase? by mutableStateOf(null)
         private set
 
     /** What [error] is about. */
@@ -53,7 +55,7 @@ class ReportViewModel(private val timewCli: TimewCli) {
                 error = null
             }
             .onFailure {
-                error = it.message ?: "timew gave no reason"
+                error = it.asPhrase { texts -> texts.errors.noReason }
                 failed = period
             }
     }

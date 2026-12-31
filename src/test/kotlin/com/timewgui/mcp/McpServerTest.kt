@@ -5,6 +5,7 @@ import com.timewgui.domain.model.Task
 import com.timewgui.domain.settings.SettingKeys
 import com.timewgui.domain.settings.StoredSettings
 import com.timewgui.domain.system.SharedLock
+import com.timewgui.domain.text.Phrase
 import com.timewgui.viewmodel.StubTimewCli
 import io.mockk.every
 import io.mockk.mockk
@@ -161,7 +162,7 @@ class McpServerTest {
     fun `expected failures say what is wrong`() = test {
         val failures = listOf<() -> Nothing>(
             { throw ToolError("No entry starts then.") },
-            { throw TimewException("timew stop failed: There is no active time tracking.") },
+            { throw TimewException(Phrase { "timew stop failed: There is no active time tracking." }) },
             { Result.failure<Nothing>(IOException("Your tasks can't be saved.")).orToolError() },
         )
         val context = testContext(home)

@@ -17,6 +17,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.unit.dp
+import com.timewgui.domain.text.ErrorTexts
+import com.timewgui.domain.text.Phrase
+import com.timewgui.domain.text.reasonIn
 import com.timewgui.ui.components.Selectable
 import com.timewgui.ui.components.TimewButton
 import com.timewgui.ui.components.TimewCard
@@ -48,11 +51,11 @@ internal fun ReportFolderCard(appState: AppState) {
                     when {
                         chosen == null -> Unit
                         !Files.isWritable(chosen.toPath()) ->
-                            appState.showError("TimewGUI can\u2019t save files in $chosen. Choose another folder.")
+                            appState.showError(Phrase { it.errors.folderNotWritable("$chosen") })
                         else -> appState.updatePdfReportDir(chosen.path)
                     }
                 }
-                .onFailure { appState.showError("The folder wasn\u2019t changed: ${it.message ?: it}") }
+                .onFailure { appState.showError(it.reasonIn(ErrorTexts::folderNotChanged)) }
             choosing = false
         }
     }

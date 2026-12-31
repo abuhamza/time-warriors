@@ -56,7 +56,7 @@ class UpdateIntervalTest {
         action: TimelineViewModel.() -> Unit
     ): List<String> {
         val timew = ScriptedTimew(dir, body, listOf(current))
-        val vm = TimelineViewModel(timew.cli()) { errors += it }
+        val vm = TimelineViewModel(timew.cli()) { errors += it.english }
         vm.refreshIntervals()
         timew.awaitCalls(1) // the first load
         vm.action()
@@ -149,7 +149,7 @@ class UpdateIntervalTest {
 
     @Test
     fun `a failure is reported when the form that would show it was closed`() = runBlocking<Unit> {
-        val vm = TimelineViewModel(StubTimewCli()) { errors += it }
+        val vm = TimelineViewModel(StubTimewCli()) { errors += it.english }
         val change = CompletableDeferred<Result<Unit>>()
         val form = launch(start = CoroutineStart.UNDISPATCHED) { vm.awaitOrReport(change) }
         form.cancelAndJoin()

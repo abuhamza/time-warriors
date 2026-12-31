@@ -1,6 +1,12 @@
 package com.timewgui.viewmodel
 
+import com.timewgui.domain.cli.TimewException
 import com.timewgui.domain.model.Interval
+import com.timewgui.domain.text.English
+import com.timewgui.domain.text.ErrorTexts
+import com.timewgui.domain.text.Phrase
+import com.timewgui.domain.text.Texts
+import com.timewgui.domain.text.reasonIn
 import com.timewgui.ui.navigation.Screen
 import com.timewgui.ui.theme.AppTheme
 import kotlinx.coroutines.Dispatchers
@@ -79,14 +85,32 @@ class AppearanceSettingsTest {
     @Test
     fun `a failed action comes before other messages and none is shown twice`() {
         val state = AppState()
-        state.showError("tasks unreadable", answersAction = false)
-        state.showError("timew failed")
-        state.showError("timew failed", answersAction = false)
-        assertEquals(Message("timew failed", answersAction = true), state.message)
+        val unreadable = Phrase { it.errors.tasksNotRead }
+        val failed = Phrase { it.errors.timerNotStopped("refused") }
+        state.showError(unreadable, answersAction = false)
+        state.showError(failed)
+        state.showError(failed, answersAction = false)
+        assertEquals(Message(failed, answersAction = true), state.message)
         state.clear(state.message!!)
-        assertEquals(Message("tasks unreadable", answersAction = false), state.message)
+        assertEquals(Message(unreadable, answersAction = false), state.message)
         state.clear(state.message!!)
         assertNull(state.message)
+    }
+
+    @Test
+    fun `a message follows a change of the language`() {
+        val german = object : Texts by English {
+            override val errors = object : ErrorTexts by English.errors {
+                override val intervalGone = "Dieses Intervall wurde geändert."
+                override fun timerNotStopped(reason: String) = "Der Timer läuft noch: $reason"
+            }
+        }
+        val state = AppState()
+        val cause = TimewException(Phrase { it.errors.intervalGone })
+        state.showError(cause.reasonIn(ErrorTexts::timerNotStopped))
+
+        assertEquals("The timer wasn't stopped: ${English.errors.intervalGone}", state.message?.text?.say(English))
+        assertEquals("Der Timer läuft noch: Dieses Intervall wurde geändert.", state.message?.text?.say(german))
     }
 
     @Test

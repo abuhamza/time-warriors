@@ -37,11 +37,11 @@ class ReportViewModelTest {
 
         stub.exportResult = Result.failure(Exception("broken"))
         vm.load(week.previous)
-        assertEquals("broken", vm.error)
+        assertEquals("broken", vm.error?.english)
         assertEquals(week, vm.loaded?.period)
 
         vm.load(week.previous)
-        assertEquals("broken", vm.error)
+        assertEquals("broken", vm.error?.english)
 
         stub.exportResult = Result.success(emptyList())
         vm.load(week.previous)

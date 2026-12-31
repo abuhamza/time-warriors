@@ -11,6 +11,8 @@ import com.timewgui.domain.model.TagUsage
 import com.timewgui.domain.model.tagUsage
 import com.timewgui.domain.settings.decodeTags
 import com.timewgui.domain.settings.encodeTags
+import com.timewgui.domain.text.Phrase
+import com.timewgui.domain.text.asPhrase
 import com.timewgui.ui.theme.AppTheme
 import com.timewgui.ui.theme.TAG_COLOR_SLOTS
 import java.util.UUID
@@ -27,7 +29,7 @@ class TagViewModel(
     private val timewCli: TimewCli,
     /** Where all entries are added up. */
     private val worker: CoroutineDispatcher = Dispatchers.Default,
-    private val onError: (String) -> Unit = {}
+    private val onError: (Phrase) -> Unit = {}
 ) {
     /** Every tag that was ever used, with what was tracked. Null until it was loaded once. */
     var usage: List<TagUsage>? by mutableStateOf(null)
@@ -78,7 +80,7 @@ class TagViewModel(
             }
             .onFailure { e ->
                 // Once is enough when every refresh fails
-                if (!loadFailed) onError(e.message ?: "Failed to load tags")
+                if (!loadFailed) onError(e.asPhrase { it.errors.tagsNotLoaded })
                 loadFailed = true
             }
     }

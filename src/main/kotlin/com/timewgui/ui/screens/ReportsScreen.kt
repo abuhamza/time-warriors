@@ -97,6 +97,7 @@ import com.timewgui.ui.components.rememberMinute
 import com.timewgui.ui.components.requestSoon
 import com.timewgui.ui.components.rowButton
 import com.timewgui.ui.components.timeOfDay
+import com.timewgui.ui.theme.LocalTexts
 import com.timewgui.ui.theme.LocalTimewColors
 import com.timewgui.ui.theme.TimewDimensions
 import com.timewgui.ui.theme.TimewTypography
@@ -206,7 +207,7 @@ fun ReportsScreen(
         }
         if (error != null) {
             item {
-                LoadError(error, stale = isCurrent, onRetry = { attempt++ })
+                LoadError(error.say(LocalTexts.current), stale = isCurrent, onRetry = { attempt++ })
             }
         }
         if (report == null || !isCurrent && error != null) {

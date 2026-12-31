@@ -5,6 +5,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.timewgui.domain.cli.TimewCli
 import com.timewgui.domain.model.Interval
+import com.timewgui.domain.text.ErrorTexts
+import com.timewgui.domain.text.Phrase
+import com.timewgui.domain.text.asPhrase
+import com.timewgui.domain.text.reasonIn
 import kotlin.time.Clock
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
@@ -21,8 +25,8 @@ import kotlinx.coroutines.launch
 class TimerViewModel(
     private val timewCli: TimewCli,
     /** For what goes wrong while something is loaded that the user didn't ask for. */
-    private val onLoadError: ((String) -> Unit)? = null,
-    private val onError: (String) -> Unit = {}
+    private val onLoadError: ((Phrase) -> Unit)? = null,
+    private val onError: (Phrase) -> Unit = {}
 ) {
     var activeInterval: Interval? by mutableStateOf(null)
         private set
@@ -60,7 +64,7 @@ class TimerViewModel(
     }
 
     fun startTimer(tags: List<String> = emptyList()) {
-        scope.launch { start(tags).onFailure { e -> onError("The timer wasn't started: ${e.message}") } }
+        scope.launch { start(tags).onFailure { e -> onError(e.reasonIn(ErrorTexts::timerNotStarted)) } }
     }
 
     /**
@@ -81,7 +85,7 @@ class TimerViewModel(
                 .onFailure { e ->
                     loadActiveState()
                     // Not an error if the timer was already stopped outside the app
-                    if (isRunning || loadFailed) onError("The timer wasn't stopped: ${e.message}")
+                    if (isRunning || loadFailed) onError(e.reasonIn(ErrorTexts::timerNotStopped))
                 }
             isStopping = false
         }
@@ -91,7 +95,7 @@ class TimerViewModel(
         scope.launch {
             timewCli.onInterval(interval) { timewCli.continueTracking(it) }
                 .onSuccess { loadActiveState() }
-                .onFailure { e -> onError("The timer wasn't started: ${e.message}") }
+                .onFailure { e -> onError(e.reasonIn(ErrorTexts::timerNotStarted)) }
         }
     }
 
@@ -109,7 +113,7 @@ class TimerViewModel(
             }
             .onFailure { e ->
                 // Once is enough when every poll fails
-                if (!loadFailed) (onLoadError ?: onError)(e.message ?: "Failed to get active state")
+                if (!loadFailed) (onLoadError ?: onError)(e.asPhrase { it.errors.timerNotRead })
                 loadFailed = true
             }
         hasAnswered = true

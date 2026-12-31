@@ -32,6 +32,7 @@ import androidx.compose.ui.unit.dp
 import com.timewgui.domain.system.AiApp
 import com.timewgui.domain.system.McpSetup
 import com.timewgui.domain.system.SetupText
+import com.timewgui.domain.text.Phrase
 import com.timewgui.ui.components.SegmentedChoice
 import com.timewgui.ui.components.Selectable
 import com.timewgui.ui.components.SettingSwitch
@@ -77,7 +78,7 @@ internal fun AiAccessCard(appState: AppState) {
         SegmentedChoice(AiApp.entries, ai, onSelect = { ai = it }, label = AiApp::label)
         // A new one for each app, so that none says "Copied" for the text of another
         key(ai) {
-            CopyText(text) { appState.showError("Couldn\u2019t copy, because the clipboard can\u2019t be used right now. Try again.") }
+            CopyText(text) { appState.showError(Phrase { it.errors.notCopied }) }
         }
         SettingHint(
             "Your AI app starts TimewGUI itself. Turning the switch off works at once, also for connected apps.",
