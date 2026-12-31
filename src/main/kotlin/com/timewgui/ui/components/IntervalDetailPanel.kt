@@ -239,7 +239,7 @@ private fun DeleteIntervalDialog(interval: Interval, onConfirm: () -> Unit, onDi
                 overflow = TextOverflow.Ellipsis
             )
             Text(
-                "${texts.common.dayAndTime(day, formatInstantToTime(interval.start))} – $end  (${formatDurationCompact(interval.duration)})",
+                texts.interval.span(day, formatInstantToTime(interval.start), end, formatDurationCompact(interval.duration)),
                 style = TimewTypography.monospace,
                 color = colors.textPrimary
             )

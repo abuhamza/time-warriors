@@ -260,6 +260,7 @@ object Spanish : Texts {
     }
 
     override val interval: IntervalTexts = object : IntervalTexts {
+        override fun span(day: String, start: String, end: String, duration: String) = "$day, $start – $end ($duration)"
         override val edit = "Editar intervalo"
         override val closeUnsaved = "Cerrar sin guardar"
         override val split = "Dividir en dos"

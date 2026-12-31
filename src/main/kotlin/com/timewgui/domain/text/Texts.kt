@@ -377,6 +377,8 @@ interface TimelineTexts {
 
 /** One interval: its row, its panel, and the fields for times and tags. */
 interface IntervalTexts {
+    /** When an interval was. [end] may also be the word for "now". */
+    fun span(day: String, start: String, end: String, duration: String): String
     val edit: String
     val closeUnsaved: String
     val split: String

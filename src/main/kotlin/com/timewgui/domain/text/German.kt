@@ -271,6 +271,7 @@ object German : Texts {
     }
 
     override val interval: IntervalTexts = object : IntervalTexts {
+        override fun span(day: String, start: String, end: String, duration: String) = "$day, $start – $end ($duration)"
         override val edit = "Intervall bearbeiten"
         override val closeUnsaved = "Schließen ohne Speichern"
         override val split = "In Hälften teilen"
@@ -412,7 +413,7 @@ object German : Texts {
         override val total = "Gesamt"
         override val runningNow = "Läuft gerade"
         override fun archived(count: Int) = "Archiviert ($count)"
-        override val archivedHint = "Sie werden beim Hinzufügen nicht mehr vorgeschlagen. Ihre Zeit bleibt erhalten."
+        override val archivedHint = "Werden nicht mehr vorgeschlagen. Ihre Zeit bleibt erhalten."
         override val showArchived = "Archivierte Schlagwörter anzeigen"
         override val hideArchived = "Archivierte Schlagwörter ausblenden"
     }

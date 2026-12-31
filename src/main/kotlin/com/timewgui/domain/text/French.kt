@@ -281,6 +281,7 @@ object French : Texts {
     }
 
     override val interval: IntervalTexts = object : IntervalTexts {
+        override fun span(day: String, start: String, end: String, duration: String) = "$day, de $start à $end ($duration)"
         override val edit = "Modifier l’intervalle"
         override val closeUnsaved = "Fermer sans enregistrer"
         override val split = "Diviser en deux"

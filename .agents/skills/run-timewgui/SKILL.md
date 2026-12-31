@@ -47,7 +47,7 @@ Screenshots are in `.dev/driver/shots/`, the output of the app is in `.dev/drive
 
 | Command | |
 |---|---|
-| `start` | `--seed`, `--dark`, `--theme savanna` or `granite`, `--size 800x600`, `--pref KEY=VALUE` (keys: `PREF_*` in `AppState.kt`, such as `language=fr`), `--installed` (as if it were packaged, for "AI access"), `--keep` (data and settings of the last run; only `--size` and `--pref` still count) |
+| `start` | `--seed`, `--dark`, `--theme savanna` or `granite`, `--size 800x600`, `--pref KEY=VALUE` (keys: `PREF_*` in `AppState.kt`, such as `language=fr`), `--lang de_DE.UTF-8` (the system's language, must be in `locale -a`), `--installed` (as if it were packaged, for "AI access"), `--keep` (data and settings of the last run; only `--size` and `--pref` still count) |
 | `tree [FILTER]` | role, name, value, `[x, y, width, height]` and state of what is on the screen |
 | `shot [NAME]` | screenshot |
 | `click NAME` | exact name first, then part of a name. Waits up to 5 s for it and scrolls to it. `--role "push button"`, `--nth 1`, `--double`, or `--at X Y` |
