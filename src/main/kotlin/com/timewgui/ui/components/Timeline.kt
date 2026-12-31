@@ -101,10 +101,10 @@ private val BlocksHeight = 80.dp
 private val MinBlockWidthForTag = 48.dp
 private val MinBlockWidthForMarks = 14.dp
 private val EdgeGrabWidth = 6.dp
-private val DragSlop = 3.dp
+internal val DragSlop = 3.dp
 private val ResizeStartIcon = PointerIcon(Cursor(Cursor.W_RESIZE_CURSOR))
 private val ResizeEndIcon = PointerIcon(Cursor(Cursor.E_RESIZE_CURSOR))
-private val MoveIcon = PointerIcon(Cursor(Cursor.MOVE_CURSOR))
+internal val MoveIcon = PointerIcon(Cursor(Cursor.MOVE_CURSOR))
 
 /**
  * Horizontal day timeline showing intervals from 00:00 to 24:00 (or configurable hours).

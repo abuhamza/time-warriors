@@ -1,5 +1,6 @@
 package com.timewgui.domain
 
+import com.timewgui.domain.model.Interval
 import com.timewgui.domain.model.RecurrenceEndType
 import com.timewgui.domain.model.RecurrenceFrequency
 import com.timewgui.domain.model.RecurrenceRule
@@ -11,16 +12,26 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlinx.datetime.DateTimeUnit
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.atTime
+import kotlinx.datetime.minus
+import kotlinx.datetime.toInstant
+import kotlinx.datetime.toKotlinLocalDate
 
 class TaskChangesTest {
 
     private val today = LocalDate.of(2026, 12, 28)
+    private val day = today.toKotlinLocalDate()
     private val daily = RecurrenceRule(RecurrenceFrequency.DAILY)
     private val task = Task("1", "Title", "task:title", listOf("team"), note = "Note", createdAt = 1)
     private val template = Task("t", "Standup", "task:standup", listOf("team"), createdAt = 1, recurrenceRule = daily)
 
     private fun List<Task>.withNew(title: String, status: TaskStatus = TaskStatus.TODO, rule: RecurrenceRule? = null) =
         withNewTask(title, listOf("team"), "Note", status, rule, now = 5)
+
+    private fun timer(startedOn: LocalDate, vararg tags: String) =
+        Interval(1, startedOn.toKotlinLocalDate().atTime(22, 0).toInstant(TimeZone.currentSystemDefault()), null, tags.toList())
 
     @Test
     fun `a new task comes last`() {
@@ -74,6 +85,60 @@ class TaskChangesTest {
         assertFailsWith<IllegalArgumentException> { tasks.withEdit("1", TaskEdit(rule = weekdays), now = 5) }
         assertFailsWith<IllegalArgumentException> { tasks.withEdit("t", TaskEdit(status = TaskStatus.DONE), now = 5) }
         assertEquals(listOf(task, template.copy(recurrenceRule = weekdays)), tasks.withEdit("t", TaskEdit(rule = weekdays), now = 5))
+    }
+
+    @Test
+    fun `starting an open task plans it for today`() {
+        val before = task.copy(plannedDate = day.minus(1, DateTimeUnit.DAY))
+        val started = task.copy(status = TaskStatus.IN_PROGRESS, plannedDate = day)
+
+        assertEquals(listOf(started), listOf(before).withStarted("1", now = 5, day))
+        assertEquals(listOf(started), listOf(before.copy(status = TaskStatus.IN_PROGRESS)).withStarted("1", now = 5, day))
+        for (closed in listOf(before.copy(status = TaskStatus.DONE, completedAt = 3), before.copy(status = TaskStatus.ARCHIVED))) {
+            assertEquals(listOf(closed), listOf(closed).withStarted("1", now = 5, day))
+        }
+        assertEquals(listOf(task), listOf(task).withStarted("deleted", now = 5, day))
+    }
+
+    @Test
+    fun `only open tasks for single days are planned`() {
+        val done = task.copy(id = "2", status = TaskStatus.DONE, completedAt = 3)
+        val other = task.copy(id = "3")
+        val planned = listOf(task, done, template, other).withPlanned(setOf("1", "2", "t", "deleted"), day)
+
+        assertEquals(listOf(task.copy(plannedDate = day), done, template, other), planned)
+        assertEquals(listOf(task, done, template, other), planned.withPlanned(setOf("1"), null))
+    }
+
+    @Test
+    fun `days can be set and removed`() {
+        val dated = task.copy(plannedDate = day, dueDate = day)
+
+        assertEquals(listOf(dated), listOf(task).withEdit("1", TaskEdit(planned = DateEdit(day), due = DateEdit(day)), now = 5))
+        assertEquals(listOf(task), listOf(dated).withEdit("1", TaskEdit(planned = DateEdit(null), due = DateEdit(null)), now = 5))
+        assertEquals(dated.copy(title = "New"), listOf(dated).withEdit("1", TaskEdit(title = "New"), now = 5).single())
+        val added = emptyList<Task>().withNewTask("Title", emptyList(), "", TaskStatus.TODO, null, now = 5, planned = day, due = day).single()
+        assertEquals(day to day, added.plannedDate to added.dueDate)
+    }
+
+    @Test
+    fun `days that a task can't have are refused`() {
+        val instance = RecurrenceEngine.generateInstance(template, today)
+        val done = task.copy(id = "2", status = TaskStatus.DONE, completedAt = 3)
+        val tasks = listOf(task, template, instance, done)
+        fun refused(id: String, edit: TaskEdit) = assertFailsWith<IllegalArgumentException> { tasks.withEdit(id, edit, now = 5) }.message
+
+        val due = TaskEdit(due = DateEdit(day))
+        assertEquals("“Standup” is a repeating task. Its tasks are due on their own days.", refused("t", due))
+        assertEquals("“Standup” is a repeating task. Its tasks are due on their own days.", refused(instance.id, due))
+        val planned = TaskEdit(planned = DateEdit(day))
+        assertEquals("“Standup” is a repeating task. Only its tasks for single days can be planned.", refused("t", planned))
+        assertEquals("“Title” isn't open. Only an open task can be planned.", refused("2", planned))
+        assertEquals("“Title” isn't open. Only an open task can be planned.", refused("1", planned.copy(status = TaskStatus.DONE)))
+        // In one step
+        assertEquals(day, tasks.withEdit("2", planned.copy(status = TaskStatus.TODO), now = 5).last().plannedDate)
+        assertFailsWith<IllegalArgumentException> { tasks.withNewTask("New", emptyList(), "", TaskStatus.TODO, daily, now = 5, due = day) }
+        assertFailsWith<IllegalArgumentException> { tasks.withNewTask("New", emptyList(), "", TaskStatus.DONE, null, now = 5, planned = day) }
     }
 
     @Test
@@ -151,6 +216,33 @@ class TaskChangesTest {
     }
 
     @Test
+    fun `a new day of a repeating task takes the place after the one before`() {
+        val other = task.copy(id = "2")
+        val yesterday = RecurrenceEngine.generateInstance(template, today.minusDays(1))
+        val older = RecurrenceEngine.generateInstance(template, today.minusDays(2))
+
+        val tasks = listOf(yesterday, task, older, template, other).withTasksForToday(today)
+
+        val current = tasks.single { it.scheduledDate == RecurrenceEngine.startOfDay(today) }
+        assertEquals(listOf(yesterday.id, current.id, "1", older.id, "t", "2"), tasks.map { it.id })
+        assertEquals("t", listOf(template, task).withTasksForToday(today).last().recurrenceTemplateId)
+    }
+
+    @Test
+    fun `a moved task lands next to the other one`() {
+        // Between shown tasks there may be others that the user doesn't see, which stay where they are
+        val tasks = listOf("a", "hidden", "b", "c").map { task.copy(id = it) }
+        fun moved(id: String, target: String, after: Boolean) = tasks.withMoved(id, target, after).map { it.id }
+
+        assertEquals(listOf("hidden", "b", "a", "c"), moved("a", "b", after = true))
+        assertEquals(listOf("a", "hidden", "c", "b"), moved("c", "b", after = false))
+        assertEquals(listOf("c", "a", "hidden", "b"), moved("c", "a", after = false))
+        assertEquals(listOf(0, 1, 2, 3), tasks.withMoved("a", "b", after = true).map { it.sortOrder })
+        // One of the two may be deleted by now
+        for ((id, target) in listOf("a" to "deleted", "deleted" to "a", "a" to "a")) assertEquals(tasks, tasks.withMoved(id, target, after = true))
+    }
+
+    @Test
     fun `no more tasks are created than the rule allows`() {
         val once = RecurrenceRule(RecurrenceFrequency.DAILY, endType = RecurrenceEndType.AFTER_OCCURRENCES, maxOccurrences = 1)
         val tasks = listOf(template.copy(recurrenceRule = once)).withTasksForToday(today)
@@ -163,12 +255,36 @@ class TaskChangesTest {
         val yesterday = RecurrenceEngine.generateInstance(template, today.minusDays(1))
         val current = RecurrenceEngine.generateInstance(template, today)
         val tasks = listOf(template, yesterday, current)
-        val tags = listOf("team", "task:standup")
+        val timer = timer(today, "team", "task:standup")
 
-        assertEquals(current, runningTask(tasks, tags))
-        assertEquals(yesterday, runningTask(tasks, tags, preferredId = yesterday.id))
-        assertEquals(yesterday, runningTask(tasks.withEdit(current.id, TaskEdit(status = TaskStatus.DONE), now = 5), tags))
-        assertNull(runningTask(tasks, listOf("team"), preferredId = yesterday.id))
+        assertEquals(current, runningTask(tasks, timer))
+        assertEquals(yesterday, runningTask(tasks, timer, preferredId = yesterday.id))
+        assertEquals(yesterday, runningTask(tasks.withEdit(current.id, TaskEdit(status = TaskStatus.DONE), now = 5), timer))
+        assertNull(runningTask(tasks, timer(today, "team"), preferredId = yesterday.id))
+    }
+
+    @Test
+    fun `a day of a repeating task that was left in progress runs only if it was started again today`() {
+        val yesterday = RecurrenceEngine.generateInstance(template, today.minusDays(1))
+        val current = RecurrenceEngine.generateInstance(template, today)
+        val timer = timer(today, "task:standup")
+        fun startedOn(day: java.time.LocalDate) = listOf(template, yesterday, current).withStarted(yesterday.id, 5, day.toKotlinLocalDate())
+
+        assertEquals(current.id, runningTask(startedOn(today.minusDays(1)), timer)?.id)
+        assertEquals(yesterday.id, runningTask(startedOn(today), timer)?.id)
+    }
+
+    @Test
+    fun `a timer that runs over midnight stays with the day it was started on`() {
+        val yesterday = RecurrenceEngine.generateInstance(template, today.minusDays(1)).copy(status = TaskStatus.IN_PROGRESS)
+        val current = RecurrenceEngine.generateInstance(template, today)
+        val overnight = timer(today.minusDays(1), "task:standup")
+
+        assertEquals(yesterday, runningTask(listOf(template, yesterday, current), overnight))
+        // Unless there is nothing left to do on that one, or it is gone
+        val done = yesterday.copy(status = TaskStatus.DONE)
+        assertEquals(current, runningTask(listOf(template, done, current), overnight))
+        assertEquals(current, runningTask(listOf(template, current), overnight))
     }
 
     @Test

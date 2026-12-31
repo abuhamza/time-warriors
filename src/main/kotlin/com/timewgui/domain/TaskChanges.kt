@@ -1,11 +1,12 @@
 package com.timewgui.domain
 
+import com.timewgui.domain.model.Interval
 import com.timewgui.domain.model.RecurrenceRule
 import com.timewgui.domain.model.Task
 import com.timewgui.domain.model.TaskStatus
-import java.time.LocalDate
 import java.util.UUID
 import kotlin.time.Instant
+import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
 
@@ -21,7 +22,14 @@ data class TaskEdit(
     val status: TaskStatus? = null,
     /** Only for a repeating task. */
     val rule: RecurrenceRule? = null,
+    /** Only for an open task that doesn't repeat. */
+    val planned: DateEdit? = null,
+    /** Only for a one-off task. */
+    val due: DateEdit? = null,
 )
+
+/** A new day, or none any more. */
+data class DateEdit(val date: LocalDate?)
 
 class TaskGoneException : Exception("This task was deleted in the meantime.")
 
@@ -52,6 +60,8 @@ fun List<Task>.withNewTask(
     status: TaskStatus,
     rule: RecurrenceRule?,
     now: Long,
+    planned: LocalDate? = null,
+    due: LocalDate? = null,
 ): List<Task> = this + Task(
     id = UUID.randomUUID().toString(),
     title = title,
@@ -61,7 +71,7 @@ fun List<Task>.withNewTask(
     createdAt = now,
     sortOrder = size,
     recurrenceRule = rule,
-).moved(status, now)
+).moved(status, now).withDays(DateEdit(planned), DateEdit(due))
 
 /** Changes only what [edit] names. Throws a [TaskGoneException], or an [IllegalArgumentException] if the task can't have it. */
 fun List<Task>.withEdit(id: String, edit: TaskEdit, now: Long): List<Task> {
@@ -75,17 +85,34 @@ fun List<Task>.withEdit(id: String, edit: TaskEdit, now: Long): List<Task> {
         note = edit.note ?: task.note,
         recurrenceRule = edit.rule ?: task.recurrenceRule,
     )
-    val changed = if (edit.status == null || edit.status == task.status) edited else edited.moved(edit.status, now)
+    val moved = if (edit.status == null || edit.status == task.status) edited else edited.moved(edit.status, now)
+    val changed = moved.withDays(edit.planned, edit.due)
     return map { if (it.id == id) changed else it }
 }
 
-/** For a task whose timer started. It may have been finished or deleted meanwhile, and then stays that way. */
-fun List<Task>.withStarted(id: String, now: Long): List<Task> =
-    if (none { it.id == id && it.status == TaskStatus.TODO }) this
-    else withEdit(id, TaskEdit(status = TaskStatus.IN_PROGRESS), now)
+/**
+ * For a task whose timer started: it is in progress and on the list of [today]. It may have been finished or deleted
+ * meanwhile, and then stays that way.
+ */
+fun List<Task>.withStarted(id: String, now: Long, today: LocalDate): List<Task> =
+    if (none { it.id == id && it.isPlannable }) this
+    else withEdit(id, TaskEdit(status = TaskStatus.IN_PROGRESS, planned = DateEdit(today)), now)
+
+/** Plans the tasks with these [ids] for [date], or for no day. Leaves out those that can't be planned, or are gone by now. */
+fun List<Task>.withPlanned(ids: Set<String>, date: LocalDate?): List<Task> =
+    map { if (it.id in ids && it.isPlannable) it.copy(plannedDate = date) else it }
+
+/**
+ * Of the open tasks that were planned for a day before [today], plans the [chosen] ones for it and the [others] for no
+ * day. Leaves out those that another program has planned anew since they were shown.
+ */
+fun List<Task>.withLeftChosen(chosen: Set<String>, others: Set<String>, today: LocalDate): List<Task> {
+    val left = filter { it.plannedDate?.let { day -> day < today } == true }.map { it.id }.toSet()
+    return withPlanned(chosen intersect left, today).withPlanned(others intersect left, null)
+}
 
 /** Removes a task, and with a repeating one also its tasks from [today] on. */
-fun List<Task>.withoutTask(id: String, today: LocalDate): List<Task> {
+fun List<Task>.withoutTask(id: String, today: java.time.LocalDate): List<Task> {
     val todayStart = RecurrenceEngine.startOfDay(today)
     return filterNot { it.id == id || (it.recurrenceTemplateId == id && (it.scheduledDate == null || it.scheduledDate >= todayStart)) }
 }
@@ -106,8 +133,11 @@ fun List<Task>.withRestored(deleted: List<Task>): List<Task> = deleted.foldIndex
     tasks + task
 }
 
-/** Adds the tasks that the repeating ones still have to create for [today]. */
-fun List<Task>.withTasksForToday(today: LocalDate): List<Task> {
+/**
+ * Adds the tasks that the repeating ones still have to create for [today]. Each takes the place after the day before
+ * it, so that the user needn't sort it again, and the first one comes last.
+ */
+fun List<Task>.withTasksForToday(today: java.time.LocalDate): List<Task> {
     val todayStart = RecurrenceEngine.startOfDay(today)
     return filter { it.recurrenceRule != null }.fold(this) { tasks, template ->
         val instances = tasks.filter { it.recurrenceTemplateId == template.id }
@@ -116,38 +146,82 @@ fun List<Task>.withTasksForToday(today: LocalDate): List<Task> {
             template.lastGeneratedDate == todayStart -> tasks
             instances.any { it.scheduledDate == todayStart } -> tasks
             !RecurrenceEngine.shouldGenerateForDate(template, today, instances.size) -> tasks
-            else -> tasks.map { if (it.id == template.id) it.copy(lastGeneratedDate = todayStart) else it } +
-                RecurrenceEngine.generateInstance(template, today)
+            else -> {
+                val instance = RecurrenceEngine.generateInstance(template, today)
+                val updated = tasks.map { if (it.id == template.id) it.copy(lastGeneratedDate = todayStart) else it } + instance
+                val before = instances.maxByOrNull { it.scheduledDate ?: 0L }
+                if (before == null) updated else updated.withMoved(instance.id, before.id, after = true)
+            }
         }
     }
 }
 
 /**
- * The task a timer with [activeTags] belongs to, told by its tag. All days of a repeating task share one tag, so of
- * those it is the one with the [preferredId], or else the latest that is open.
+ * Puts a task directly before or [after] another one. The order of the list is the user's. Changes nothing if one of the
+ * two is gone by now.
  */
-fun runningTask(tasks: List<Task>, activeTags: List<String>, preferredId: String? = null): Task? {
-    val candidates = tasks.filter { it.recurrenceRule == null && it.tag in activeTags }
+fun List<Task>.withMoved(id: String, targetId: String, after: Boolean): List<Task> {
+    val task = find { it.id == id } ?: return this
+    if (id == targetId || none { it.id == targetId }) return this
+    val others = this - task
+    val index = others.indexOfFirst { it.id == targetId } + if (after) 1 else 0
+    return (others.take(index) + task + others.drop(index)).mapIndexed { place, it -> it.copy(sortOrder = place) }
+}
+
+/**
+ * The task that a [timer] belongs to, told by its tag. All days of a repeating task share one tag, so of those it is the
+ * one with the [preferredId], or else the latest that is open. One in progress counts for the day on which it was
+ * started, as an earlier day may have been left in progress. A day after the one on which the timer was started is only
+ * taken if there is no other: a timer that runs over midnight stays with its task.
+ */
+fun runningTask(tasks: List<Task>, timer: Interval, preferredId: String? = null): Task? {
+    val candidates = tasks.filter { it.recurrenceRule == null && it.tag in timer.tags }
+    val timerDay = dateOf(timer.start.toEpochMilliseconds())
+    fun Task.isLaterDay() = scheduledDate?.let { dateOf(it) > timerDay } == true
     return candidates.find { it.id == preferredId }
         ?: candidates.maxWithOrNull(
-            compareBy({ it.status == TaskStatus.IN_PROGRESS }, { it.status == TaskStatus.TODO }, { it.scheduledDate ?: 0L })
+            compareBy<Task>(
+                { it.isOpen }, { !it.isLaterDay() }, { it.workDay }, { it.status == TaskStatus.IN_PROGRESS }, { it.scheduledDate ?: 0L }
+            )
         )
 }
+
+private val Task.workDay: LocalDate?
+    get() = listOfNotNull(scheduledDate?.let(::dateOf), plannedDate.takeIf { status == TaskStatus.IN_PROGRESS }).maxOrNull()
 
 /** The tags of a timer for this task. */
 fun Task.timerTags(): List<String> = (contextTags + tag).distinct()
 
 val Task.isOpen: Boolean get() = status == TaskStatus.TODO || status == TaskStatus.IN_PROGRESS
 
-/** Whether the task was planned for a day before [today] and is still open. */
-fun Task.isOverdue(today: kotlinx.datetime.LocalDate): Boolean =
-    scheduledDate != null && dateOf(scheduledDate) < today && isOpen
+/** The day by which the task should be done: its due date, or as a single day of a repeating task that day. */
+val Task.dueDay: LocalDate? get() = dueDate ?: scheduledDate?.let(::dateOf)
 
-fun dateOf(epochMillis: Long): kotlinx.datetime.LocalDate =
+/** Whether the task was due before [today] and is still open. */
+fun Task.isOverdue(today: LocalDate): Boolean = isOpen && dueDay?.let { it < today } == true
+
+fun dateOf(epochMillis: Long): LocalDate =
     Instant.fromEpochMilliseconds(epochMillis).toLocalDateTime(TimeZone.currentSystemDefault()).date
 
 /** The same for a repeating task and its tasks for single days, which share its tag. */
 private val Task.seriesId: String get() = recurrenceTemplateId ?: id
+
+/** Whether the task can be on the list of a day. */
+val Task.isPlannable: Boolean get() = isOpen && recurrenceRule == null
+
+private fun Task.withDays(planned: DateEdit?, due: DateEdit?): Task {
+    require(due?.date == null || (recurrenceRule == null && recurrenceTemplateId == null)) {
+        "“$title” is a repeating task. Its tasks are due on their own days."
+    }
+    require(planned?.date == null || recurrenceRule == null) {
+        "“$title” is a repeating task. Only its tasks for single days can be planned."
+    }
+    require(planned?.date == null || isOpen) { "“$title” isn't open. Only an open task can be planned." }
+    return copy(
+        plannedDate = if (planned == null) plannedDate else planned.date,
+        dueDate = if (due == null) dueDate else due.date,
+    )
+}
 
 private fun Task.moved(status: TaskStatus, now: Long) = when (status) {
     TaskStatus.DONE -> copy(status = status, completedAt = now)

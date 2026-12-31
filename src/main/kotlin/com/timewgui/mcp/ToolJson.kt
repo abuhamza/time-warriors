@@ -11,6 +11,7 @@ import com.timewgui.domain.model.TaskStatus
 import com.timewgui.domain.model.wholeMinutes
 import com.timewgui.domain.taskOf
 import com.timewgui.domain.timeByTask
+import com.timewgui.domain.todaysTasks
 import kotlin.time.Duration
 import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalDate
@@ -45,13 +46,20 @@ private fun entryJson(interval: Interval, worked: Duration, tasks: List<Task>, t
 internal fun tasksJson(shown: List<Task>, tasks: List<Task>, entries: List<Interval>?, time: CallTime): JsonArray {
     val tracked = entries?.let { timeByTask(tasks, it, time.now, time.tz) }
     val running = entries?.running()?.let { taskOf(it, tasks, time.tz) }
+    val places = tasks.withIndex().associate { (place, task) -> task.id to place }
+    val onToday = todaysTasks(tasks, time.today, running?.id).mapTo(HashSet()) { it.id }
     return shown.mapToJson { task ->
-        taskJson(task, tracked?.let { it[task.id] ?: Duration.ZERO }, entries?.let { task.id == running?.id }, time.today)
+        taskJson(
+            task, places[task.id], tracked?.let { it[task.id] ?: Duration.ZERO }, entries?.let { task.id == running?.id },
+            task.id in onToday, time.today
+        )
     }
 }
 
-/** [tracked] is all its time. */
-private fun taskJson(task: Task, tracked: Duration?, running: Boolean?, today: LocalDate): JsonObject = buildJsonObject {
+/** [place] is where it is in the user's order, and [tracked] all its time. */
+private fun taskJson(
+    task: Task, place: Int?, tracked: Duration?, running: Boolean?, onToday: Boolean, today: LocalDate
+): JsonObject = buildJsonObject {
     put("id", task.id)
     put("title", task.title)
     put("tag", task.tag)
@@ -60,14 +68,17 @@ private fun taskJson(task: Task, tracked: Duration?, running: Boolean?, today: L
     put("note", task.note)
     put("created_at", dateOf(task.createdAt).toString())
     put("completed_at", task.completedAt?.let { dateOf(it).toString() })
-    put("sort_order", task.sortOrder)
+    put("sort_order", place)
     put("repeat", task.recurrenceRule?.let(::repeatJson) ?: JsonNull)
     put("recurrence_template_id", task.recurrenceTemplateId)
     put("scheduled_date", task.scheduledDate?.let { dateOf(it).toString() })
     put("last_generated_date", task.lastGeneratedDate?.let { dateOf(it).toString() })
+    put("planned_date", task.plannedDate?.toString())
+    put("due_date", task.dueDate?.toString())
     put("tracked_minutes", tracked?.inWholeMinutes)
     put("running", running)
     put("overdue", task.isOverdue(today))
+    put("on_today", onToday)
 }
 
 /** Only with the fields that count for this [rule]. */

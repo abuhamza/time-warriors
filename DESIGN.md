@@ -329,7 +329,7 @@ The smallest window is 720 x 520dp. Below these widths the layout drops somethin
 |---|---|
 | Window 900dp wide | Sidebar shows icons only, and can't be expanded |
 | Timeline page 860dp wide | Edit panel lies over the page instead of beside it |
-| Task row 860dp wide | Tags move under the title, the note is left out |
+| Task row 860dp wide | Tags move under the title, the note is left out, a date with a year takes two lines |
 | Interval table 640dp wide | The note goes under the tags |
 | Home page 620dp high | Landscape is 56dp high instead of 96dp |
 
@@ -370,6 +370,9 @@ Compact and flat (`TimewButton`, 36dp high, 6dp radius, 14dp side padding, optio
 - **TableSheet:** a table row as part of one card, with 1dp `borderOnCard` dividers.
 - **IntervalRow:** start, end, tag swatch with all tags, note, duration, one action. It shows only the part inside the day and says when the interval really started or ended ("Since Sat 22:52"). The running one has the `RunningBadge` and, on Home, a stop button, as in the task list (`TimerToggle`).
 - **GapRow:** untracked time as a row in `warningOnCard` with the word "Untracked" and a Fill button.
+- **TaskRow:** handle, checkbox, title, tags, note, date, tracked time, timer button, menu. It is the same on Home and on the Tasks screen (`TaskListHost`). Only open tasks have a handle.
+- **Dragging a row** (`Reorder.kt`): the row follows the pointer in a 2dp frame, the others make room where it would land, and the list scrolls at its edges. Escape cancels. The menu has "Move up" and "Move down" for the keyboard.
+- **Tasks for today:** on Home, between the day timeline and the entries, so that the balance stays first. What is left from earlier is its first row, the field for a new task its last. The date column only says what the title doesn't: due and overdue.
 - **EmptyState:** says why an area is empty and offers the next step where there is one.
 
 ### Inputs

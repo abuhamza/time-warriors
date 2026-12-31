@@ -23,12 +23,12 @@ import kotlinx.serialization.json.put
 
 private const val START_TIMER =
     "Starts a timer for work that goes on now. Give tags, or the task_id of a task, whose tags are then used and which " +
-        "becomes in progress if it was to do. Without both, the entry has no tags. started has one entry, or several if the " +
+        "becomes in progress and is planned for today if it is open. Without both, the entry has no tags. started has one entry, or several if the " +
         "timer starts before a time that the user's Timewarrior settings exclude, such as a break. A timer that is " +
         "already running ends when the new one starts: ended is that entry, or null if there was none. If the running " +
         "timer has exactly these tags, it just goes on, and started has its earlier start. Entries can't overlap, so a start in " +
         "the past must be after the start of the running entry and after the end of all others. If there is a field " +
-        "task_not_updated, the timer runs, but the status of the task couldn't be changed: don't start it again."
+        "task_not_updated, the timer runs, but the task couldn't be changed: don't start it again."
 
 private const val STOP_TIMER =
     "Stops the running timer, now or at an earlier time. Fails if no timer is running. If the user's Timewarrior settings " +
@@ -113,9 +113,9 @@ private suspend fun ToolContext.startTimer(input: ToolInput): JsonObject {
     val (started, ended) = locked { start(work.tags, start, time) }
 
     // Only now, as in the app. The timer runs in any case, and an error would make the AI start it again.
-    val moved = if (work.task?.status == TaskStatus.TODO) {
-        tasks.change { it.withStarted(work.task.id, time.now.toEpochMilliseconds()) }
-    } else null
+    val task = work.task
+    fun List<Task>.started(id: String) = withStarted(id, time.now.toEpochMilliseconds(), time.today)
+    val moved = if (task != null && listOf(task).started(task.id) != listOf(task)) tasks.change { it.started(task.id) } else null
     val stored = if (moved?.isSuccess == true) moved else readTasks()
     val shown = stored.getOrDefault(listOfNotNull(work.task))
     return buildJsonObject {

@@ -67,17 +67,26 @@ internal class TaskActions(
     val onMove: (Task, TaskStatus) -> Unit,
     val onStart: (Task) -> Unit,
     val onStop: () -> Unit,
+    val onPlan: (Task, PlanAction) -> Unit,
+    /** Changes places with the shown task before or after it. */
+    val onShift: (Task, up: Boolean) -> Unit,
 )
 
 @Composable
 internal fun TaskRow(
     task: Task,
     today: LocalDate,
+    dateText: String,
     tracked: Duration?,
     running: Boolean,
     tagColor: (String) -> Color,
     actions: TaskActions,
-    menuModifier: Modifier = Modifier
+    plans: List<PlanAction>,
+    canMoveUp: Boolean,
+    canMoveDown: Boolean,
+    menuModifier: Modifier = Modifier,
+    /** To drag the row with. Its place stays empty in rows that can't be moved. */
+    handle: @Composable () -> Unit = {}
 ) {
     val colors = LocalTimewColors.current
     val repeating = task.recurrenceRule != null
@@ -89,9 +98,10 @@ internal fun TaskRow(
                 .fillMaxWidth()
                 .rowButton(colors.textOnCardPrimary, "Edit") { actions.onEdit(task) }
                 .heightIn(min = 42.dp)
-                .padding(start = 10.dp, end = 12.dp, top = 4.dp, bottom = 4.dp),
+                .padding(start = 4.dp, end = 12.dp, top = 4.dp, bottom = 4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            Box(Modifier.width(24.dp), contentAlignment = Alignment.CenterStart) { handle() }
             Box(Modifier.width(38.dp), contentAlignment = Alignment.CenterStart) {
                 if (!repeating && task.status != TaskStatus.ARCHIVED) {
                     DoneCheckbox(task.title, task.status == TaskStatus.DONE) { done ->
@@ -108,12 +118,14 @@ internal fun TaskRow(
                 SingleLine(task.note.replace('\n', ' '), colors.textOnCardSecondary, Modifier.weight(1f).padding(end = 12.dp))
             }
             Text(
-                text = task.recurrenceRule?.let(::ruleDescription) ?: task.dateText(today),
+                text = task.recurrenceRule?.let(::ruleDescription) ?: dateText,
                 color = if (task.isOverdue(today)) colors.warningOnCard else colors.textOnCardSecondary,
                 style = MaterialTheme.typography.bodyMedium,
-                maxLines = if (repeating) 2 else 1,
+                maxLines = 4,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.width(if (repeating) 210.dp else 146.dp).padding(end = 8.dp)
+                // Wide enough for "Overdue, Wed 30 Dec 2026", which takes two lines where there is less room. A day
+                // for which the task is planned comes below
+                modifier = Modifier.width(if (repeating) 210.dp else if (wide) 188.dp else 146.dp).padding(end = 8.dp)
             )
             Text(
                 text = tracked?.let(::formatDurationCompact).orEmpty(),
@@ -133,7 +145,7 @@ internal fun TaskRow(
                     )
                 }
             }
-            TaskMenu(task, actions, menuModifier)
+            TaskMenu(task, actions, plans, canMoveUp, canMoveDown, menuModifier)
         }
     }
 }
@@ -186,7 +198,9 @@ private fun DoneCheckbox(title: String, done: Boolean, onChange: (Boolean) -> Un
 
 /** Every action on a task, so that moving it to another state needs neither the mouse nor the edit dialog. */
 @Composable
-private fun TaskMenu(task: Task, actions: TaskActions, modifier: Modifier) {
+private fun TaskMenu(
+    task: Task, actions: TaskActions, plans: List<PlanAction>, canMoveUp: Boolean, canMoveDown: Boolean, modifier: Modifier
+) {
     val colors = LocalTimewColors.current
     var open by remember { mutableStateOf(false) }
 
@@ -214,6 +228,12 @@ private fun TaskMenu(task: Task, actions: TaskActions, modifier: Modifier) {
             border = BorderStroke(1.dp, colors.border)
         ) {
             Item("Edit…") { actions.onEdit(task) }
+            plans.forEach { plan -> Item(plan.label) { actions.onPlan(task, plan) } }
+            if (canMoveUp || canMoveDown) {
+                HorizontalDivider(color = colors.border)
+                if (canMoveUp) Item("Move up") { actions.onShift(task, true) }
+                if (canMoveDown) Item("Move down") { actions.onShift(task, false) }
+            }
             if (task.recurrenceRule == null) {
                 HorizontalDivider(color = colors.border)
                 TaskStatus.entries.filter { it != task.status }.forEach { status ->

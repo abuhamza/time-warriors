@@ -14,6 +14,7 @@ import kotlin.test.assertNull
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Instant
 import kotlinx.datetime.TimeZone
+import kotlinx.datetime.toKotlinLocalDate
 
 class TaskTimeTest {
 
@@ -42,6 +43,13 @@ class TaskTimeTest {
         )
 
         assertEquals(mapOf("t" to 7.hours, first.id to 3.hours, second.id to 4.hours), time)
+    }
+
+    @Test
+    fun `time from before the due date counts`() {
+        val task = Task("a", "Docs", "task:docs", createdAt = 0, dueDate = monday.plusDays(4).toKotlinLocalDate())
+
+        assertEquals(mapOf("a" to 2.hours), timeByTask(listOf(task), listOf(worked(1, monday, 9, 11, "task:docs")), at(monday, 12)))
     }
 
     @Test
@@ -89,13 +97,15 @@ class TaskTimeTest {
     @Test
     fun `a running entry belongs to the task that the app shows as running`() {
         val template = Task("t", "Standup", "task:standup", createdAt = 0, recurrenceRule = RecurrenceRule(RecurrenceFrequency.DAILY))
-        val older = RecurrenceEngine.generateInstance(template, monday).copy(status = TaskStatus.IN_PROGRESS)
+        // Started again on Tuesday, which also plans it for that day
+        val older = RecurrenceEngine.generateInstance(template, monday)
+            .copy(status = TaskStatus.IN_PROGRESS, plannedDate = monday.plusDays(1).toKotlinLocalDate())
         val todays = RecurrenceEngine.generateInstance(template, monday.plusDays(1))
         val tasks = listOf(template, older, todays)
         fun taskOf(to: Int?) =
             taskOf(worked(1, monday.plusDays(1), 9, to, "task:standup"), tasks, TimeZone.currentSystemDefault())
 
-        assertEquals(runningTask(tasks, listOf("task:standup")), taskOf(to = null))
+        assertEquals(runningTask(tasks, worked(1, monday.plusDays(1), 9, null, "task:standup")), taskOf(to = null))
         assertEquals(older, taskOf(to = null))
         // Once it has ended, it belongs to its day, as its time does
         assertEquals(todays, taskOf(to = 10))

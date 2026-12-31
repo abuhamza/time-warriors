@@ -89,8 +89,10 @@ private const val ANALYZE_TIME =
 
 private const val LIST_TASKS =
     "Lists the user's tasks, the newest first, at most 500; more is true if there are others. tracked_minutes is all time " +
-        "tracked for the task, in whole minutes. Entries belong to a task by its tag. overdue means planned for a day " +
-        "before today and still open. A task with repeat is a repeating one: it creates a task for each of its days, which " +
+        "tracked for the task, in whole minutes. Entries belong to a task by its tag. overdue means due before " +
+        "today and still open. on_today means that it is on today's list in the app: planned for today, due by today or " +
+        "running, and open or finished today. An open task with an earlier planned_date that isn't on_today was left from " +
+        "that day: the app offers to plan it again. sort_order is the user's order, the lowest first. A task with repeat is a repeating one: it creates a task for each of its days, which " +
         "names it in recurrence_template_id. It has the sum of their time, and its own status means nothing. " +
         "The running one can be the task of an earlier day that is still in progress, while the minutes count for the task of " +
         "the day on which they were tracked."

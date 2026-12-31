@@ -1,5 +1,6 @@
 package com.timewgui.mcp
 
+import com.timewgui.domain.DateEdit
 import com.timewgui.domain.RecurrenceEngine
 import com.timewgui.domain.TaskEdit
 import com.timewgui.domain.TaskGoneException
@@ -27,16 +28,21 @@ import kotlinx.serialization.json.put
 private const val IF_TIME_UNAVAILABLE =
     "If there is a field time_unavailable, the tasks are stored, but their time couldn't be read: don't repeat the call."
 
+private const val PLANNING =
+    "planned_date puts a task on the list of that day, due_date is the day by which it must be done. Tasks that are due or " +
+        "overdue are on today's list anyway, and so are the ones that repeat today, so don't plan these."
+
 private const val ADD_TASKS =
     "Adds tasks to the user's task list: new ones with tasks, or deleted ones with restore. Give one of the two. If one " +
         "task is refused, none is added. A task with repeat is a repeating one: it creates a task for each of its days, " +
-        "the one for today right away. added has the tasks as list_tasks shows them, in your order, and after a repeating " +
+        "the one for today right away. $PLANNING added has the tasks as list_tasks shows them, in your order, and after a repeating " +
         "one its task for today if there is one. To track time for a task, give its id to start_timer. $IF_TIME_UNAVAILABLE"
 
 private const val UPDATE_TASKS =
     "Changes tasks. Only the fields you give are changed, and if one task is refused, none is changed. Set finished tasks " +
         "to done with this, don't delete them. A task keeps its tag, and so its time, even with a new title. A change of a " +
         "repeating task counts for the days to come: the task it has already created for today is changed with its own id. " +
+        "$PLANNING " +
         "updated has the tasks as list_tasks shows them, in your order. $IF_TIME_UNAVAILABLE"
 
 private const val DELETE_TASK =
@@ -69,6 +75,8 @@ internal fun Server.addTaskTools(context: ToolContext) {
                 ),
                 note,
                 "status" to choiceField("If left out, todo. Not for a repeating task.", STATUSES.keys),
+                "planned_date" to dateField("The day on whose list it is, today or later. Not for a repeating task."),
+                "due_date" to dateField("The day by which it must be done. Not for a repeating task."),
                 "repeat" to repeatField("Makes it a repeating task."),
                 required = listOf("title")
             ),
@@ -86,6 +94,13 @@ internal fun Server.addTaskTools(context: ToolContext) {
                 "context_tags" to textsField("Replaces all context tags, so also give those to keep. An empty list removes them all."),
                 "note" to textField("Replaces the note. An empty text removes it."),
                 "status" to choiceField("The new status. Not for a repeating task, only for its tasks for single days.", STATUSES.keys),
+                "planned_date" to textField(
+                    "The day on whose list it is, such as 2026-12-31, today or later. An empty text takes it off. Only for an " +
+                        "open task, and not for a repeating one, only for its tasks for single days."
+                ),
+                "due_date" to textField(
+                    "The day by which it must be done. An empty text removes it. Not for a repeating task or its single days."
+                ),
                 "repeat" to repeatField(
                     "Replaces the whole rule of a repeating task. Leave it out to keep the rule. To end a repeating task, " +
                         "give the same rule without count and with until as the last day, today at the earliest: it and " +
@@ -150,7 +165,14 @@ private fun ToolInput.newTask(defaultTags: List<String>, time: CallTime): (List<
     if (rule != null && status != null) {
         throw refusal("status", "A repeating task has none. Only its tasks for single days have one.")
     }
-    return { it.withNewTask(title, tags, note, status ?: TaskStatus.TODO, rule, time.now.toEpochMilliseconds()) }
+    val planned = plannedDate(time.today)?.date
+    val due = day("due_date")?.date
+    if (rule != null && planned != null) throw refusal("planned_date", "A repeating task has none. Its tasks are on the lists of their own days.")
+    if (rule != null && due != null) throw refusal("due_date", "A repeating task has none. Its tasks are due on their own days.")
+    if (planned != null && status in setOf(TaskStatus.DONE, TaskStatus.ARCHIVED)) {
+        throw refusal("planned_date", "Only an open task can be planned.")
+    }
+    return { it.withNewTask(title, tags, note, status ?: TaskStatus.TODO, rule, time.now.toEpochMilliseconds(), planned, due) }
 }
 
 private suspend fun ToolContext.restore(deleted: List<JsonObject>, time: CallTime): JsonObject {
@@ -165,7 +187,7 @@ private class Change(val input: ToolInput, val id: String, val edit: TaskEdit)
 
 private suspend fun ToolContext.updateTasks(input: ToolInput): JsonObject {
     val time = CallTime(this)
-    val changes = input.required("tasks", input.objects("tasks")).ifEmpty { throw input.emptyList("tasks") }.map(::changeOf)
+    val changes = input.required("tasks", input.objects("tasks")).ifEmpty { throw input.emptyList("tasks") }.map { changeOf(it, time.today) }
     val ids = mutableSetOf<String>()
     changes.find { !ids.add(it.id) }?.let {
         throw it.input.refusal("id", "The task ${it.id} is given twice. Put all its changes into one object.")
@@ -179,17 +201,19 @@ private suspend fun ToolContext.updateTasks(input: ToolInput): JsonObject {
     return changedTasks("updated", ids.map(byId::getValue), stored, time)
 }
 
-private fun changeOf(input: ToolInput): Change {
+private fun changeOf(input: ToolInput, today: LocalDate): Change {
     val id = input.required("id", input.text("id"))
     val edit = TaskEdit(
         title = input.title(),
         contextTags = input.contextTags(),
         note = input.text("note"),
         status = input.choice("status", STATUSES),
-        rule = input.rule()
+        rule = input.rule(),
+        planned = input.plannedDate(today),
+        due = input.day("due_date"),
     )
     if (edit == TaskEdit()) {
-        throw input.refusal("id", "Nothing to change. Give at least one of title, context_tags, note, status and repeat.")
+        throw input.refusal("id", "Nothing to change. Give at least one of title, context_tags, note, status, planned_date, due_date and repeat.")
     }
     return Change(input, id, edit)
 }
@@ -199,7 +223,7 @@ private fun List<Task>.with(change: Change, time: CallTime): List<Task> {
     // The same rule again changes nothing, so it may also have ended
     val newRule = change.edit.rule?.takeIf { rule -> task.recurrenceRule?.let(::repeatJson) != repeatJson(rule) }
     val changed = try {
-        withEdit(change.id, change.edit.copy(rule = newRule), time.now.toEpochMilliseconds())
+        withEdit(change.id, change.edit.copy(rule = newRule, planned = null, due = null), time.now.toEpochMilliseconds())
     } catch (e: IllegalArgumentException) {
         // Only a repeating task can have a rule, and only others a status
         val field = if (task.recurrenceRule == null) "repeat" else "status"
@@ -216,8 +240,18 @@ private fun List<Task>.with(change: Change, time: CallTime): List<Task> {
             "It has already created $created of its tasks, which count too. Give a higher number, or until to end it."
         )
     }
-    return changed
+    // Each on its own, to name the field that can't be changed
+    return changed.with(change, "planned_date", TaskEdit(planned = change.edit.planned))
+        .with(change, "due_date", TaskEdit(due = change.edit.due))
 }
+
+/** Makes only this [edit], which comes from [field]. */
+private fun List<Task>.with(change: Change, field: String, edit: TaskEdit): List<Task> =
+    try {
+        withEdit(change.id, edit, now = 0) // Only counts for a new status
+    } catch (e: IllegalArgumentException) {
+        throw change.input.refusal(field, e.message.orEmpty())
+    }
 
 private suspend fun ToolContext.deleteTask(input: ToolInput): JsonObject {
     val today = CallTime(this).today.toJavaLocalDate()
@@ -242,6 +276,14 @@ private fun ToolInput.title(): String? = text("title")?.replace(Regex("\\R|\t"),
     ?.also { if (it.isEmpty()) throw refusal("title", "A task needs a title.") }
 
 private fun ToolInput.contextTags(): List<String>? = texts("context_tags")?.let(::cleanContextTags)
+
+/** An empty text stands for no day. */
+private fun ToolInput.day(name: String): DateEdit? =
+    if (runCatching { text(name) }.getOrNull()?.isBlank() == true) DateEdit(null) else date(name)?.let(::DateEdit)
+
+private fun ToolInput.plannedDate(today: LocalDate): DateEdit? = day("planned_date")?.also {
+    if (it.date != null && it.date < today) throw refusal("planned_date", "${it.date} is over. Today is $today.")
+}
 
 private fun ToolInput.rule(): RecurrenceRule? {
     val repeat = fields("repeat") ?: return null

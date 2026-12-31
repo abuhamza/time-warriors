@@ -27,6 +27,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
+import kotlinx.datetime.Month
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toInstant
 import kotlinx.datetime.toJavaLocalDate
@@ -122,6 +123,8 @@ class TaskToolsTest {
     private fun JsonObject.list(name: String): List<JsonObject> = getValue(name).jsonArray.map { it.jsonObject }
 
     private fun JsonObject.string(name: String): String? = getValue(name).takeIf { it != JsonNull }?.jsonPrimitive?.content
+
+    private fun JsonObject.days() = listOf("planned_date", "due_date", "on_today", "overdue").map { string(it) }
 
     private fun List<JsonObject>.strings(name: String) = map { it.string(name) }
 
@@ -427,6 +430,59 @@ class TaskToolsTest {
         val updated = answer("update_tasks", "tasks" to listOf(mapOf("id" to tasks().single().id, "note" to "New")))
         assertContains(updated.string("time_unavailable").orEmpty(), "Timewarrior has no data in")
         assertEquals("New", tasks().single().note)
+    }
+
+    // Planned and due days
+
+    @Test
+    fun `tasks are added with their days`() {
+        val (planned, late, later) = add(
+            mapOf("title" to "Planned", "planned_date" to "2026-12-28"),
+            mapOf("title" to "Late", "due_date" to "2026-12-24"),
+            mapOf("title" to "Later", "planned_date" to "2026-12-30", "due_date" to "2026-12-31")
+        )
+
+        assertEquals(listOf<String?>("2026-12-28", null, "true", "false"), planned.days())
+        assertEquals(listOf<String?>(null, "2026-12-24", "true", "true"), late.days())
+        assertEquals(listOf<String?>("2026-12-30", "2026-12-31", "false", "false"), later.days())
+        assertEquals(LocalDate(2026, Month.DECEMBER, 31), tasks().last().dueDate)
+    }
+
+    @Test
+    fun `days change only when they are given, and an empty text removes them`() {
+        store(docs, mail)
+        update(mapOf("id" to "docs", "planned_date" to "2026-12-28", "due_date" to "2026-12-31"))
+
+        assertEquals(listOf<String?>("2026-12-28", "2026-12-31", "true", "false"), update(mapOf("id" to "docs", "note" to "New", "due_date" to null)).single().days())
+        assertEquals(listOf<String?>(null, null, "false", "false"), update(mapOf("id" to "docs", "planned_date" to "", "due_date" to "")).single().days())
+    }
+
+    @Test
+    fun `a day of a repeating task can be planned`() {
+        store(standup, yesterdays.copy(status = TaskStatus.TODO, completedAt = null), todays)
+
+        assertEquals("true", update(mapOf("id" to "yesterday", "planned_date" to "2026-12-28")).single().string("on_today"))
+    }
+
+    @Test
+    fun `days that make no sense are refused`() {
+        store(docs.copy(status = TaskStatus.DONE, completedAt = millis(27)), standup, todays)
+        fun refused(id: String, vararg fields: Pair<String, Any?>) = refusedChange(mapOf("id" to id) + fields)
+        val daily = mapOf("frequency" to "daily")
+
+        assertEquals("tasks[0].planned_date: 2026-12-27 is over. Today is 2026-12-28.", refused("today", "planned_date" to "2026-12-27"))
+        assertContains(refused("today", "planned_date" to "tomorrow"), "tasks[0].planned_date must be a date")
+        assertContains(refused("docs", "planned_date" to "2026-12-28"), "tasks[0].planned_date: “Docs” isn't open.")
+        assertContains(refused("standup", "planned_date" to "2026-12-28"), "tasks[0].planned_date: “Standup” is a repeating task.")
+        for (id in listOf("standup", "today")) {
+            assertContains(refused(id, "due_date" to "2026-12-31"), "tasks[0].due_date: “Standup” is a repeating task.")
+        }
+        assertContains(refusedTask("planned_date" to "2026-12-27"), "tasks[1].planned_date: 2026-12-27 is over.")
+        assertContains(refusedTask("planned_date" to "2026-12-28", "status" to "done"), "tasks[1].planned_date: ")
+        assertContains(refusedTask("planned_date" to "2026-12-28", "repeat" to daily), "tasks[1].planned_date: ")
+        assertContains(refusedTask("due_date" to "2026-12-28", "repeat" to daily), "tasks[1].due_date: ")
+        // Reopened in the same step
+        assertEquals("true", update(mapOf("id" to "docs", "status" to "todo", "planned_date" to "2026-12-28")).single().string("on_today"))
     }
 
     // delete_task and restore

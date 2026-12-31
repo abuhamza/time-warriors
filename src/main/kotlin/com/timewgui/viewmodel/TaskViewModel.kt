@@ -5,6 +5,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.timewgui.domain.TaskEdit
 import com.timewgui.domain.cli.TimewCli
+import com.timewgui.domain.model.Interval
 import com.timewgui.domain.model.RecurrenceRule
 import com.timewgui.domain.model.Task
 import com.timewgui.domain.model.TaskStatus
@@ -14,7 +15,10 @@ import com.timewgui.domain.runningTask
 import com.timewgui.domain.timeByTask
 import com.timewgui.domain.timerTags
 import com.timewgui.domain.withEdit
+import com.timewgui.domain.withMoved
 import com.timewgui.domain.withNewTask
+import com.timewgui.domain.withLeftChosen
+import com.timewgui.domain.withPlanned
 import com.timewgui.domain.withStarted
 import com.timewgui.domain.withTasksForToday
 import com.timewgui.domain.withoutTask
@@ -35,6 +39,7 @@ import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.datetime.toKotlinLocalDate
 
 class TaskViewModel(
     private val taskRepository: TaskRepository,
@@ -69,6 +74,9 @@ class TaskViewModel(
     private val refresher = Refresher(scope, ::loadTimes)
     private var isStarting = false
     private var lastStartedTaskId: String? by mutableStateOf(null)
+
+    /** For a running timer without a task: another program may have started it for a new one that isn't read yet. */
+    private var noticeOnceRead: (() -> Unit)? = null
 
     /** Of the file that [tasks] were read from. */
     private var shownStamp: FileStamp? = null
@@ -109,6 +117,7 @@ class TaskViewModel(
         result
             .onSuccess {
                 show(it, stamp)
+                noticeOnceRead?.invoke()
                 generateInstancesForToday()
             }
             .onFailure { e ->
@@ -130,9 +139,16 @@ class TaskViewModel(
     }
 
     /** Creates a task, or with a [rule] a repeating one, which creates its task for today right away. The caller tells the user about a failure. */
-    suspend fun createTask(title: String, contextTags: List<String>, note: String = "", rule: RecurrenceRule? = null): Result<Unit> =
+    suspend fun createTask(
+        title: String,
+        contextTags: List<String>,
+        note: String = "",
+        rule: RecurrenceRule? = null,
+        planned: kotlinx.datetime.LocalDate? = null,
+        due: kotlinx.datetime.LocalDate? = null,
+    ): Result<Unit> =
         changeOrReport {
-            it.withNewTask(title, contextTags, note, TaskStatus.TODO, rule, System.currentTimeMillis())
+            it.withNewTask(title, contextTags, note, TaskStatus.TODO, rule, System.currentTimeMillis(), planned, due)
                 .withTasksForToday(LocalDate.now())
         }
 
@@ -146,6 +162,29 @@ class TaskViewModel(
     fun updateStatus(taskId: String, status: TaskStatus) =
         launchChange { it.withEdit(taskId, TaskEdit(status = status), System.currentTimeMillis()) }
 
+    /** Plans the open ones of these tasks for [date], or for no day. */
+    fun plan(ids: Set<String>, date: kotlinx.datetime.LocalDate?) = launchChange { it.withPlanned(ids, date) }
+
+    /** Of the tasks left from an earlier day, plans the [chosen] ones for [today] and takes the [others] off any list. */
+    fun chooseLeft(chosen: Set<String>, others: Set<String>, today: kotlinx.datetime.LocalDate) =
+        launchChange { it.withLeftChosen(chosen, others, today) }
+
+    /** Puts a task directly before or [after] another one. */
+    fun move(id: String, targetId: String, after: Boolean) = launchChange { it.withMoved(id, targetId, after) }
+
+    /**
+     * Lets the task of the running [timer] join [today]'s list, wherever that timer was started. Also call it with none
+     * when the timer stops: the next one with the same tag may be for another day of a repeating task.
+     */
+    fun noticeRunning(timer: Interval?, today: kotlinx.datetime.LocalDate) {
+        if (tasks.none { it.id == lastStartedTaskId && it.tag in timer?.tags.orEmpty() }) lastStartedTaskId = null
+        val task = runningTask(timer)
+        noticeOnceRead = if (task == null && timer != null) ({ noticeRunning(timer, today) }) else null
+        if (task == null) return
+        val now = System.currentTimeMillis()
+        if (tasks.withStarted(task.id, now, today) != tasks) launchChange { it.withStarted(task.id, now, today) }
+    }
+
     /** Deletes a task, and with a repeating one also its task for today. */
     fun deleteTask(taskId: String) = launchChange { it.withoutTask(taskId, LocalDate.now()) }
 
@@ -156,7 +195,7 @@ class TaskViewModel(
             timewCli.start(tags = task.timerTags())
                 .onSuccess {
                     lastStartedTaskId = task.id
-                    launchChange { it.withStarted(task.id, System.currentTimeMillis()) }
+                    launchChange { it.withStarted(task.id, System.currentTimeMillis(), LocalDate.now().toKotlinLocalDate()) }
                     timerViewModel.refreshActiveState()
                 }
                 .onFailure { e ->
@@ -166,8 +205,8 @@ class TaskViewModel(
         }
     }
 
-    /** The task the running timer belongs to. */
-    fun runningTask(activeTags: List<String>): Task? = runningTask(tasks, activeTags, preferredId = lastStartedTaskId)
+    /** The task that the running [timer] belongs to. */
+    fun runningTask(timer: Interval?): Task? = timer?.let { runningTask(tasks, it, preferredId = lastStartedTaskId) }
 
     fun refreshTimeAggregation() {
         refresher.request()

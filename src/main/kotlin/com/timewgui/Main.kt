@@ -67,6 +67,7 @@ import com.timewgui.ui.components.createTimerTrayIcon
 import com.timewgui.ui.components.formatDurationCompact
 import com.timewgui.ui.components.loadAppIcon
 import com.timewgui.ui.components.rememberMinute
+import com.timewgui.ui.components.rememberToday
 import com.timewgui.ui.components.requestSoon
 import com.timewgui.ui.navigation.Screen
 import com.timewgui.ui.screens.DashboardScreen
@@ -188,6 +189,13 @@ fun main(args: Array<String>) {
             .filterNotNull().drop(1).collect { tagViewModel.refreshTags() }
     }
     LaunchedEffect(timelineViewModel.intervals) { tagViewModel.noticeTags(timelineViewModel.intervals) }
+
+    // Wherever its timer was started, a task belongs to the day on which it is worked on
+    val today = rememberToday()
+    LaunchedEffect(timerViewModel.activeInterval?.let { it.start to it.tags }, today) {
+        taskViewModel.noticeRunning(timerViewModel.activeInterval, today)
+        taskViewModel.generateInstancesForToday()
+    }
 
     // Show the right elapsed time after the running interval's start was changed on the timeline
     val shownTimerStart = timelineViewModel.intervals.find { it.isActive }?.start
@@ -433,6 +441,7 @@ fun main(args: Array<String>) {
                             timelineViewModel = timelineViewModel,
                             tagViewModel = tagViewModel,
                             overtimeViewModel = overtimeViewModel,
+                            taskViewModel = taskViewModel,
                             appState = appState,
                             onStartTimer = { showStartTimerDialog = true },
                             onContinueInterval = { interval ->
