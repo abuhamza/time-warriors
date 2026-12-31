@@ -7,6 +7,7 @@ import com.timewgui.domain.model.Report
 import com.timewgui.domain.model.ReportDay
 import com.timewgui.domain.model.ReportPeriod
 import com.timewgui.domain.model.WeekTarget
+import com.timewgui.domain.text.English
 import com.timewgui.ui.components.formatDay
 import com.timewgui.ui.components.formatDurationCompact
 import com.timewgui.ui.components.formatSignedDuration
@@ -59,7 +60,7 @@ internal fun spanNote(span: DaySpan): String? {
 }
 
 private fun dayNote(day: ReportDay): String? = when {
-    day.dayOff != null -> day.dayOff
+    day.dayOff != null -> day.dayOff.name(English)
     day.worked > Duration.ZERO -> null
     day.status == DayStatus.OPEN -> "Nothing tracked yet"
     day.isWorkday -> "Nothing tracked"

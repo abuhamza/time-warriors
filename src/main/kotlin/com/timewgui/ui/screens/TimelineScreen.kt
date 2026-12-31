@@ -67,6 +67,7 @@ import com.timewgui.ui.components.formatDurationCompact
 import com.timewgui.ui.components.rememberNow
 import com.timewgui.ui.components.rememberIsSlow
 import com.timewgui.ui.components.requestSoon
+import com.timewgui.ui.theme.LocalTexts
 import com.timewgui.ui.theme.LocalTimewColors
 import com.timewgui.ui.theme.TimewTypography
 import com.timewgui.viewmodel.TagViewModel
@@ -452,9 +453,9 @@ private fun DayTable(
             val empty = rules.emptyDay(date, now.toLocalDateTime(tz).date)
             EmptyState(
                 when {
-                    empty == null -> "This day is still to come."
-                    empty.isMissing -> "Nothing tracked. The balance counts this workday as missing."
-                    else -> "${empty.text}."
+                    empty == null -> LocalTexts.current.days.toCome
+                    empty.isMissing -> LocalTexts.current.days.countedAsMissing
+                    else -> "${empty.name(LocalTexts.current)}."
                 }
             )
         }

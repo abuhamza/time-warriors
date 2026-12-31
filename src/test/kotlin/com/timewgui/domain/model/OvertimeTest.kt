@@ -50,6 +50,18 @@ class OvertimeTest {
     }
 
     @Test
+    fun `a day off counts the same with and without a reason`() {
+        val friday = LocalDate(2026, 3, 6)
+        fun balance(reason: String) = overtimeBalance(
+            listOf(interval("05T09:00", "05T16:00")), LocalDate(2026, 3, 5),
+            TargetRules(8.hours, 40.hours, workdays, listOf(ExcludedDateRange(friday, friday, reason)), LocalDate(2026, 3, 5)),
+            at("08T12:00"), TimeZone.UTC
+        )
+        assertEquals((-1).hours, balance("").net)
+        assertEquals(balance("Holiday"), balance(""))
+    }
+
+    @Test
     fun `all time counts on weekends and days off`() {
         val entries = entries(
             6, "08T12:00",

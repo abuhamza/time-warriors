@@ -44,6 +44,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.timewgui.domain.model.ExcludedDateRange
 import com.timewgui.domain.model.ExclusionSource
+import com.timewgui.domain.model.dayOff
+import com.timewgui.domain.text.Texts
 import com.timewgui.ui.components.ButtonKind
 import com.timewgui.ui.components.DatePickerButton
 import com.timewgui.ui.components.DayToggle
@@ -56,6 +58,7 @@ import com.timewgui.ui.components.TimewIcons
 import com.timewgui.ui.components.focusRing
 import com.timewgui.ui.components.requestSoon
 import com.timewgui.ui.components.shortName
+import com.timewgui.ui.theme.LocalTexts
 import com.timewgui.ui.theme.LocalTimewColors
 import com.timewgui.ui.theme.TimewDimensions
 import com.timewgui.ui.theme.TimewTypography
@@ -253,7 +256,7 @@ internal fun DaysOffCard(appState: AppState, overtimeViewModel: OvertimeViewMode
             onDismiss = { removing = null }
         ) {
             Text(
-                text = formatDays(range) + if (range.label.isBlank()) "" else ", ${range.label}",
+                text = listOfNotNull(formatDays(range), range.shownReason(LocalTexts.current)).joinToString(", "),
                 style = MaterialTheme.typography.titleMedium,
                 color = colors.textPrimary
             )
@@ -273,6 +276,9 @@ internal fun DaysOffCard(appState: AppState, overtimeViewModel: OvertimeViewMode
     }
 }
 
+/** Null if the user gave none. */
+private fun ExcludedDateRange.shownReason(texts: Texts): String? = dayOff.takeIf { it.label != null || it.isAbsence }?.name(texts)
+
 @Composable
 private fun DaysOffRow(range: ExcludedDateRange, onRemove: () -> Unit, modifier: Modifier = Modifier) {
     val colors = LocalTimewColors.current
@@ -284,7 +290,7 @@ private fun DaysOffRow(range: ExcludedDateRange, onRemove: () -> Unit, modifier:
     ) {
         Text(days, style = MaterialTheme.typography.bodyMedium, color = colors.textOnCardPrimary, modifier = Modifier.width(220.dp))
         Text(
-            text = range.label,
+            text = range.shownReason(LocalTexts.current).orEmpty(),
             style = MaterialTheme.typography.bodyMedium,
             color = colors.textOnCardPrimary,
             maxLines = 1,

@@ -97,7 +97,7 @@ class OvertimeViewModel(
                                 ExcludedDateRange(
                                     start = start,
                                     end = end,
-                                    label = entry.reason?.name ?: "Absence",
+                                    label = entry.reason?.name.orEmpty(),
                                     source = ExclusionSource.ABSENCE_IO
                                 )
                             } else null

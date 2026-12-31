@@ -13,6 +13,7 @@ import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
+import com.timewgui.domain.text.English
 
 class ReportTest {
     // Monday 2 March to Sunday 8 March 2026
@@ -139,11 +140,29 @@ class ReportTest {
             rules = rules.copy(daysOff = listOf(ExcludedDateRange(LocalDate(2026, 3, 4), LocalDate(2026, 3, 6), "Holiday")))
         )
         assertTrue(report.day(3).isMissing)
-        assertEquals("Holiday", report.day(4).dayOff)
+        assertEquals(DayOff("Holiday", isAbsence = false), report.day(4).dayOff)
+        assertNull(report.day(3).dayOff)
         assertEquals(false, report.day(8).isWorkday)
         // Monday and Tuesday have a target, Saturday's work counts in full
         assertEquals(10.hours - 16.hours, report.total.difference)
         assertEquals(WeekTarget(16.hours, 40.hours, daysOff = 3), report.weekTarget)
+    }
+
+    @Test
+    fun `a day off without a reason is still a day off`() {
+        val wednesday = LocalDate(2026, 3, 4)
+        val report = report(rules = rules.copy(daysOff = listOf(ExcludedDateRange(wednesday, wednesday, " "))))
+        val day = report.day(4)
+        assertEquals(DayOff(null, isAbsence = false), day.dayOff)
+        assertEquals(listOf(Duration.ZERO, false, false), listOf(day.target, day.isMissing, day.isWorkday))
+        assertEquals(WeekTarget(32.hours, 40.hours, daysOff = 1), report.weekTarget)
+    }
+
+    @Test
+    fun `days off have a name in every case`() {
+        assertEquals("Holiday", DayOff("Holiday", isAbsence = true).name(English))
+        assertEquals("Absence", DayOff(null, isAbsence = true).name(English))
+        assertEquals("Day off", DayOff(null, isAbsence = false).name(English))
     }
 
     @Test
@@ -186,11 +205,11 @@ class ReportTest {
         val today = LocalDate(2026, 3, 9)
         fun on(day: Int) = rules.emptyDay(LocalDate(2026, 3, day), today)
 
-        assertEquals(EmptyDay("Nothing tracked", isMissing = false), on(2)) // before the balance starts
-        assertEquals(EmptyDay("Holiday", isMissing = false), on(3))
-        assertEquals(EmptyDay("Nothing tracked", isMissing = true), on(4))
-        assertEquals(EmptyDay("Not a workday", isMissing = false), on(7))
-        assertEquals(EmptyDay("Nothing tracked yet", isMissing = false), on(9))
+        assertEquals(EmptyDay.Nothing(isMissing = false), on(2)) // before the balance starts
+        assertEquals(EmptyDay.Off(DayOff("Holiday", isAbsence = false)), on(3))
+        assertEquals(EmptyDay.Nothing(isMissing = true), on(4))
+        assertEquals(EmptyDay.NotAWorkday, on(7))
+        assertEquals(EmptyDay.NothingYet, on(9))
         assertEquals(null, on(10))
     }
 

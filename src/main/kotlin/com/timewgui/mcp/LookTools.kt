@@ -18,6 +18,7 @@ import com.timewgui.domain.model.overtimeBalance
 import com.timewgui.domain.model.rangeFigures
 import com.timewgui.domain.model.sumDurations
 import com.timewgui.domain.settings.StoredSettings
+import com.timewgui.domain.text.English
 import io.modelcontextprotocol.kotlin.sdk.server.Server
 import io.modelcontextprotocol.kotlin.sdk.types.ToolSchema
 import kotlin.time.Duration
@@ -149,7 +150,7 @@ private suspend fun ToolContext.status(): JsonObject {
         putJsonObject("today") {
             put("worked_minutes", today.worked.inWholeMinutes)
             put("target_minutes", today.target.inWholeMinutes.takeIf { today.status != DayStatus.NOT_COUNTED })
-            put("day_off", today.dayOff)
+            put("day_off", today.dayOff?.name(English))
         }
         put("balance", settings.balanceJson(entries, time))
         if (settings.absenceIoEnabled) put("absences_last_synced", localTime(settings.absenceIoLastSync, time.tz))

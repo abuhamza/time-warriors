@@ -77,6 +77,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.timewgui.domain.model.EmptyDay
 import com.timewgui.domain.model.Interval
+import com.timewgui.ui.theme.LocalTexts
 import com.timewgui.ui.theme.LocalTimewColors
 import com.timewgui.ui.theme.TimewDimensions
 import com.timewgui.ui.theme.TimewTypography
@@ -764,7 +765,7 @@ private fun WeekRow(
                         Icon(TimewIcons.Warning, "Counts as missing", tint = colors.warning, modifier = Modifier.padding(end = 6.dp).size(16.dp))
                     }
                     Text(
-                        empty.text,
+                        empty.name(LocalTexts.current),
                         style = MaterialTheme.typography.bodyMedium,
                         color = if (empty.isMissing) colors.warning else colors.textSecondary,
                         maxLines = 1,
