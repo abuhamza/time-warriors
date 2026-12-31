@@ -210,19 +210,19 @@ section.deep { padding: clamp(3.5rem, 7vw, 6rem) var(--gutter) 0; background: li
 
 .looks { padding-top: clamp(4.5rem, 10vw, 8rem); }
 .looks .intro { padding: 0 var(--gutter); max-width: none; }
-.strips { margin-top: clamp(1.75rem, 4vw, 3rem); }
+.themes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2rem; padding: clamp(1.75rem, 4vw, 3rem) var(--gutter) 0; }
+.themes h3 { font-size: clamp(1.375rem, 2vw, 1.75rem); }
+.themes img { margin: 1rem 0; border: 1px solid var(--rule); border-radius: .75rem; }
+.themes p { color: var(--ink-2); max-width: 26rem; }
+.clock { padding: clamp(2.5rem, 5vw, 4rem) var(--gutter) 0; font-size: 1.1875rem; color: var(--ink-2); }
+.strips { margin-top: 1.25rem; }
 .strips li { display: grid; grid-template-columns: calc(var(--gutter) + var(--label)) minmax(0, 1fr); align-items: end; }
 .strips time { padding: 0 0 .6rem var(--gutter); font: 600 1.125rem/1 var(--mono); }
-.strips img { height: clamp(5.5rem, 11vw, 12rem); object-fit: cover; }
-/* Narrow screens crop the strip: keep the sun in it */
+.strips img { height: clamp(5.5rem, 8vw, 10rem); object-fit: cover; }
+/* Narrow screens crop the strip: keep the sun or the moon in it */
 .strips li:nth-child(1) img { object-position: 0 50%; }
 .strips li:nth-child(3) img { object-position: 100% 50%; }
-.pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.5rem; padding: 2rem var(--gutter) 0; }
-.pair img { border: 1px solid var(--rule); border-radius: .5rem; }
-/* The caption that fits the picture: the one your system does not use */
-.for-dark { display: none; }
-@media (prefers-color-scheme: dark) { .for-dark { display: inline; } .for-light { display: none; } }
-figcaption { margin-top: .6rem; color: var(--ink-2); }
+.strips li:nth-child(4) img { object-position: 10% 50%; }
 
 .install { padding-bottom: clamp(4.5rem, 10vw, 8rem); scroll-margin-top: 0; }
 .install article { display: grid; grid-template-columns: 19rem minmax(0, 1fr); margin-top: 2.5rem; padding-top: 1.75rem; border-top: 1px solid var(--rule); scroll-margin-top: 1rem; }
@@ -258,11 +258,21 @@ footer p:last-child { grid-column: 2; color: var(--on-deep-2); font-size: 1rem; 
   .block pre { padding-top: 3.4rem; }
   .also, .install article, footer { grid-template-columns: minmax(0, 1fr); gap: 1rem; }
   .also dl > div { grid-template-columns: minmax(0, 1fr); }
-  .pair { grid-template-columns: minmax(0, 1fr); }
+  /* The picture beside its text; on a phone above it */
+  .themes { grid-template-columns: minmax(0, 1fr); gap: 2.5rem; }
+  .themes li { display: grid; grid-template: auto 1fr / minmax(0, 1.2fr) minmax(0, 1fr); column-gap: 1.75rem; }
+  .themes picture { grid-area: 1 / 1 / 3; }
+  .themes img { margin: 0; }
+  .themes p { margin-top: .6rem; }
   footer p:last-child { grid-column: 1; }
   .strips li { grid-template-columns: minmax(0, 1fr); }
   .strips time { padding-block: .6rem .35rem; }
   section.deep { background: linear-gradient(var(--deep) calc(100% - 5rem), var(--ground) 0); }
+}
+@media (max-width: 34rem) {
+  .themes li { display: block; }
+  .themes img { margin: .8rem 0; }
+  .themes p { margin: 0; }
 }
 @media (max-width: 24rem) {
   h1 { font-size: 2.6rem; }
