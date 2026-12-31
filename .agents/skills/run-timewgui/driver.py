@@ -42,12 +42,12 @@ def java_home():
     return home
 
 
-def app_env(display=None):
+def app_env(display=None, lang="C.UTF-8"):
     """Only what the app needs, so that it can't reach the user's desktop, D-Bus session or timew data."""
     home = RUN / "home"
     env = {
         "PATH": os.environ["PATH"],
-        "LANG": "C.UTF-8",
+        "LANG": lang,
         "HOME": str(home),
         "XDG_CONFIG_HOME": str(home / ".config"),
         "XDG_SESSION_TYPE": "x11",
@@ -187,7 +187,7 @@ def start(args):
             [f"{home}/bin/java", f"-Duser.home={RUN / 'home'}", f"-Djava.util.prefs.userRoot={RUN / 'prefs'}",
              *(["-Djpackage.app-path=/opt/timewgui/bin/TimewGUI"] if args.installed else []),
              "-cp", os.pathsep.join(entries), str(SKILL / "Harness.java"), str(SOCKET)],
-            cwd=RUN, env=app_env(display), stdin=subprocess.DEVNULL, stdout=log, stderr=log, start_new_session=True,
+            cwd=RUN, env=app_env(display, args.lang), stdin=subprocess.DEVNULL, stdout=log, stderr=log, start_new_session=True,
         )
     STATE.write_text(json.dumps({"app": app.pid, "xvfb": xvfb.pid, "display": display, "size": [width, height]}))
 
@@ -204,7 +204,7 @@ def show_window(app):
     while time.time() < deadline:
         if app.poll() is not None:
             fail(f"the app ended with code {app.returncode}\n{LOG.read_text()[-3000:]}")
-        if SOCKET.exists() and any(n["name"] == "Home" for n in nodes()):
+        if SOCKET.exists() and any(n["role"] == "page tab" for n in nodes()):
             break
         time.sleep(0.2)
     else:
@@ -451,6 +451,7 @@ def main():
     p.add_argument("--dark", action="store_true")
     p.add_argument("--installed", action="store_true", help="behave like an installed app, for the setup of AI apps in Settings")
     p.add_argument("--theme", default="tide", choices=["tide", "savanna", "granite"])
+    p.add_argument("--lang", default="C.UTF-8", help="the system's language, one of `locale -a` such as de_DE.UTF-8")
     p.add_argument("--size", type=size, default="1200x800", help="WIDTHxHEIGHT of the window")
     p.add_argument("--pref", type=pref, action="append", default=[], metavar="KEY=VALUE", help="a setting, see PREF_* in AppState.kt")
     command("stop", stop, "end the app and its display")

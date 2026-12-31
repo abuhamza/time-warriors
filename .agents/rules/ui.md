@@ -10,11 +10,12 @@ paths:
 
 - Take colors from `LocalTimewColors.current`: every screen must work in all themes, light and dark.
 - Look in `Controls.kt`, `Table.kt` and `TimewDialog.kt` before using a stock Material part, and in `Formatting.kt` before formatting a date or duration.
+- No text in the code of a screen: `LocalTexts.current` has it, in all languages (`CLAUDE.md`).
 - Add icons to `TimewIcons.kt` as paths. The `material-icons-extended` library takes up 36 MiB, and CI fails if the `.deb` is over 90 MiB.
 
 ## Check it in the running app
 
-A UI change is done when you have looked at a screenshot of each affected screen, in light and dark if colors changed.
+A UI change is done when you have looked at a screenshot of each affected screen, in light and dark if colors changed, and in German or French if texts or widths changed.
 
 **Linux:** use the `run-timewgui` skill. It starts the app with its own time records, settings and tasks, clicks things by name and takes screenshots.
 

@@ -2,9 +2,10 @@ package com.timewgui.ui.components
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -189,14 +190,17 @@ fun IntervalDetailPanel(
                 failure?.let { FailureText(it.say(texts)) }
             }
             HorizontalDivider(color = colors.border)
-            Row(
+            // In some languages "Save" needs a line of its own
+            FlowRow(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 TimewButton(texts.interval.split, onClick = onSplit, enabled = !saving)
                 TimewButton(texts.common.delete, onClick = { confirmDelete = true }, enabled = !saving)
-                Spacer(Modifier.weight(1f))
-                TimewButton(texts.common.save, onClick = ::save, kind = ButtonKind.PRIMARY, enabled = times.isValid && !saving)
+                Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
+                    TimewButton(texts.common.save, onClick = ::save, kind = ButtonKind.PRIMARY, enabled = times.isValid && !saving)
+                }
             }
         }
     }
@@ -235,7 +239,7 @@ private fun DeleteIntervalDialog(interval: Interval, onConfirm: () -> Unit, onDi
                 overflow = TextOverflow.Ellipsis
             )
             Text(
-                "${texts.common.dayAndTime(day, formatInstantToTime(interval.start))} – $end  (${formatDurationCompact(interval.duration)})",
+                texts.interval.span(day, formatInstantToTime(interval.start), end, formatDurationCompact(interval.duration)),
                 style = TimewTypography.monospace,
                 color = colors.textPrimary
             )

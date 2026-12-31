@@ -1,6 +1,7 @@
 package com.timewgui.ui.components
 
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -69,7 +70,9 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Popup
@@ -77,8 +80,12 @@ import androidx.compose.ui.window.PopupPositionProvider
 import com.timewgui.ui.theme.LocalTexts
 import com.timewgui.ui.theme.LocalTimewColors
 import com.timewgui.ui.theme.TimewDimensions
+import com.timewgui.ui.theme.TimewTypography
 import kotlinx.coroutines.delay
+import kotlinx.datetime.DatePeriod
 import kotlinx.datetime.DayOfWeek
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.plus
 
 private val ControlShape = RoundedCornerShape(TimewDimensions.borderRadiusControl)
 
@@ -179,7 +186,7 @@ fun TimewButton(
         ),
         elevation = null,
         border = if (focused) BorderStroke(2.dp, colors.textPrimary) else null,
-        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+        contentPadding = PaddingValues(horizontal = ButtonPadding, vertical = 6.dp),
         interactionSource = interactionSource,
     ) {
         if (icon != null) {
@@ -189,6 +196,40 @@ fun TimewButton(
         Text(text = text, style = MaterialTheme.typography.labelLarge, maxLines = 1)
     }
 }
+
+private val ButtonPadding = 14.dp
+
+/** The room [text] needs on one line, for columns that have to fit it in every language. */
+@Composable
+fun textWidth(text: String, style: TextStyle): Dp {
+    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    // One more, as the measured width may be rounded down
+    return remember(text, style, density) { with(density) { measurer.measure(text, style, maxLines = 1).size.width.toDp() } + 1.dp }
+}
+
+/** The width of a [TimewButton] without an icon. */
+@Composable
+fun buttonWidth(text: String): Dp = textWidth(text, MaterialTheme.typography.labelLarge) + ButtonPadding * 2
+
+/** The room any day needs as [formatDay] writes it, with a gap after it. */
+@Composable
+fun dayWidth(style: TextStyle, withYear: Boolean): Dp {
+    val texts = LocalTexts.current
+    val density = LocalDensity.current
+    val measurer = rememberTextMeasurer(cacheSize = 0)
+    // Which day is the longest depends on the language. Measured once, as every row of a table asks
+    return DayWidths.getOrPut(listOf(texts, style, withYear, density)) {
+        val days = (0..364).joinToString("\n") { formatDay(LocalDate(2025, 1, 1).plus(DatePeriod(days = it)), texts, if (withYear) 0 else 2025) }
+        with(density) { measurer.measure(days, style, softWrap = false).size.width.toDp() } + 8.dp
+    }
+}
+
+private val DayWidths = mutableMapOf<List<Any>, Dp>()
+
+/** The room for a time of day, or for the word for "now" in its place, with a gap after it. */
+@Composable
+fun timeWidth(atLeast: Dp): Dp = maxOf(atLeast, textWidth(LocalTexts.current.common.now, TimewTypography.monospace) + 8.dp)
 
 /** An icon-only button. [label] is its tooltip and its name for screen readers. */
 @OptIn(ExperimentalFoundationApi::class)
@@ -414,6 +455,8 @@ fun ScreenHeader(title: String, modifier: Modifier = Modifier, actions: @Composa
 fun TimewCard(
     modifier: Modifier = Modifier,
     title: String? = null,
+    /** Before the title. */
+    icon: ImageVector? = null,
     padding: PaddingValues = PaddingValues(16.dp),
     content: @Composable ColumnScope.() -> Unit,
 ) {
@@ -426,12 +469,19 @@ fun TimewCard(
             .padding(padding),
     ) {
         if (title != null) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleMedium,
-                color = colors.textOnCardPrimary,
-                modifier = Modifier.padding(bottom = 12.dp).semantics { heading() },
-            )
+            Row(
+                modifier = Modifier.padding(bottom = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (icon != null) Icon(icon, contentDescription = null, tint = colors.textOnCardPrimary, modifier = Modifier.size(18.dp))
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = colors.textOnCardPrimary,
+                    modifier = Modifier.semantics { heading() },
+                )
+            }
         }
         content()
     }

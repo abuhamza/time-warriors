@@ -15,7 +15,7 @@ private const val COUNT = 37
 
 class TextsTest {
 
-    private val languages = mapOf("English" to English)
+    private val languages = Language.entries.associate { it.name to it.texts }
 
     /** One text, or a function that makes one. */
     private class Entry(val name: String, private val group: Any, private val method: Method) {
@@ -83,6 +83,17 @@ class TextsTest {
             }
         }
     }
+
+    @Test
+    fun `French has a space that doesn't break before its punctuation`() = assertAll(
+        entries("FRENCH", French).flatMap { entry -> entry.say().map { entry.name to it } }.map { (name, text) ->
+            {
+                // Not the narrow one, which the app's font lacks. A time such as 9:05 has none at all.
+                val wrong = Regex("[ \u202F][:;?!»]|«[^\u00A0]|[^\u00A0][;?!»]|[\\p{L}›)]:").find(text)
+                assertEquals(null, wrong?.value, "$name: “$text”")
+            }
+        }
+    )
 
     @Test
     fun `there are twelve months and seven days`() = assertAll(

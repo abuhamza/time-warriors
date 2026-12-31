@@ -61,7 +61,7 @@ import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.todayIn
 
-private val DateFieldWidth = 168.dp
+private val DateFieldWidth = 196.dp
 
 @Composable
 internal fun WorkingTimeCard(appState: AppState, overtimeViewModel: OvertimeViewModel) {
@@ -311,6 +311,8 @@ private fun DaysOffForm(
     var last by remember { mutableStateOf("") }
     var label by remember { mutableStateOf("") }
     var errors by remember { mutableStateOf<DaysOffForm?>(null) }
+    // Another language may read a day that this one refused
+    LaunchedEffect(texts) { if (errors != null) errors = parseDaysOff(first, last, label, existing, texts).takeIf { it.range == null } }
 
     fun add() {
         val form = parseDaysOff(first, last, label, existing, texts)
@@ -327,10 +329,10 @@ private fun DaysOffForm(
 
     Column(Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         SettingRow(texts.settings.firstDay) {
-            DayInput(first, { first = it; errors = null }, texts.settings.firstDayName, texts.settings.pickFirstDay, texts.settings.firstDayExample, errors?.firstError, onEnter = { add() }, modifier = Modifier.focusRequester(focus), done = added.takeIf { first.isEmpty() })
+            DayInput(first, { first = it; errors = null }, texts.settings.firstDayName, texts.settings.pickFirstDay, texts.settings.firstDayExample, errors?.firstError, onEnter = { add() }, modifier = Modifier.focusRequester(focus), done = added.takeIf { first.isEmpty() }, onRewrite = { first = it })
         }
         SettingRow(texts.settings.lastDay) {
-            DayInput(last, { last = it; errors = null }, texts.settings.lastDayName, texts.settings.pickLastDay, texts.settings.sameDay, errors?.lastError, onEnter = { add() })
+            DayInput(last, { last = it; errors = null }, texts.settings.lastDayName, texts.settings.pickLastDay, texts.settings.sameDay, errors?.lastError, onEnter = { add() }, onRewrite = { last = it })
         }
         SettingRow(texts.settings.reason) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -360,13 +362,22 @@ private fun DayInput(
     onEnter: () -> Unit,
     modifier: Modifier = Modifier,
     /** What was done with the last text. */
-    done: String? = null
+    done: String? = null,
+    /** Gets the same day in the usual form, or as a newly chosen language writes it. */
+    onRewrite: (String) -> Unit = onChange
 ) {
     val texts = LocalTexts.current
     // Only complains once the user has left the field
     var leaveError by remember { mutableStateOf<Phrase?>(null) }
     val shownError = (error ?: leaveError)?.say(texts)
     val parsed = parseDay(text, texts) as? Parsed.Valid
+    var writtenIn by remember { mutableStateOf(texts) }
+    LaunchedEffect(texts) {
+        val rewritten = rewriteDay(text, writtenIn, texts)
+        if (rewritten != text) onRewrite(rewritten)
+        if (parseDay(rewritten, texts) is Parsed.Valid) leaveError = null
+        writtenIn = texts
+    }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
         CompactField(
             value = text,
@@ -376,7 +387,7 @@ private fun DayInput(
             error = shownError,
             onLeave = {
                 when (val day = parseDay(text, texts)) {
-                    is Parsed.Valid -> if (text != formatDayInput(day.value, texts)) onChange(formatDayInput(day.value, texts))
+                    is Parsed.Valid -> if (text != formatDayInput(day.value, texts)) onRewrite(formatDayInput(day.value, texts))
                     is Parsed.Invalid -> if (text.isNotBlank()) leaveError = day.reason
                 }
             },

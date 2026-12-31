@@ -23,6 +23,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
+import kotlin.time.Clock
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
@@ -84,6 +85,30 @@ class McpServerTest {
         preferences.putBoolean(SettingKeys.AI_ACCESS, false)
 
         assertEquals(refusal, client.callTool("get_status", emptyMap()).text)
+    }
+
+    @Test
+    fun `AI apps are answered in English whatever language the app is in`() = test {
+        // Stopped, as the answers have the time in them
+        val clock = object : Clock {
+            private val now = Clock.System.now()
+            override fun now() = now
+        }
+
+        fun answers(language: String?) = runBlocking {
+            val preferences = testPreferences()
+            if (language != null) preferences.put("language", language)
+            val context = testContext(home, settings = StoredSettings { preferences }, clock = clock)
+            val client = testClient(context) {
+                probe(context) { throw TimewException(Phrase { it.errors.intervalGone }) }
+            }
+            val status = client.callTool("get_status", emptyMap()).text
+            val failure = client.callTool("probe", emptyMap()).text
+            preferences.putBoolean(SettingKeys.AI_ACCESS, false)
+            listOf(status, failure, client.callTool("get_status", emptyMap()).text)
+        }
+        assertEquals(answers(null), answers("fr"))
+        assertContains(answers("fr")[1], "This interval was changed or removed in the meantime.")
     }
 
     @Test

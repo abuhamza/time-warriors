@@ -48,6 +48,7 @@ fun SettingsScreen(
         ) {
             ScreenHeader(LocalTexts.current.common.settings)
             AppearanceCard(appState)
+            LanguageCard(appState)
             WorkingTimeCard(appState, overtimeViewModel)
             OvertimeCard(appState, overtimeViewModel)
             if (appState.overtimeEnabled) DaysOffCard(appState, overtimeViewModel)

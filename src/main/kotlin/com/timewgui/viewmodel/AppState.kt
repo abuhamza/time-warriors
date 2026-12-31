@@ -15,6 +15,7 @@ import com.timewgui.domain.settings.orToday
 import com.timewgui.domain.settings.putLongText
 import com.timewgui.domain.system.SharedLock
 import com.timewgui.domain.system.configFile
+import com.timewgui.domain.text.Language
 import com.timewgui.domain.text.Phrase
 import com.timewgui.ui.navigation.Screen
 import com.timewgui.ui.theme.AppTheme
@@ -31,11 +32,15 @@ import kotlin.time.Duration.Companion.seconds
 /** Something that went wrong. A message that [answersAction] stays until it is dismissed. */
 data class Message(val text: Phrase, val answersAction: Boolean)
 
-class AppState {
+class AppState(val systemLanguage: Language = Language.ofSystem()) {
     private val prefs = Preferences.userNodeForPackage(AppState::class.java)
     private val stored = StoredSettings { prefs }
 
+    /** Whether the app has been started before. Known only until something is stored, so nothing may come before it. */
+    private val usedBefore = runCatching { prefs.keys().isNotEmpty() }.getOrDefault(false)
+
     init {
+        if (!usedBefore) prefs.putBoolean(PREF_LANGUAGE_NOTE_SEEN, true)
         // Settings of the removed AI features; the token is a credential, so don't leave it behind
         listOf("api_base_url", "api_token").forEach(prefs::remove)
     }
@@ -48,6 +53,17 @@ class AppState {
 
     var theme: AppTheme by mutableStateOf(AppTheme.fromId(prefs.get(PREF_THEME, null)))
         private set
+
+    /** Null follows the system. */
+    var chosenLanguage: Language? by mutableStateOf(Language.ofCode(prefs.get(PREF_LANGUAGE, null)))
+        private set
+
+    val language: Language get() = chosenLanguage ?: systemLanguage
+
+    private var languageNoteSeen: Boolean by mutableStateOf(prefs.getBoolean(PREF_LANGUAGE_NOTE_SEEN, false))
+
+    /** After an update the app may suddenly speak another language. Says so once, and where to change it. */
+    val showLanguageNote: Boolean get() = !languageNoteSeen && chosenLanguage == null && systemLanguage != Language.ENGLISH
 
     /** Null follows the system. */
     var isDarkTheme: Boolean? by mutableStateOf(prefs.get(PREF_DARK_MODE, null)?.toBooleanStrictOrNull())
@@ -124,6 +140,17 @@ class AppState {
     fun openTimeline(date: LocalDate) {
         navigateTo(Screen.TIMELINE)
         timelineDate = date
+    }
+
+    fun updateLanguage(language: Language?) {
+        chosenLanguage = language
+        if (language == null) prefs.remove(PREF_LANGUAGE) else prefs.put(PREF_LANGUAGE, language.code)
+        dismissLanguageNote()
+    }
+
+    fun dismissLanguageNote() {
+        languageNoteSeen = true
+        prefs.putBoolean(PREF_LANGUAGE_NOTE_SEEN, true)
     }
 
     fun updateLandscapeFollowsClock(follows: Boolean) {
@@ -291,6 +318,8 @@ class AppState {
     }
 
     companion object {
+        private const val PREF_LANGUAGE = "language"
+        private const val PREF_LANGUAGE_NOTE_SEEN = "language_note_seen"
         private const val PREF_THEME = "theme"
         private const val PREF_DARK_MODE = "dark_mode"
         private const val PREF_SIDEBAR_EXPANDED = "sidebar_expanded"

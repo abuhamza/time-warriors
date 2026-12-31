@@ -686,11 +686,12 @@ fun WeekTimeline(
     val now = rememberNow(intervalsByDay)
     val today = now.toLocalDateTime(tz).date
     val hours = remember(intervalsByDay, now) { shownHours(intervalsByDay, tz) }
+    val dayColumn = maxOf(104.dp, dayWidth(MaterialTheme.typography.titleMedium, withYear = false) + WeekDayStart)
 
     Column(modifier = modifier.fillMaxWidth()) {
         HourLabels(
             remember(startDate, tz, hours) { TimelineAxis(startDate, tz, hours.first, hours.last) },
-            Modifier.padding(start = WeekDayWidth, end = WeekTotalWidth)
+            Modifier.padding(start = dayColumn, end = WeekTotalWidth)
         )
         repeat(7) { i ->
             val day = startDate.plus(DatePeriod(days = i))
@@ -700,7 +701,7 @@ fun WeekTimeline(
                 computeIntervalsAndGaps(dayIntervals.sortedBy { it.start }, axis.start, axis.end, axis.start, axis.end, now)
             }
             val empty = if (dayIntervals.isEmpty()) emptyDay(day) else null
-            WeekRow(day, today, dailyTotals[day] ?: Duration.ZERO, empty, onClick = { onDayClicked(day) }, Modifier.height(rowHeight)) {
+            WeekRow(day, today, dailyTotals[day] ?: Duration.ZERO, empty, dayColumn, onClick = { onDayClicked(day) }, Modifier.height(rowHeight)) {
                 DayTimelineContent(
                     axis = axis,
                     now = now,
@@ -719,7 +720,7 @@ fun WeekTimeline(
     }
 }
 
-private val WeekDayWidth = 104.dp
+private val WeekDayStart = 8.dp
 private val WeekTotalWidth = 104.dp
 
 @Composable
@@ -728,6 +729,7 @@ private fun WeekRow(
     today: LocalDate,
     total: Duration,
     empty: EmptyDay?,
+    dayColumn: Dp,
     onClick: () -> Unit,
     modifier: Modifier,
     blocks: @Composable () -> Unit
@@ -750,7 +752,7 @@ private fun WeekRow(
             .padding(vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Column(Modifier.width(WeekDayWidth).padding(start = 8.dp)) {
+        Column(Modifier.width(dayColumn).padding(start = WeekDayStart)) {
             Text(
                 formatDay(day, texts, day.year), // the week above has the year
                 style = MaterialTheme.typography.titleMedium,

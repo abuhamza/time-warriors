@@ -123,6 +123,8 @@ class TimerViewModelTest {
         assertEquals("Both timers overlap.", startFailure(own).english)
         val timews = TimewException(Phrase { "Refusé." }, output = "You cannot overlap intervals.")
         assertEquals("Time after this start is already tracked. Enter a later start time.", startFailure(timews).english)
+        val other = TimewException(Phrase { "Refusé." }, output = "The data file is locked.")
+        assertEquals("Timewarrior refused this change: The data file is locked.", startFailure(other).english)
     }
 
     @Test

@@ -90,6 +90,7 @@ object English : Texts {
             "The interval wasn't added because it would hide the running timer. Try again once the excluded time is over."
         override val answerUnreadable = "Timewarrior's answer can't be read. Does \"timew export\" work in a terminal?"
         override val refused = "Timewarrior refused this change."
+        override fun refusedWith(output: String) = "Timewarrior refused this change: $output"
         override val dataInUse = "TimewGUI's data is in use by another program. Try again."
         override fun lockUnusable(file: String) = "TimewGUI can't use $file. Check the access rights of its folder."
         override fun tasksUnreadable(file: String) = "Your tasks couldn't be read. Check $file, then try again."
@@ -258,6 +259,7 @@ object English : Texts {
     }
 
     override val interval: IntervalTexts = object : IntervalTexts {
+        override fun span(day: String, start: String, end: String, duration: String) = "$day, $start – $end ($duration)"
         override val edit = "Edit interval"
         override val closeUnsaved = "Close without saving"
         override val split = "Split in half"
@@ -580,6 +582,16 @@ object English : Texts {
         override val savedHereLater = "Exported reports are saved here. The first one creates the folder."
         override val chooseFolder = "Choose folder…"
         override val defaultFolder = "Use default folder"
+    }
+
+    override val language: LanguageTexts = object : LanguageTexts {
+        override val title = "Language"
+        override fun system(language: String) = "System ($language)"
+        override val report = "Report a translation problem"
+        override val noBrowser = "The browser couldn't be opened. Copy this address:"
+        override val note =
+            "TimewGUI now speaks your system's language. You can choose another one in the settings."
+        override val openSettings = "Open settings"
     }
 
     override val input: InputTexts = object : InputTexts {

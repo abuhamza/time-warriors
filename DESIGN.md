@@ -339,6 +339,8 @@ The smallest window is 720 x 520dp. Below these widths the layout drops somethin
 
 Rows of controls wrap (`FlowRow`), long tags and notes end in an ellipsis.
 
+The texts of other languages are up to 1.5 times as long as the English ones, German and French most of all. Give labels and buttons room to wrap or to grow. A column that must fit a button or a date takes its width from `buttonWidth` or `dayWidth` (`Controls.kt`), not from the English word.
+
 ## Elevation & Depth
 
 Flat. Layers differ by color: ground, card, popup. Dialogs, tooltips, the calendar and tag suggestions add a 1dp `border`. The app sets no shadows of its own; only Material's menu and error message keep their default one.
@@ -367,6 +369,7 @@ Compact and flat (`TimewButton`, 36dp high, 6dp radius, 14dp side padding, optio
 ### Segments and toggles
 - **SegmentedChoice:** a few options that are all visible, 4dp apart, such as Day and Week. The chosen one has the `selected` fill.
 - **SettingSwitch:** name, explanation and switch; the whole row toggles.
+- **Language card** (`LanguageCard.kt`): the system's language first, with its name, then the five languages, each written in its own language. A globe marks the card, for people who can't read the one that is set. Below is a button to report a wrong translation.
 - **Workdays:** seven toggles; the ones that are on also have a check mark.
 
 ### Cards and tables

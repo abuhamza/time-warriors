@@ -149,5 +149,5 @@ internal fun FailureText(message: String) {
 /** What timew itself said, without the command it was asked to run. */
 internal fun Throwable.shortPhrase(): Phrase {
     val output = (this as? TimewException)?.output?.takeIf { it.isNotBlank() } ?: return asPhrase { it.errors.refused }
-    return Phrase { output }
+    return Phrase { it.errors.refusedWith(output) }
 }
