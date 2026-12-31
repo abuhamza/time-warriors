@@ -100,17 +100,15 @@ object Spanish : Texts {
             "No se pueden guardar tus tareas. Revisa el espacio libre y los permisos de $folder."
         override val taskGone = "Esta tarea se eliminó entretanto."
         override fun taskDoesNotRepeat(title: String) = "«$title» no se repite. Solo una tarea nueva puede hacerse recurrente."
-        override fun repeatingHasNoState(title: String) =
-            "«$title» es una tarea recurrente. Solo sus tareas de cada día tienen estado."
+        override fun repeatingHasNoState(title: String) = "«$title» es una tarea recurrente. Solo tienen estado sus tareas de días concretos."
         override fun repeatingHasNoDue(title: String) = "«$title» es una tarea recurrente. Cada una de sus tareas vence en su propio día."
-        override fun repeatingNotPlanned(title: String) =
-            "«$title» es una tarea recurrente. Solo se pueden planificar sus tareas de cada día."
-        override fun onlyOpenPlanned(title: String) = "«$title» no está abierta. Solo se puede planificar una tarea abierta."
+        override fun repeatingNotPlanned(title: String) = "«$title» es una tarea recurrente. Solo se pueden planificar sus tareas de días concretos."
+        override fun onlyOpenPlanned(title: String) = "«$title» ya está hecha o archivada. Solo se puede planificar una tarea pendiente o en curso."
         override val notInstalled = "esta copia de TimewGUI no está instalada"
         override fun folderNotCreated(folder: String) = "no se pudo crear la carpeta $folder"
         override fun fileNotDeleted(file: String) = "no se pudo eliminar $file"
         override fun registryFailed(code: Int) = "reg falló ($code)"
-        override val absenceKeyRefused = "absence.io no acepta este ID y secreto de la clave."
+        override val absenceKeyRefused = "absence.io no acepta este ID y este secreto de la clave."
         override fun absenceError(status: Int) = "absence.io respondió con el error $status. Vuelve a intentarlo más tarde."
         override val absenceTimeout = "absence.io no respondió a tiempo. Vuelve a intentarlo más tarde."
         override val absenceUnreachable = "No se puede acceder a absence.io. Revisa la conexión a internet."
@@ -202,14 +200,14 @@ object Spanish : Texts {
         override fun todayOf(tracked: String, target: String) = "Hoy $tracked de $target"
         override val allCounts = "Hoy no hay horas requeridas, todo suma"
         override fun leftToday(left: String) = "Quedan $left, aún no cuentan como horas que faltan"
-        override fun reachedWith(difference: String) = "Horas requeridas cumplidas, $difference en el saldo"
+        override fun reachedWith(difference: String) = "Horas requeridas cumplidas, $difference para el saldo"
         override fun missingDay(day: String) = "El $day no tiene tiempo registrado y cuenta como horas que faltan (rayado)."
         override fun missingDays(count: Int) =
             if (count == 1) "1 día laborable no tiene tiempo registrado y cuenta como horas que faltan (rayado)."
             else "$count días laborables no tienen tiempo registrado y cuentan como horas que faltan (rayados)."
         override val reviewDays = "Revisar"
         override val noTargetToday = "Hoy sin horas requeridas"
-        override val noDailyTarget = "Sin horas requeridas al día"
+        override val noDailyTarget = "Horas requeridas al día sin configurar"
         override fun target(target: String) = "Horas requeridas: $target"
         override fun leftOf(left: String, target: String) = "Quedan $left de $target"
         override fun targetReached(target: String) = "Horas requeridas cumplidas: $target"
@@ -221,7 +219,7 @@ object Spanish : Texts {
         override fun stopTimerOf(tags: String) = "Detener $tags"
         override fun continueTimerOf(tags: String) = "Continuar $tags"
         override fun curve(first: String, last: String, from: String, to: String) =
-            "Saldo de horas del $first al $last: de $from a $to. Las teclas de flecha eligen un día y Enter lo abre."
+            "Saldo de horas del $first al $last: de $from a $to. Elige un día con las teclas de flecha y ábrelo con Enter."
         override fun curveDay(day: String, tracked: String, balance: String) = "$day  $tracked  saldo $balance"
         override val curveDayOff = "día libre"
         override val curveNothing = "nada registrado"
@@ -249,8 +247,8 @@ object Spanish : Texts {
         override val nextDay = "Día siguiente"
         override val nextWeek = "Semana siguiente"
         override fun pickDay(shown: String) = "$shown, elegir otro día"
-        override val trackedOnDay = "Registrado este día"
-        override val trackedInWeek = "Registrado esta semana"
+        override val trackedOnDay = "Registrado en el día"
+        override val trackedInWeek = "Registrado en la semana"
         override val notLoaded = "Sin cargar"
         override val noIntervals = "Sin intervalos"
         override fun intervals(count: Int) = if (count == 1) "1 intervalo" else "$count intervalos"
@@ -264,7 +262,7 @@ object Spanish : Texts {
     override val interval: IntervalTexts = object : IntervalTexts {
         override val edit = "Editar intervalo"
         override val closeUnsaved = "Cerrar sin guardar"
-        override val split = "Dividir por la mitad"
+        override val split = "Dividir en dos"
         override val deleteTitle = "¿Eliminar este intervalo?"
         override val timerWillStop = "El cronómetro sigue en marcha y se detendrá."
         override val start = "Inicio"
@@ -320,7 +318,7 @@ object Spanish : Texts {
         override fun emptyWorkdays(count: Int) =
             if (count == 1) "1 día laborable sin nada registrado"
             else "$count días laborables sin nada registrado"
-        override fun left(left: String) = "restan $left"
+        override fun left(left: String) = "quedan $left"
         override val nothing = "Nada registrado en este periodo."
         override val untagged = "Sin etiquetas"
         override val saved = "Informe guardado"
@@ -329,10 +327,10 @@ object Spanish : Texts {
         override val notLoaded = "No se pudo cargar este periodo."
         override fun leftToday(left: String) = "Hoy quedan $left"
         override val nothingToCompare = "Aún no hay nada que comparar"
-        override val noDailyTargets = "Esta semana no tiene horas requeridas al día"
+        override val noDailyTargets = "Semana sin horas requeridas al día"
         override val noTarget = "Sin horas requeridas en este periodo"
         override val onTarget = "Justo las horas requeridas"
-        override fun againstDailyTargets(difference: String) = "$difference respecto a las horas requeridas al día"
+        override fun againstDailyTargets(difference: String) = "$difference respecto a la suma de las horas requeridas al día"
         override fun againstTarget(difference: String) = "$difference respecto a las horas requeridas"
         override fun targetFor(target: String, workdays: Int) =
             if (workdays == 1) "Horas requeridas: $target en 1 día laborable"
@@ -356,8 +354,7 @@ object Spanish : Texts {
             if (workdays == 1) "Horas requeridas a la semana: $target en 1 día laborable"
             else "Horas requeridas a la semana: $target en $workdays días laborables"
         override fun weekTargetReached(target: String) = "Horas requeridas a la semana: $target, cumplidas"
-        override fun weekTargetReachedWith(target: String, difference: String) =
-            "Horas requeridas a la semana: $target, cumplidas con $difference"
+        override fun weekTargetReachedWith(target: String, difference: String) = "Horas requeridas a la semana: $target, cumplidas ($difference)"
         override fun weekTargetLeft(target: String, left: String) = "Horas requeridas a la semana: $target, quedan $left"
         override fun weekTargetMissed(target: String, missing: String) = "Horas requeridas a la semana: $target, faltaron $missing"
         override fun tagNote(sum: String, tracked: String) =
@@ -430,7 +427,7 @@ object Spanish : Texts {
         override val ends = "Termina"
         override val never = "Nunca"
         override val onDate = "En una fecha"
-        override val afterTimes = "Tras varias veces"
+        override val afterTimes = "Tras un número de veces"
         override val lastDay = "Último día"
         override val pickLastDay = "Elegir el último día"
         override val lastDayHint = "La tarea se repite por última vez este día o antes."
@@ -496,7 +493,7 @@ object Spanish : Texts {
         override val dark = "Oscuro"
         override val light = "Claro"
         override val systemUnknown = "Este escritorio no indica si es claro u oscuro, así que la app se queda en claro."
-        override val landscape = "El paisaje sigue la hora del día"
+        override val landscape = "El paisaje cambia con la hora del día"
         override val landscapeHint =
             "Amanecer, luz del día, atardecer y cielo nocturno en la pantalla de inicio. Si se desactiva, siempre muestra el atardecer."
         override val workingTime = "Tiempo de trabajo"
@@ -505,7 +502,7 @@ object Spanish : Texts {
         override val dailyTargetUnit = "horas cada día laborable"
         override val weeklyTarget = "Horas requeridas a la semana"
         override val weeklyTargetName = "Número de horas requeridas a la semana"
-        override val weeklyTargetUnit = "horas a la semana, para los informes"
+        override val weeklyTargetUnit = "horas a la semana, solo en los informes"
         override val overtime = "Horas extra"
         override val overtimeTracking = "Contar horas extra"
         override val overtimeHint =
@@ -577,14 +574,14 @@ object Spanish : Texts {
         override val startAutomatically = "Iniciar automáticamente"
         override val startAutomaticallyHint = "Abrir TimewGUI al iniciar sesión"
         override val startAutomaticallyUnavailable =
-            "Solo un TimewGUI instalado puede abrirse al iniciar sesión. Esta copia se ejecuta desde Gradle o un archivo JAR."
+            "TimewGUI solo puede abrirse al iniciar sesión si está instalado. Esta copia se ejecuta desde Gradle o un archivo JAR."
         override val defaultTags = "Etiquetas predeterminadas"
         override val defaultTagsHint = "Se añaden automáticamente a las tareas nuevas, por ejemplo «trabajo»"
         override val pdfReports = "Informes PDF"
         override val folder = "Carpeta"
         override val folderDialog = "Carpeta para los informes PDF"
         override val savedHere = "Los informes exportados se guardan aquí."
-        override val savedHereLater = "Los informes exportados se guardan aquí. El primero crea la carpeta."
+        override val savedHereLater = "Los informes exportados se guardan aquí. La carpeta se crea con el primero."
         override val chooseFolder = "Elegir carpeta…"
         override val defaultFolder = "Usar la predeterminada"
     }
@@ -601,7 +598,7 @@ object Spanish : Texts {
 
     override val input: InputTexts = object : InputTexts {
         override val notANumber = "Escribe un número, por ejemplo 7,5."
-        override fun hoursTo(max: Int) = "Escribe de 0 a $max horas."
+        override fun hoursTo(max: Int) = "Escribe un número de horas entre 0 y $max."
         override fun minutes(first: Int, last: Int) = "Escribe un número entero del $first al $last."
         override val day = "Escribe el día así: 24 nov 2026 o 24.11.2026."
         override val noSuchDay = "Este día no existe."
@@ -619,7 +616,7 @@ object Spanish : Texts {
         override val allowHint =
             "Tu app de IA puede leer, cambiar y eliminar tus entradas de tiempo y tus tareas. Lo que lee llega al proveedor de esa IA."
         override val notInstalled =
-            "Para configurar una app de IA se necesita un TimewGUI instalado. Esta copia se ejecuta desde Gradle o un archivo JAR."
+            "Para configurar una app de IA, TimewGUI debe estar instalado. Esta copia se ejecuta desde Gradle o un archivo JAR."
         override val connect = "Conectar tu app de IA"
         override val startsItself =
             "Tu app de IA inicia TimewGUI por sí sola. Si desactivas el acceso, se corta al instante, también para las apps ya conectadas."
@@ -630,7 +627,7 @@ object Spanish : Texts {
         override val copyJson = "Copiar el JSON"
         override val runInTerminal = "Ejecuta este comando en un terminal."
         override val runInCommandPrompt = "Ejecuta este comando en el Símbolo del sistema, no en PowerShell."
-        override val codexToo = "Así también lo tienen la app Codex y su extensión para editores."
+        override val codexToo = "Así también queda configurado en la app Codex y en su extensión para editores."
         override val claudeDesktop =
             "En Claude, abre Settings, Developer, Edit Config. Añade esto al archivo, cierra Claude por completo y vuelve a abrirlo."
         override fun addTo(file: String) = "Añade esto a $file y reinicia la app."

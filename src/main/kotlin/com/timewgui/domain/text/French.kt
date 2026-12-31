@@ -140,7 +140,7 @@ object French : Texts {
         override fun loginNotRead(reason: String) = "Impossible de lire le lancement à l’ouverture de session\u00A0: $reason"
         override val balanceNotLoaded = "Impossible de calculer les heures supplémentaires"
         override val tagsNotLoaded = "Impossible de charger les étiquettes"
-        override fun tasksKeptAs(file: String) = "Impossible de lire vos tâches. Le fichier a été conservé sous $file"
+        override fun tasksKeptAs(file: String) = "Impossible de lire vos tâches. Le fichier a été conservé ici\u00A0: $file"
         override val tasksNotRead = "Impossible de lire vos tâches."
         override val tasksNotSaved = "Impossible d’enregistrer vos tâches."
         override val taskTimesNotLoaded = "Impossible de charger le temps de vos tâches"
@@ -154,8 +154,7 @@ object French : Texts {
         override val timerNotRead = "Impossible de savoir si un chronomètre est en cours"
         override val noReason = "timew n’a donné aucune raison"
         override val taskNotSaved = "La tâche n’a pas pu être enregistrée."
-        override val timeAlreadyTracked =
-            "Du temps est déjà enregistré après ce début. Saisissez une heure de début plus tardive."
+        override val timeAlreadyTracked = "Du temps est déjà enregistré après cette heure. Saisissez une heure de début plus tardive."
         override fun folderNotWritable(folder: String) =
             "TimewGUI ne peut pas enregistrer de fichiers dans $folder. Choisissez un autre dossier."
         override fun folderNotChanged(reason: String) = "Le dossier n’a pas été modifié\u00A0: $reason"
@@ -174,14 +173,14 @@ object French : Texts {
         override val countsAsMissing = "Compte comme manquant"
         override val reviewTitle = "Jours ouvrés sans temps enregistré"
         override val review =
-            "Chacun de ces jours compte comme une journée entière d’heures manquantes. Sélectionnez vos jours de congé pour les exclure du solde, ou ouvrez un jour pour y ajouter son temps."
+            "Chacun de ces jours compte comme une journée entière d’heures manquantes. Sélectionnez vos jours de congé pour les exclure du solde, ou ouvrez un jour pour y ajouter des heures."
         override fun add(count: Int) = when (count) {
             0 -> "Ajouter des congés"
             1 -> "Ajouter 1 jour de congé"
             else -> "Ajouter $count jours de congé"
         }
         override fun all(count: Int) = "Les $count jours"
-        override fun openToAddTime(day: String) = "Ouvrir le $day pour y ajouter son temps"
+        override fun openToAddTime(day: String) = "Ouvrir le $day pour y ajouter des heures"
     }
 
     override val timer: TimerTexts = object : TimerTexts {
@@ -216,7 +215,7 @@ object French : Texts {
         override fun since(day: String) = "Depuis le $day"
         override fun today(tracked: String) = "Aujourd’hui $tracked"
         override fun todayOf(tracked: String, target: String) = "Aujourd’hui $tracked sur $target"
-        override val allCounts = "Rien à effectuer aujourd’hui, tout le temps compte"
+        override val allCounts = "Aucune heure à effectuer aujourd’hui, toutes comptent dans le solde"
         override fun leftToday(left: String) = "Il reste $left, pas encore compté comme manquant"
         override fun reachedWith(difference: String) = "Heures du jour effectuées, $difference au solde"
         override fun missingDay(day: String) =
@@ -225,8 +224,8 @@ object French : Texts {
             if (count <= 1) "$count jour ouvré sans temps enregistré compte comme manquant (hachuré)."
             else "$count jours ouvrés sans temps enregistré comptent comme manquants (hachurés)."
         override val reviewDays = "Vérifier"
-        override val noTargetToday = "Rien à effectuer aujourd’hui"
-        override val noDailyTarget = "Heures à effectuer non définies"
+        override val noTargetToday = "Aucune heure à effectuer aujourd’hui"
+        override val noDailyTarget = "Heures à effectuer par jour non définies"
         override fun target(target: String) = "À effectuer\u00A0: $target"
         override fun leftOf(left: String, target: String) = "Il reste $left sur $target"
         override fun targetReached(target: String) = "Heures du jour effectuées ($target)"
@@ -238,7 +237,7 @@ object French : Texts {
         override fun stopTimerOf(tags: String) = "Arrêter $tags"
         override fun continueTimerOf(tags: String) = "Reprendre $tags"
         override fun curve(first: String, last: String, from: String, to: String) =
-            "Solde d’heures du $first au $last\u00A0: de $from à $to. Les flèches choisissent un jour, Entrée l’ouvre."
+            "Solde d’heures du $first au $last\u00A0: de $from à $to. Choisissez un jour avec les flèches, ouvrez-le avec Entrée."
         override fun curveDay(day: String, tracked: String, balance: String) = "$day  $tracked  solde $balance"
         override val curveDayOff = "jour de congé"
         override val curveNothing = "rien d’enregistré"
@@ -250,7 +249,7 @@ object French : Texts {
         override val addTask = "Ajouter une tâche pour aujourd’hui"
         override val nothingPlanned = "Rien de prévu pour l’instant. Que voulez-vous accomplir aujourd’hui\u00A0?"
         override fun left(count: Int) =
-            if (count <= 1) "$count tâche reste des jours précédents" else "$count tâches restent des jours précédents"
+            if (count <= 1) "Il reste $count tâche des jours précédents" else "Il reste $count tâches des jours précédents"
         override val addOne = "Ajouter à aujourd’hui"
         override val addAll = "Tout ajouter"
         override val choose = "Choisir…"
@@ -259,7 +258,7 @@ object French : Texts {
             get() = "Cochez ce que vous voulez faire aujourd’hui. Les autres tâches restent dans l’écran «\u00A0${common.tasks}\u00A0» " +
                 "et ne vous seront plus proposées."
         override val addNone = "Ne rien ajouter"
-        override fun addChosen(count: Int) = "Ajouter $count à aujourd’hui"
+        override fun addChosen(count: Int) = if (count <= 1) "Ajouter $count tâche" else "Ajouter $count tâches"
     }
 
     override val timeline: TimelineTexts = object : TimelineTexts {
@@ -497,7 +496,7 @@ object French : Texts {
         override val noneArchived = "Aucune tâche archivée. Archivez une tâche pour la masquer sans la supprimer."
         override val timesOutdated = "Actualisation impossible. Les temps ne sont peut-être plus à jour."
         override fun unreadable(file: String) =
-            "Impossible de lire vos tâches au démarrage de l’application. Le fichier a été conservé sous $file."
+            "Vos tâches n’ont pas pu être lues au démarrage de l’application. Le fichier a été conservé ici\u00A0: $file."
         override val plannedToday = "Prévue aujourd’hui"
         override fun planned(day: String) = "Prévue le $day"
         override fun overdue(day: String) = "En retard, $day"
@@ -523,11 +522,10 @@ object French : Texts {
         override val system = "Système"
         override val dark = "Sombre"
         override val light = "Clair"
-        override val systemUnknown =
-            "Ce bureau n’indique pas s’il est clair ou sombre\u00A0: l’application reste donc claire."
+        override val systemUnknown = "Cet environnement de bureau n’indique pas s’il est clair ou sombre\u00A0: l’application reste donc claire."
         override val landscape = "Le paysage suit l’heure de la journée"
         override val landscapeHint =
-            "Lever du soleil, plein jour, coucher du soleil et ciel nocturne sur l’écran d’accueil. Si l’option est désactivée, il montre toujours le coucher du soleil."
+            "Lever du soleil, plein jour, coucher du soleil et ciel nocturne sur l’écran d’accueil. Si l’option est désactivée, le coucher du soleil reste toujours affiché."
         override val workingTime = "Temps de travail"
         override val dailyTarget = "Heures à effectuer par jour"
         override val dailyTargetName = "Heures à effectuer par jour"
@@ -538,7 +536,7 @@ object French : Texts {
         override val overtime = "Heures supplémentaires"
         override val overtimeTracking = "Suivi des heures supplémentaires"
         override val overtimeHint =
-            "Ajoute les heures au-delà des heures à effectuer par jour les jours ouvrés, et toutes les heures les autres jours. Les heures manquantes sont déduites une fois la journée terminée."
+            "Les jours ouvrés, ajoute les heures effectuées en plus des heures à effectuer par jour\u00A0; les autres jours, toutes les heures. Les heures manquantes sont déduites une fois la journée terminée."
         override val startDate = "Date de début"
         override val startDateName = "Date de début du solde d’heures"
         override val pickStartDate = "Choisir la date de début"
@@ -561,7 +559,7 @@ object French : Texts {
         override val removeHint =
             "Ses jours ouvrés ont de nouveau des heures à effectuer, et celles qui y manquent sont de nouveau déduites."
         override val removeSynced = "Il vient d’absence.io\u00A0: la prochaine synchronisation l’ajoutera de nouveau."
-        override val fromAbsenceIo = "depuis absence.io"
+        override val fromAbsenceIo = "d’absence.io"
         override val firstDay = "Premier jour"
         override val firstDayName = "Premier jour de congé"
         override val pickFirstDay = "Choisir le premier jour de congé"
@@ -576,9 +574,9 @@ object French : Texts {
         override val addDaysOff = "Ajouter des congés"
         override val importAbsences = "Importer les absences"
         override val importHint =
-            "Ajoute vos absences approuvées d’absence.io aux congés, maintenant et à chaque démarrage de l’application."
+            "Ajoute vos absences approuvées d’absence.io à la liste «\u00A0$daysOff\u00A0», maintenant et à chaque démarrage de l’application."
         override val importHintUnused =
-            "Ajoute vos absences approuvées d’absence.io aux congés, maintenant et à chaque démarrage de l’application. Elles ne comptent que si le suivi des heures supplémentaires est activé."
+            "Ajoute vos absences approuvées d’absence.io à la liste «\u00A0$daysOff\u00A0», maintenant et à chaque démarrage de l’application. Elles ne comptent que si le suivi des heures supplémentaires est activé."
         override val sync = "Synchronisation"
         override val syncNow = "Synchroniser"
         override val testConnection = "Tester la connexion"
@@ -593,8 +591,8 @@ object French : Texts {
         override val keysMissing = "Saisissez l’ID de clé et le secret pour synchroniser."
         override val notSynced = "Pas encore synchronisé."
         override fun lastSynced(time: String, absences: Int) =
-            if (absences <= 1) "Dernière synchronisation\u00A0: $time. $absences absence dans les congés."
-            else "Dernière synchronisation\u00A0: $time. $absences absences dans les congés."
+            if (absences <= 1) "Dernière synchronisation\u00A0: $time. $absences absence dans la liste."
+            else "Dernière synchronisation\u00A0: $time. $absences absences dans la liste."
         override val testing = "Test de la connexion…"
         override val connectionWorks = "La connexion fonctionne."
         override fun testFailed(reason: String) = "Le test de connexion a échoué. $reason"
@@ -603,7 +601,7 @@ object French : Texts {
         override val detectAwayHint =
             "Affiche une fenêtre si le clavier et la souris restent inactifs pendant que le chronomètre est en cours"
         override val detectAwayUnavailable =
-            "La détection d’inactivité n’est pas disponible sur ce bureau. Sous Linux, elle nécessite X11 avec la bibliothèque libXss, ou GNOME."
+            "La détection d’inactivité n’est pas disponible dans cet environnement de bureau. Sous Linux, elle nécessite X11 avec la bibliothèque libXss, ou GNOME."
         override val awayAfter = "Inactif après"
         override val awayAfterName = "Inactif après, en minutes"
         override val awayAfterUnit = "minutes sans clavier ni souris"
@@ -634,9 +632,9 @@ object French : Texts {
 
     override val input: InputTexts = object : InputTexts {
         override val notANumber = "Saisissez un nombre, par exemple 7,5."
-        override fun hoursTo(max: Int) = "Saisissez de 0 à $max heures."
+        override fun hoursTo(max: Int) = "Saisissez un nombre d’heures de 0 à $max."
         override fun minutes(first: Int, last: Int) = "Saisissez un nombre entier de $first à $last."
-        override val day = "Écrivez le jour ainsi\u00A0: 24 nov. 2026 ou 24.11.2026."
+        override val day = "Écrivez le jour ainsi\u00A0: 24 nov. 2026 ou 24/11/2026."
         override val noSuchDay = "Ce jour n’existe pas."
         override val yearRange = "Saisissez un jour entre 2000 et 2099."
         override val startInFuture = "La date de début ne peut pas être dans le futur."
