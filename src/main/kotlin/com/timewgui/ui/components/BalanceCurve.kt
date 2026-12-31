@@ -48,6 +48,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.timewgui.domain.model.DailyOvertimeEntry
+import com.timewgui.domain.text.Texts
+import com.timewgui.ui.theme.LocalTexts
 import com.timewgui.ui.theme.LocalTimewColors
 import com.timewgui.ui.theme.TimewColors
 import com.timewgui.ui.theme.TimewTypography
@@ -85,6 +87,7 @@ fun BalanceCurve(
     onDayClick: (LocalDate) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val texts = LocalTexts.current
     val points = remember(entries) { balancePoints(entries) }
     if (points.size < 2) return
     val colors = LocalTimewColors.current
@@ -103,9 +106,12 @@ fun BalanceCurve(
                 .fillMaxWidth()
                 .height(148.dp)
                 .semantics {
-                    contentDescription = picked?.let(points::getOrNull)?.let { describe(it, today) } ?: "Overtime balance from ${formatDay(points.first().entry.date)} to " +
-                        "${formatDay(points.last().entry.date)}: from ${formatSignedDuration(points.first().balance)} to " +
-                        "${formatSignedDuration(points.last().balance)}. Arrow keys pick a day, Enter opens it."
+                    contentDescription = picked?.let(points::getOrNull)?.let { describe(it, today, texts) } ?: texts.home.curve(
+                        first = formatDay(points.first().entry.date, texts),
+                        last = formatDay(points.last().entry.date, texts),
+                        from = formatSignedDuration(points.first().balance),
+                        to = formatSignedDuration(points.last().balance)
+                    )
                 }
                 .pointerHoverIcon(PointerIcon.Hand)
                 .onPointerEvent(PointerEventType.Enter) { picked = indexAt(it.changes.first().position.x, size.width) }
@@ -141,11 +147,11 @@ fun BalanceCurve(
             val point = picked?.let(points::getOrNull)
             if (point == null) {
                 axisDates(points).forEach {
-                    Text(formatDayMonth(it), style = MaterialTheme.typography.labelSmall, color = colors.textTertiary)
+                    Text(formatDayMonth(it, texts), style = MaterialTheme.typography.labelSmall, color = colors.textTertiary)
                 }
             } else {
                 Text(
-                    text = describe(point, today),
+                    text = describe(point, today, texts),
                     style = TimewTypography.monospace,
                     color = colors.textPrimary,
                     maxLines = 1,
@@ -162,14 +168,15 @@ private fun axisDates(points: List<BalancePoint>): List<LocalDate> {
     return (0 until count).map { points[it * (points.size - 1) / (count - 1)].entry.date }
 }
 
-private fun describe(point: BalancePoint, today: LocalDate): String {
+private fun describe(point: BalancePoint, today: LocalDate, texts: Texts): String {
     val entry = point.entry
     val day = when {
-        entry.isExcluded -> "day off"
-        point.isDoubtful(today) -> "nothing tracked"
-        else -> formatDurationCompact(entry.worked) + if (entry.target > Duration.ZERO) " of ${formatDurationCompact(entry.target)}" else ""
+        entry.isExcluded -> texts.home.curveDayOff
+        point.isDoubtful(today) -> texts.home.curveNothing
+        entry.target > Duration.ZERO -> texts.home.curveTracked(formatDurationCompact(entry.worked), formatDurationCompact(entry.target))
+        else -> formatDurationCompact(entry.worked)
     }
-    return "${formatDay(entry.date)}  $day  balance ${formatSignedDuration(point.balance).ifEmpty { "0m" }}"
+    return texts.home.curveDay(formatDay(entry.date, texts), day, formatSignedDuration(point.balance))
 }
 
 /** Where a balance is drawn. */

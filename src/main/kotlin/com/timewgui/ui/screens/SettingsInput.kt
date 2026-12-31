@@ -1,6 +1,8 @@
 package com.timewgui.ui.screens
 
 import com.timewgui.domain.model.ExcludedDateRange
+import com.timewgui.domain.text.Phrase
+import com.timewgui.domain.text.Texts
 import com.timewgui.ui.components.formatDay
 import kotlinx.datetime.DatePeriod
 import kotlinx.datetime.LocalDate
@@ -9,82 +11,80 @@ import kotlinx.datetime.plus
 /** What a text field holds: a value that can be saved, or the reason why it can't. */
 internal sealed interface Parsed<out T> {
     data class Valid<T>(val value: T) : Parsed<T>
-    data class Invalid(val reason: String) : Parsed<Nothing>
+    data class Invalid(val reason: Phrase) : Parsed<Nothing>
 }
 
-internal fun formatHoursInput(hours: Double): String = hours.toString().removeSuffix(".0")
+internal fun formatHoursInput(hours: Double, texts: Texts): String =
+    hours.toString().removeSuffix(".0").replace('.', texts.numbers.decimalSeparator)
 
 /** Hours from 0 to [max], with a dot or a comma. */
 internal fun parseHours(text: String, max: Int): Parsed<Double> {
     val trimmed = text.trim()
     val hours = trimmed.replace(',', '.').toDoubleOrNull()?.takeIf { trimmed.matches(Regex("[0-9.,]+")) }
-        ?: return Parsed.Invalid("Enter a number such as 7.5.")
-    return if (hours <= max) Parsed.Valid(hours) else Parsed.Invalid("Enter 0 to $max hours.")
+        ?: return Parsed.Invalid(Phrase { it.input.notANumber })
+    return if (hours <= max) Parsed.Valid(hours) else Parsed.Invalid(Phrase { it.input.hoursTo(max) })
 }
 
 internal val IdleMinutes = 1..120
 
 internal fun parseIdleMinutes(text: String): Parsed<Int> =
     text.trim().toIntOrNull()?.takeIf { it in IdleMinutes }?.let { Parsed.Valid(it) }
-        ?: Parsed.Invalid("Enter a whole number from ${IdleMinutes.first} to ${IdleMinutes.last}.")
+        ?: Parsed.Invalid(Phrase { it.input.minutes(IdleMinutes.first, IdleMinutes.last) })
 
 /** Day as "Tue 24 Nov 2026". Always with the year, so that [parseDay] reads it back. */
-internal fun formatDayInput(date: LocalDate): String {
-    val day = formatDay(date, currentYear = date.year)
-    return "$day ${date.year}"
-}
+internal fun formatDayInput(date: LocalDate, texts: Texts): String = texts.dates.day(date, withYear = true)
 
-private const val DAY_HINT = "Write the day like 24 Nov 2026 or 24.11.2026."
+private val DayHint = Phrase { it.input.day }
 private val Months = listOf("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec")
 private val IsoDay = Regex("""(\d{4})-(\d{1,2})-(\d{1,2})""")
 private val DottedDay = Regex("""(\d{1,2})\.\s*(\d{1,2})\.\s*(\d{4})""")
 private val NamedDay = Regex("""(?:[a-z]{3,9},?\s+)?(\d{1,2})\.?\s+([a-z]{3,9})\.?,?\s+(\d{4})""")
 
 /** Reads "24 Nov 2026" with or without weekday, "24.11.2026" and "2026-11-24". With slashes the order would be unclear. */
-internal fun parseDay(text: String): Parsed<LocalDate> {
+internal fun parseDay(text: String, texts: Texts): Parsed<LocalDate> {
     val input = text.trim().lowercase()
     val (year, month, day) = IsoDay.matchEntire(input)?.destructured?.let { (y, m, d) -> Triple(y, m.toInt(), d) }
         ?: DottedDay.matchEntire(input)?.destructured?.let { (d, m, y) -> Triple(y, m.toInt(), d) }
         ?: NamedDay.matchEntire(input)?.destructured?.let { (d, name, y) -> Triple(y, Months.indexOf(name.take(3)) + 1, d) }
-        ?: return Parsed.Invalid(DAY_HINT)
+        ?: return Parsed.Invalid(DayHint)
     val date = runCatching { LocalDate(year.toInt(), month, day.toInt()) }.getOrNull()
     return when {
-        month == 0 -> Parsed.Invalid(DAY_HINT)
-        date == null -> Parsed.Invalid("This day doesn\u2019t exist.")
-        date.year !in 2000..2099 -> Parsed.Invalid("Enter a day between 2000 and 2099.")
+        month == 0 -> Parsed.Invalid(DayHint)
+        date == null -> Parsed.Invalid(Phrase { it.input.noSuchDay })
+        date.year !in 2000..2099 -> Parsed.Invalid(Phrase { it.input.yearRange })
         else -> Parsed.Valid(date)
     }
 }
 
-internal fun parseStartDate(text: String, today: LocalDate): Parsed<LocalDate> {
-    val day = parseDay(text)
-    return if (day is Parsed.Valid && day.value > today) Parsed.Invalid("The start date can\u2019t be in the future.") else day
+internal fun parseStartDate(text: String, texts: Texts, today: LocalDate): Parsed<LocalDate> {
+    val day = parseDay(text, texts)
+    return if (day is Parsed.Valid && day.value > today) Parsed.Invalid(Phrase { it.input.startInFuture }) else day
 }
 
 /** The filled form for new days off: either a [range], or what is wrong with which field. */
-internal data class DaysOffForm(val range: ExcludedDateRange?, val firstError: String? = null, val lastError: String? = null)
+internal data class DaysOffForm(val range: ExcludedDateRange?, val firstError: Phrase? = null, val lastError: Phrase? = null)
 
 /** An empty [last] means a single day. */
-internal fun parseDaysOff(first: String, last: String, label: String, existing: List<ExcludedDateRange>): DaysOffForm {
-    val start = parseDay(first)
-    val end = if (last.isBlank()) start else parseDay(last)
+internal fun parseDaysOff(first: String, last: String, label: String, existing: List<ExcludedDateRange>, texts: Texts): DaysOffForm {
+    val start = parseDay(first, texts)
+    val end = if (last.isBlank()) start else parseDay(last, texts)
     if (start !is Parsed.Valid || end !is Parsed.Valid) {
         return DaysOffForm(null, (start as? Parsed.Invalid)?.reason, (end as? Parsed.Invalid)?.reason.takeIf { last.isNotBlank() })
     }
-    if (end.value < start.value) return DaysOffForm(null, lastError = "The last day is before the first.")
+    if (end.value < start.value) return DaysOffForm(null, lastError = Phrase { it.input.lastBeforeFirst })
     val alreadyOff = generateSequence(start.value) { it.plus(DatePeriod(days = 1)) }
         .takeWhile { it <= end.value }
         .all { day -> existing.any { day in it.start..it.end } }
-    if (alreadyOff) return DaysOffForm(null, firstError = "Already in the list of days off.")
+    if (alreadyOff) return DaysOffForm(null, firstError = Phrase { it.input.alreadyOff })
     return DaysOffForm(ExcludedDateRange(start.value, end.value, label.trim()))
 }
 
 /** "Thu 24 Dec" or "Thu 24 Dec – Fri 25 Dec". */
-internal fun formatDays(range: ExcludedDateRange): String =
-    if (range.start == range.end) formatDay(range.start) else "${formatDay(range.start)} \u2013 ${formatDay(range.end)}"
+internal fun formatDays(range: ExcludedDateRange, texts: Texts): String =
+    if (range.start == range.end) formatDay(range.start, texts) else "${formatDay(range.start, texts)} \u2013 ${formatDay(range.end, texts)}"
 
 /** "Sat 26 Dec, 14:05" from the stored "2026-12-26 14:05", or null before the first sync. */
-internal fun formatLastSync(stored: String): String? {
+internal fun formatLastSync(stored: String, texts: Texts): String? {
     val date = runCatching { LocalDate.parse(stored.take(10)) }.getOrNull() ?: return null
-    return "${formatDay(date)}, ${stored.drop(11)}"
+    return texts.common.dayAndTime(formatDay(date, texts), stored.drop(11))
 }

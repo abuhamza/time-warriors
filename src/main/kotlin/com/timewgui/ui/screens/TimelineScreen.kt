@@ -45,6 +45,7 @@ import androidx.compose.ui.unit.dp
 import com.timewgui.domain.model.Interval
 import com.timewgui.domain.model.TargetRules
 import com.timewgui.domain.model.emptyDay
+import com.timewgui.domain.text.Texts
 import com.timewgui.ui.components.DatePickerPopup
 import com.timewgui.ui.components.DayTimeline
 import com.timewgui.ui.components.EmptyState
@@ -62,11 +63,11 @@ import com.timewgui.ui.components.TimewIcons
 import com.timewgui.ui.components.WeekTimeline
 import com.timewgui.ui.components.capGap
 import com.timewgui.ui.components.formatDay
-import com.timewgui.ui.components.formatDayMonth
 import com.timewgui.ui.components.formatDurationCompact
 import com.timewgui.ui.components.rememberNow
 import com.timewgui.ui.components.rememberIsSlow
 import com.timewgui.ui.components.requestSoon
+import com.timewgui.ui.theme.LocalTexts
 import com.timewgui.ui.theme.LocalTimewColors
 import com.timewgui.ui.theme.TimewTypography
 import com.timewgui.viewmodel.TagViewModel
@@ -100,6 +101,7 @@ fun TimelineScreen(
     modifier: Modifier = Modifier
 ) {
     val colors = LocalTimewColors.current
+    val texts = LocalTexts.current
     var editing by remember { mutableStateOf<Interval?>(null) }
     // Counts the opened intervals: a refreshed version of the same one must not reset what was typed
     var editSession by remember { mutableStateOf(0) }
@@ -241,12 +243,12 @@ fun TimelineScreen(
                 val hasData = shown != null && !shown.failed
                 Summary(
                     total = if (hasData) days.fold(Duration.ZERO) { sum, day -> sum + intervals.minutesOn(day, tz, now) } else null,
-                    title = if (mode == ViewMode.DAY) "Tracked on this day" else "Tracked in this week",
+                    title = if (mode == ViewMode.DAY) texts.timeline.trackedOnDay else texts.timeline.trackedInWeek,
                     details = when {
-                        isSlow || !hasData && shown?.failed != true -> "Loading…"
-                        shown?.failed == true -> "Not loaded"
-                        intervals.isEmpty() -> "No intervals"
-                        else -> if (intervals.size == 1) "1 interval" else "${intervals.size} intervals"
+                        isSlow || !hasData && shown?.failed != true -> texts.common.loading
+                        shown?.failed == true -> texts.timeline.notLoaded
+                        intervals.isEmpty() -> texts.timeline.noIntervals
+                        else -> texts.timeline.intervals(intervals.size)
                     },
                     canAdd = hasData && periodStart <= now,
                     onAdd = {
@@ -261,8 +263,8 @@ fun TimelineScreen(
                 when {
                     shown == null -> Unit
                     shown.failed -> TableSheet(first = true, last = true) {
-                        EmptyState(if (mode == ViewMode.DAY) "This day couldn't be loaded." else "This week couldn't be loaded.") {
-                            TimewButton("Try again", onClick = { timelineViewModel.refreshIntervals() })
+                        EmptyState(if (mode == ViewMode.DAY) texts.timeline.dayNotLoaded else texts.timeline.weekNotLoaded) {
+                            TimewButton(texts.common.tryAgain, onClick = { timelineViewModel.refreshIntervals() })
                         }
                     }
                     mode == ViewMode.DAY -> {
@@ -348,9 +350,10 @@ private fun PeriodNavigation(
     onToday: () -> Unit,
     onMode: (ViewMode) -> Unit
 ) {
+    val texts = LocalTexts.current
     val isDay = mode == ViewMode.DAY
     var picking by remember { mutableStateOf(false) }
-    val label = if (isDay) formatDay(date) else formatWeek(daysOfWeek(date).first(), today.year)
+    val label = if (isDay) formatDay(date, texts) else formatWeek(daysOfWeek(date).first(), texts, today.year)
     Row(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -358,11 +361,11 @@ private fun PeriodNavigation(
     ) {
         // Before the date, whose width changes, so that they stay under the pointer
         TimewIconButton(
-            TimewIcons.KeyboardArrowLeft, if (isDay) "Previous day" else "Previous week", onPrevious,
+            TimewIcons.KeyboardArrowLeft, if (isDay) texts.timeline.previousDay else texts.timeline.previousWeek, onPrevious,
             tint = LocalTimewColors.current.textPrimary
         )
         TimewIconButton(
-            TimewIcons.KeyboardArrowRight, if (isDay) "Next day" else "Next week", onNext,
+            TimewIcons.KeyboardArrowRight, if (isDay) texts.timeline.nextDay else texts.timeline.nextWeek, onNext,
             tint = LocalTimewColors.current.textPrimary
         )
         Box {
@@ -370,7 +373,7 @@ private fun PeriodNavigation(
                 text = label,
                 onClick = { picking = true },
                 icon = TimewIcons.CalendarMonth,
-                modifier = Modifier.focusRequester(dateFocus).semantics { contentDescription = "$label, pick another day" }
+                modifier = Modifier.focusRequester(dateFocus).semantics { contentDescription = texts.timeline.pickDay(label) }
             )
             if (picking) {
                 DatePickerPopup(
@@ -384,7 +387,7 @@ private fun PeriodNavigation(
             }
         }
         TimewButton(
-            text = if (isDay) "Today" else "This week",
+            text = if (isDay) texts.common.today else texts.common.thisWeek,
             onClick = onToday,
             enabled = if (isDay) date != today else today !in daysOfWeek(date)
         )
@@ -393,7 +396,7 @@ private fun PeriodNavigation(
             options = ViewMode.entries,
             selected = mode,
             onSelect = onMode,
-            label = { if (it == ViewMode.DAY) "Day" else "Week" }
+            label = { if (it == ViewMode.DAY) texts.common.day else texts.common.week }
         )
     }
 }
@@ -402,6 +405,7 @@ private fun PeriodNavigation(
 @Composable
 private fun Summary(total: Duration?, title: String, details: String, canAdd: Boolean, onAdd: (() -> Unit)?) {
     val colors = LocalTimewColors.current
+    val texts = LocalTexts.current
     Row(
         modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(18.dp),
@@ -421,7 +425,7 @@ private fun Summary(total: Duration?, title: String, details: String, canAdd: Bo
         }
         if (onAdd != null) {
             TimewButton(
-                "Add interval",
+                texts.timeline.addInterval,
                 onClick = onAdd,
                 enabled = canAdd,
                 icon = TimewIcons.Add,
@@ -445,6 +449,7 @@ private fun DayTable(
     onEdit: (Interval) -> Unit,
     onFill: (Instant, Instant) -> Unit
 ) {
+    val texts = LocalTexts.current
     val tz = TimeZone.currentSystemDefault()
     val rows = remember(intervals, date, now) { dayRows(intervals, date, tz, now) }
     if (rows.isEmpty()) {
@@ -452,9 +457,9 @@ private fun DayTable(
             val empty = rules.emptyDay(date, now.toLocalDateTime(tz).date)
             EmptyState(
                 when {
-                    empty == null -> "This day is still to come."
-                    empty.isMissing -> "Nothing tracked. The balance counts this workday as missing."
-                    else -> "${empty.text}."
+                    empty == null -> texts.days.toCome
+                    empty.isMissing -> texts.days.countedAsMissing
+                    else -> "${empty.name(texts)}."
                 }
             )
         }
@@ -493,11 +498,9 @@ private fun DayTable(
 }
 
 /** A week as "21 – 27 Dec" or "28 Dec – 3 Jan 2027", with the year only when it isn't [currentYear]. */
-internal fun formatWeek(monday: LocalDate, currentYear: Int): String {
+internal fun formatWeek(monday: LocalDate, texts: Texts, currentYear: Int): String {
     val sunday = monday.plus(DatePeriod(days = 6))
-    val from = if (monday.month == sunday.month) "${monday.day}" else formatDayMonth(monday)
-    val year = if (monday.year == currentYear && sunday.year == currentYear) "" else " ${sunday.year}"
-    return "$from – ${formatDayMonth(sunday)}$year"
+    return texts.dates.week(monday, sunday, withYear = monday.year != currentYear || sunday.year != currentYear)
 }
 
 /**

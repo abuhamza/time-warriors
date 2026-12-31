@@ -32,11 +32,13 @@ import androidx.compose.ui.unit.dp
 import com.timewgui.domain.system.AiApp
 import com.timewgui.domain.system.McpSetup
 import com.timewgui.domain.system.SetupText
+import com.timewgui.domain.text.Phrase
 import com.timewgui.ui.components.SegmentedChoice
 import com.timewgui.ui.components.Selectable
 import com.timewgui.ui.components.SettingSwitch
 import com.timewgui.ui.components.TimewButton
 import com.timewgui.ui.components.TimewCard
+import com.timewgui.ui.theme.LocalTexts
 import com.timewgui.ui.theme.LocalTimewColors
 import com.timewgui.ui.theme.TimewTypography
 import com.timewgui.viewmodel.AppState
@@ -49,12 +51,12 @@ import kotlin.time.Duration.Companion.seconds
 /** Lets AI apps in, and has what connects one. */
 @Composable
 internal fun AiAccessCard(appState: AppState) {
+    val texts = LocalTexts.current
     val setup = remember { McpSetup.ofThisApp() }
-    TimewCard(title = "AI access") {
+    TimewCard(title = texts.aiSetup.title) {
         SettingSwitch(
-            title = "Let AI apps use TimewGUI",
-            description = "Your AI app can read and change your time entries and tasks, and delete them. " +
-                "What it reads goes to the provider of that AI.",
+            title = texts.aiSetup.allow,
+            description = texts.aiSetup.allowHint,
             checked = appState.aiAccess,
             onCheckedChange = appState::updateAiAccess
         )
@@ -63,24 +65,24 @@ internal fun AiAccessCard(appState: AppState) {
         val text = setup.textFor(ai)
         if (text == null) {
             SettingHint(
-                "Setting up an AI app needs an installed TimewGUI. This copy runs from Gradle or a JAR file.",
+                texts.aiSetup.notInstalled,
                 Modifier.padding(top = 12.dp)
             )
             return@TimewCard
         }
         Text(
-            "Connect your AI app",
+            texts.aiSetup.connect,
             style = MaterialTheme.typography.bodyLarge,
             color = LocalTimewColors.current.textOnCardPrimary,
             modifier = Modifier.padding(top = 20.dp, bottom = 8.dp)
         )
-        SegmentedChoice(AiApp.entries, ai, onSelect = { ai = it }, label = AiApp::label)
+        SegmentedChoice(AiApp.entries, ai, onSelect = { ai = it }, label = { it.name(texts) })
         // A new one for each app, so that none says "Copied" for the text of another
         key(ai) {
-            CopyText(text) { appState.showError("Couldn\u2019t copy, because the clipboard can\u2019t be used right now. Try again.") }
+            CopyText(text) { appState.showError(Phrase { it.errors.notCopied }) }
         }
         SettingHint(
-            "Your AI app starts TimewGUI itself. Turning the switch off works at once, also for connected apps.",
+            texts.aiSetup.startsItself,
             Modifier.padding(top = 20.dp)
         )
     }
@@ -89,13 +91,14 @@ internal fun AiAccessCard(appState: AppState) {
 @Composable
 private fun CopyText(setup: SetupText, onCopyFailed: () -> Unit) {
     val colors = LocalTimewColors.current
-    SettingHint(setup.hint, Modifier.padding(top = 12.dp))
+    val texts = LocalTexts.current
+    SettingHint(setup.hint.say(texts), Modifier.padding(top = 12.dp))
     Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         // In line with the hint and with the button, despite the room for its focus frame
         Selectable(setup.text, Modifier.weight(1f).offset(x = (-4).dp).padding(top = 4.dp).scrolledToByKeyboard(), colors.textOnCardPrimary) {
             Text(setup.text, style = TimewTypography.monospace, color = colors.textOnCardPrimary)
         }
-        CopyButton(setup.text, if (setup.isCommand) "Copy the command" else "Copy the JSON", onCopyFailed)
+        CopyButton(setup.text, if (setup.isCommand) texts.aiSetup.copyCommand else texts.aiSetup.copyJson, onCopyFailed)
     }
 }
 
@@ -118,6 +121,7 @@ private fun Modifier.scrolledToByKeyboard(): Modifier {
 /** Says "Copied" for a moment. [label] is its name for screen readers, as a card may have several. */
 @Composable
 private fun CopyButton(text: String, label: String, onFailed: () -> Unit) {
+    val texts = LocalTexts.current
     var copies by remember { mutableIntStateOf(0) }
     // Compose Desktop tells screen readers about a new focus, but not about a new name. So each copy makes a new button,
     // which takes the focus and is read out as "Copied".
@@ -125,10 +129,10 @@ private fun CopyButton(text: String, label: String, onFailed: () -> Unit) {
         val focus = remember { FocusRequester() }
         var copied by remember { mutableStateOf(copies > 0) }
         TimewButton(
-            text = if (copied) "Copied" else "Copy",
+            text = if (copied) texts.aiSetup.copied else texts.aiSetup.copy,
             onClick = { if (copyToClipboard(text)) copies++ else onFailed() },
             // Wide enough for both texts
-            modifier = Modifier.widthIn(min = 84.dp).focusRequester(focus).semantics { contentDescription = if (copied) "Copied" else label }
+            modifier = Modifier.widthIn(min = 84.dp).focusRequester(focus).semantics { contentDescription = if (copied) texts.aiSetup.copied else label }
         )
         LaunchedEffect(Unit) {
             if (!copied) return@LaunchedEffect

@@ -25,9 +25,11 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import com.timewgui.domain.api.absenceErrorText
 import com.timewgui.domain.model.ExclusionSource
+import com.timewgui.domain.text.Phrase
 import com.timewgui.ui.components.SettingSwitch
 import com.timewgui.ui.components.TimewButton
 import com.timewgui.ui.components.TimewCard
+import com.timewgui.ui.theme.LocalTexts
 import com.timewgui.ui.theme.LocalTimewColors
 import com.timewgui.viewmodel.AppState
 import com.timewgui.viewmodel.OvertimeViewModel
@@ -35,17 +37,17 @@ import com.timewgui.viewmodel.OvertimeViewModel
 private sealed interface ConnectionTest {
     data object Running : ConnectionTest
     data object Passed : ConnectionTest
-    data class Failed(val reason: String) : ConnectionTest
+    data class Failed(val reason: Phrase) : ConnectionTest
 }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun AbsenceIoCard(appState: AppState, overtimeViewModel: OvertimeViewModel) {
+    val texts = LocalTexts.current
     TimewCard(title = "absence.io") {
         SettingSwitch(
-            title = "Import absences",
-            description = "Adds your approved absences from absence.io to the days off, now and each time the app starts." +
-                if (appState.overtimeEnabled) "" else " They only matter while overtime tracking is on.",
+            title = texts.settings.importAbsences,
+            description = if (appState.overtimeEnabled) texts.settings.importHint else texts.settings.importHintUnused,
             checked = appState.absenceIoEnabled,
             onCheckedChange = appState::updateAbsenceIoEnabled
         )
@@ -56,14 +58,14 @@ internal fun AbsenceIoCard(appState: AppState, overtimeViewModel: OvertimeViewMo
 
         Column(Modifier.padding(top = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             KeyFields(appState, onChange = { test = null })
-            SettingRow("Sync") {
+            SettingRow(texts.settings.sync) {
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    TimewButton("Sync now", onClick = { overtimeViewModel.syncAbsences() }, enabled = hasKeys)
+                    TimewButton(texts.settings.syncNow, onClick = { overtimeViewModel.syncAbsences() }, enabled = hasKeys)
                     TimewButton(
-                        text = "Test connection",
+                        text = texts.settings.testConnection,
                         onClick = {
                             // Not disabled meanwhile, as it would lose the focus
                             if (test == ConnectionTest.Running) return@TimewButton
@@ -85,10 +87,11 @@ internal fun AbsenceIoCard(appState: AppState, overtimeViewModel: OvertimeViewMo
 /** Saved as they are typed, because the buttons below need them at once. */
 @Composable
 private fun KeyFields(appState: AppState, onChange: () -> Unit) {
+    val texts = LocalTexts.current
     var keyId by remember { mutableStateOf(appState.absenceIoKeyId) }
     var secret by remember { mutableStateOf(appState.absenceIoKeySecret) }
     var showSecret by remember { mutableStateOf(false) }
-    SettingRow("Key ID") {
+    SettingRow(texts.settings.keyId) {
         CompactField(
             value = keyId,
             onValueChange = {
@@ -96,11 +99,11 @@ private fun KeyFields(appState: AppState, onChange: () -> Unit) {
                 appState.updateAbsenceIoKeyId(it.trim())
                 onChange()
             },
-            label = "absence.io key ID",
+            label = texts.settings.keyIdName,
             modifier = Modifier.fillMaxWidth()
         )
     }
-    SettingRow("Key secret") {
+    SettingRow(texts.settings.keySecret) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             CompactField(
                 value = secret,
@@ -109,12 +112,12 @@ private fun KeyFields(appState: AppState, onChange: () -> Unit) {
                     appState.updateAbsenceIoKeySecret(it.trim())
                     onChange()
                 },
-                label = "absence.io key secret",
+                label = texts.settings.keySecretName,
                 visualTransformation = if (showSecret) VisualTransformation.None else PasswordVisualTransformation(),
                 isSecret = true,
                 modifier = Modifier.weight(1f)
             )
-            TimewButton(if (showSecret) "Hide secret" else "Show secret", onClick = { showSecret = !showSecret })
+            TimewButton(if (showSecret) texts.settings.hideSecret else texts.settings.showSecret, onClick = { showSecret = !showSecret })
         }
     }
 }
@@ -122,17 +125,18 @@ private fun KeyFields(appState: AppState, onChange: () -> Unit) {
 /** Always at least one line, so that a sync doesn't move the page. */
 @Composable
 private fun SyncStatus(appState: AppState, overtimeViewModel: OvertimeViewModel, hasKeys: Boolean, modifier: Modifier = Modifier) {
-    val lastSync = formatLastSync(appState.absenceIoLastSync)
+    val texts = LocalTexts.current
+    val lastSync = formatLastSync(appState.absenceIoLastSync, texts)
     val imported = appState.excludedDateRanges.count { it.source == ExclusionSource.ABSENCE_IO }
     val error = overtimeViewModel.syncError
     Column(modifier.heightIn(min = 20.dp).semantics { liveRegion = LiveRegionMode.Polite }) {
-        if (error != null && !overtimeViewModel.isSyncing) SettingError("The last sync failed. $error")
+        if (error != null && !overtimeViewModel.isSyncing) SettingError(texts.settings.syncFailed(error.say(texts)))
         SettingHint(
             when {
-                overtimeViewModel.isSyncing -> "Syncing\u2026"
-                !hasKeys -> "Enter the key ID and the secret to sync."
-                lastSync == null -> "Not synced yet."
-                else -> "Last synced $lastSync. ${if (imported == 1) "1 absence" else "$imported absences"} in the days off."
+                overtimeViewModel.isSyncing -> texts.settings.syncing
+                !hasKeys -> texts.settings.keysMissing
+                lastSync == null -> texts.settings.notSynced
+                else -> texts.settings.lastSynced(lastSync, imported)
             }
         )
     }
@@ -140,15 +144,16 @@ private fun SyncStatus(appState: AppState, overtimeViewModel: OvertimeViewModel,
 
 @Composable
 private fun TestStatus(test: ConnectionTest?) {
+    val texts = LocalTexts.current
     when (test) {
         null -> {}
-        ConnectionTest.Running -> SettingHint("Testing the connection\u2026")
+        ConnectionTest.Running -> SettingHint(texts.settings.testing)
         ConnectionTest.Passed -> Text(
-            text = "The connection works.",
+            text = texts.settings.connectionWorks,
             style = MaterialTheme.typography.bodyMedium,
             color = LocalTimewColors.current.successOnCard,
             modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
         )
-        is ConnectionTest.Failed -> SettingError("The connection test failed. ${test.reason}")
+        is ConnectionTest.Failed -> SettingError(texts.settings.testFailed(test.reason.say(texts)))
     }
 }

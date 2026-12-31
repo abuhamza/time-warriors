@@ -42,6 +42,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
+import com.timewgui.ui.theme.LocalTexts
 import com.timewgui.ui.theme.LocalTimewColors
 import com.timewgui.ui.theme.TimewDimensions
 import kotlinx.datetime.DatePeriod
@@ -51,15 +52,8 @@ import kotlinx.datetime.TimeZone
 import kotlinx.datetime.isoDayNumber
 import kotlinx.datetime.minus
 import kotlinx.datetime.plus
-import kotlinx.datetime.toJavaLocalDate
 import kotlinx.datetime.todayIn
-import java.time.format.TextStyle
-import java.util.Locale
 import kotlin.time.Clock
-
-/** Three letters, such as "Mon". The app's texts are English, so this is too. */
-val DayOfWeek.shortName: String
-    get() = java.time.DayOfWeek.of(isoDayNumber).getDisplayName(TextStyle.SHORT, Locale.ENGLISH)
 
 /** Opens a calendar to pick a day up to [latest]. [label] names what the day is for. */
 @Composable
@@ -88,6 +82,7 @@ fun DatePickerPopup(selected: LocalDate?, onPick: (LocalDate) -> Unit, onDismiss
 @Composable
 private fun Calendar(selected: LocalDate?, latest: LocalDate?, onPick: (LocalDate) -> Unit) {
     val colors = LocalTimewColors.current
+    val texts = LocalTexts.current
     val today = remember { Clock.System.todayIn(TimeZone.currentSystemDefault()) }
     var cursor by remember { mutableStateOf(selected ?: today) }
     val cursorFocus = remember { FocusRequester() }
@@ -109,9 +104,9 @@ private fun Calendar(selected: LocalDate?, latest: LocalDate?, onPick: (LocalDat
             .padding(8.dp)
     ) {
         Row(Modifier.width(DayWidth * 7), verticalAlignment = Alignment.CenterVertically) {
-            TimewIconButton(TimewIcons.KeyboardArrowLeft, "Previous month", { moveTo(cursor.minus(DatePeriod(months = 1))) })
+            TimewIconButton(TimewIcons.KeyboardArrowLeft, texts.common.previousMonth, { moveTo(cursor.minus(DatePeriod(months = 1))) })
             Text(
-                text = "${cursor.toJavaLocalDate().month.getDisplayName(TextStyle.FULL, Locale.ENGLISH)} ${cursor.year}",
+                text = texts.dates.monthYear(cursor),
                 style = MaterialTheme.typography.labelLarge,
                 color = colors.textPrimary,
                 textAlign = TextAlign.Center,
@@ -119,7 +114,7 @@ private fun Calendar(selected: LocalDate?, latest: LocalDate?, onPick: (LocalDat
             )
             TimewIconButton(
                 icon = TimewIcons.KeyboardArrowRight,
-                label = "Next month",
+                label = texts.common.nextMonth,
                 onClick = { moveTo(cursor.plus(DatePeriod(months = 1))) },
                 enabled = latest == null || firstOfMonth(cursor).plus(DatePeriod(months = 1)) <= latest
             )
@@ -127,7 +122,7 @@ private fun Calendar(selected: LocalDate?, latest: LocalDate?, onPick: (LocalDat
         Row(Modifier.clearAndSetSemantics {}) {
             DayOfWeek.entries.forEach { day ->
                 Text(
-                    text = day.shortName,
+                    text = day.shortName(texts),
                     style = MaterialTheme.typography.labelSmall,
                     color = colors.textSecondary,
                     textAlign = TextAlign.Center,
@@ -196,6 +191,7 @@ private fun DayCell(
     onClick: () -> Unit
 ) {
     val colors = LocalTimewColors.current
+    val texts = LocalTexts.current
     val interactionSource = remember { MutableInteractionSource() }
     val focused by interactionSource.collectIsFocusedAsState()
     val shape = RoundedCornerShape(TimewDimensions.borderRadiusControl)
@@ -213,11 +209,12 @@ private fun DayCell(
                 indication = LocalIndication.current,
                 enabled = enabled,
                 role = Role.Button,
-                onClickLabel = "Pick this day",
+                onClickLabel = texts.common.pickThisDay,
                 onClick = onClick
             )
             .semantics {
-                contentDescription = formatDay(date) + if (isToday) ", today" else ""
+                val day = formatDay(date, texts)
+                contentDescription = if (isToday) texts.common.dayIsToday(day) else day
                 this.selected = selected
             }
     ) {

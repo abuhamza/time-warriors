@@ -1,5 +1,6 @@
 package com.timewgui.ui.components
 
+import com.timewgui.domain.text.English
 import kotlinx.datetime.LocalDate
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
@@ -21,8 +22,8 @@ class FormattingTest {
 
     @Test
     fun `days name the year only when it differs`() {
-        assertEquals("Sat 26 Dec", formatDay(LocalDate(2026, 12, 26), currentYear = 2026))
-        assertEquals("Fri 26 Dec 2025", formatDay(LocalDate(2025, 12, 26), currentYear = 2026))
+        assertEquals("Sat 26 Dec", formatDay(LocalDate(2026, 12, 26), English, currentYear = 2026))
+        assertEquals("Fri 26 Dec 2025", formatDay(LocalDate(2025, 12, 26), English, currentYear = 2026))
     }
 
     @Test

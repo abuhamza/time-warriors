@@ -38,7 +38,7 @@ class StaleIntervalTest {
     /** Runs [action] while timew holds [current] and returns the commands that change data. */
     private fun changes(current: List<Interval>, action: TimelineViewModel.() -> Unit): List<String> {
         val timew = ScriptedTimew(dir, intervals = current)
-        val vm = TimelineViewModel(timew.cli()) { errors += it }
+        val vm = TimelineViewModel(timew.cli()) { errors += it.english }
         vm.refreshIntervals()
         timew.awaitCalls(1) // the first load
         vm.action()
@@ -58,7 +58,7 @@ class StaleIntervalTest {
     @Test
     fun `delete from a list loaded before the ids shifted targets the selected row`() {
         val timew = ScriptedTimew(dir, intervals = listOf(shown, other))
-        val vm = TimelineViewModel(timew.cli()) { errors += it }
+        val vm = TimelineViewModel(timew.cli()) { errors += it.english }
         vm.refreshIntervals()
         timew.awaitCalls(1) // the first load
         timew.setIntervals(afterTimerStart)
@@ -69,7 +69,7 @@ class StaleIntervalTest {
     @Test
     fun `continue resumes the clicked interval after a timer shifted the ids`() {
         val timew = ScriptedTimew(dir, intervals = afterTimerStart)
-        val vm = TimerViewModel(timew.cli()) { errors += it }
+        val vm = TimerViewModel(timew.cli()) { errors += it.english }
         timew.awaitCalls(1) // the initial state check
         vm.continueTimer(shown)
         assertEquals(listOf("continue @3"), timew.changesAfterExports())

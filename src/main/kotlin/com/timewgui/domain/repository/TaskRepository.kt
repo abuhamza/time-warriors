@@ -7,6 +7,8 @@ import com.timewgui.domain.model.Task
 import com.timewgui.domain.system.LockFileException
 import com.timewgui.domain.system.SharedLock
 import com.timewgui.domain.system.configFile
+import com.timewgui.domain.text.ExplainedException
+import com.timewgui.domain.text.Phrase
 import com.timewgui.domain.withRestored
 import com.timewgui.domain.withoutTask
 import java.io.File
@@ -91,7 +93,7 @@ open class TaskRepository(
         return try {
             Result.success(readStored(file).tasks)
         } catch (e: Exception) {
-            Result.failure(IOException("Your tasks couldn't be read. Check $file, then try again.", e))
+            Result.failure(ExplainedException(Phrase { it.errors.tasksUnreadable("$file") }, e))
         }
     }
 
@@ -160,7 +162,7 @@ open class TaskRepository(
             // After any other error the file may be fine, and so may be its copy
             val startsAnew = e.isAboutContent() && isKept(file)
             if (!startsAnew) return@withContext Result.failure(
-                IOException("Your tasks can't be changed, because $file couldn't be read. Check it, then try again.", e)
+                ExplainedException(Phrase { it.errors.tasksUnchangeable("$file") }, e)
             )
             StoredTasks()
         }
@@ -249,7 +251,7 @@ open class TaskRepository(
             Result.success(stamp)
         } catch (e: Exception) {
             tempFile.delete()
-            Result.failure(IOException("Your tasks can't be saved. Check the free space and the access rights of ${file.parentFile}.", e))
+            Result.failure(ExplainedException(Phrase { it.errors.tasksUnsaved("${file.parentFile}") }, e))
         }
     }
 

@@ -1,6 +1,7 @@
 package com.timewgui.ui.screens
 
 import com.timewgui.domain.model.Interval
+import com.timewgui.domain.text.English
 import com.timewgui.ui.components.GapProposal
 import com.timewgui.ui.components.shownHours
 import kotlinx.datetime.LocalDate
@@ -17,10 +18,10 @@ class TimelinePeriodTest {
 
     @Test
     fun `a week names its first and last day`() {
-        assertEquals("21 – 27 Dec", formatWeek(LocalDate(2026, 12, 21), 2026))
-        assertEquals("30 Nov – 6 Dec", formatWeek(LocalDate(2026, 11, 30), 2026))
-        assertEquals("28 Dec – 3 Jan 2027", formatWeek(LocalDate(2026, 12, 28), 2026))
-        assertEquals("21 – 27 Dec 2026", formatWeek(LocalDate(2026, 12, 21), 2027))
+        assertEquals("21 – 27 Dec", formatWeek(LocalDate(2026, 12, 21), English, 2026))
+        assertEquals("30 Nov – 6 Dec", formatWeek(LocalDate(2026, 11, 30), English, 2026))
+        assertEquals("28 Dec – 3 Jan 2027", formatWeek(LocalDate(2026, 12, 28), English, 2026))
+        assertEquals("21 – 27 Dec 2026", formatWeek(LocalDate(2026, 12, 21), English, 2027))
     }
 
     @Test

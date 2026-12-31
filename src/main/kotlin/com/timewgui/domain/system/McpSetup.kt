@@ -9,9 +9,12 @@ import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
 import java.io.File
+import com.timewgui.domain.text.AiSetupTexts
+import com.timewgui.domain.text.Phrase
+import com.timewgui.domain.text.Texts
 
-/** An AI app that Settings explains how to connect. [OTHER] stands for all that aren't listed. */
-enum class AiApp(val label: String) {
+/** An AI app that Settings explains how to connect. [OTHER] stands for all that aren't listed, so it has no [label]. */
+enum class AiApp(private val label: String?) {
     CLAUDE_CODE("Claude Code"),
     CLAUDE_DESKTOP("Claude Desktop"),
     CODEX("Codex"),
@@ -19,11 +22,13 @@ enum class AiApp(val label: String) {
     COPILOT("VS Code (Copilot)"),
     OPENCODE("OpenCode"),
     ANTIGRAVITY("Antigravity"),
-    OTHER("Other"),
+    OTHER(null);
+
+    fun name(texts: Texts): String = label ?: texts.aiSetup.other
 }
 
 /** A [text] to copy, and in [hint] where it goes. It is a command for a terminal, or else JSON for a settings file. */
-class SetupText(val hint: String, val text: String, val isCommand: Boolean)
+class SetupText(val hint: Phrase, val text: String, val isCommand: Boolean)
 
 /**
  * What the user gives an AI app so that it can start this app as its MCP server.
@@ -38,27 +43,30 @@ class McpSetup(private val executable: String?, private val environment: Map<Str
         val app = executable ?: return null
         return when (ai) {
             AiApp.CLAUDE_CODE -> command(app, "claude mcp add --scope user timewgui", "-e")
-            AiApp.CODEX -> command(app, "codex mcp add timewgui", "--env", "The Codex app and its editor extension then have it too.")
+            AiApp.CODEX -> command(app, "codex mcp add timewgui", "--env") { it.codexToo }
             AiApp.OPENCODE -> command(app, "opencode mcp add timewgui", "--env")
-            AiApp.CLAUDE_DESKTOP -> json(app, "In Claude, open Settings, Developer, Edit Config. Add this to the file, then quit Claude and open it again.")
-            AiApp.CURSOR -> json(app, "Add this to ${homeFile(".cursor", "mcp.json")}, then restart the app.")
-            AiApp.COPILOT -> json(app, "Add this to ${homeFile(".copilot", "mcp-config.json")}. VS Code and Copilot CLI both read it.") {
+            AiApp.CLAUDE_DESKTOP -> json(app, { it.claudeDesktop })
+            AiApp.CURSOR -> json(app, { it.addTo(homeFile(".cursor", "mcp.json")) })
+            AiApp.COPILOT -> json(app, { it.addToCopilot(homeFile(".copilot", "mcp-config.json")) }) {
                 put("type", "local")
                 putJsonArray("tools") { add("*") }
             }
-            AiApp.ANTIGRAVITY -> json(app, "Add this to ${homeFile(".gemini", "config", "mcp_config.json")}, then restart the app.")
-            AiApp.OTHER -> json(app, "Most AI apps take this in their MCP settings. Some call \u201CmcpServers\u201D something else.")
+            AiApp.ANTIGRAVITY -> json(app, { it.addTo(homeFile(".gemini", "config", "mcp_config.json")) })
+            AiApp.OTHER -> json(app, { it.otherApps })
         }
     }
 
     /** PowerShell can drop the bare `--`, and the AI app then takes `--mcp` for its own option. */
-    private fun command(app: String, add: String, envOption: String, alsoFor: String? = null): SetupText {
+    private fun command(app: String, add: String, envOption: String, alsoFor: (AiSetupTexts) -> String? = { null }): SetupText {
         val env = environment.map { (name, value) -> " $envOption " + quoted("$name=$value") }.joinToString("")
-        val where = if (windows) "Run this command in Command Prompt, not in PowerShell." else "Run this command in a terminal."
-        return SetupText(listOfNotNull(where, alsoFor).joinToString(" "), "$add$env -- ${quoted(app)} --mcp", isCommand = true)
+        val hint = Phrase {
+            val where = if (windows) it.aiSetup.runInCommandPrompt else it.aiSetup.runInTerminal
+            listOfNotNull(where, alsoFor(it.aiSetup)).joinToString(" ")
+        }
+        return SetupText(hint, "$add$env -- ${quoted(app)} --mcp", isCommand = true)
     }
 
-    private fun json(app: String, hint: String, extra: JsonObjectBuilder.() -> Unit = {}): SetupText {
+    private fun json(app: String, hint: (AiSetupTexts) -> String, extra: JsonObjectBuilder.() -> Unit = {}): SetupText {
         val setup = buildJsonObject {
             putJsonObject("mcpServers") {
                 putJsonObject("timewgui") {
@@ -69,8 +77,7 @@ class McpSetup(private val executable: String?, private val environment: Map<Str
                 }
             }
         }
-        val merge = "If it already has \u201CmcpServers\u201D, add only the \u201Ctimewgui\u201D part."
-        return SetupText("$hint $merge", IndentedJson.encodeToString(JsonObject.serializer(), setup), isCommand = false)
+        return SetupText(Phrase { "${hint(it.aiSetup)} ${it.aiSetup.merge}" }, IndentedJson.encodeToString(JsonObject.serializer(), setup), isCommand = false)
     }
 
     /** A file in the user's home folder, as the user would type it. */

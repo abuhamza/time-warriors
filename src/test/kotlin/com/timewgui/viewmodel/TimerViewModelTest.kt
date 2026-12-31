@@ -1,8 +1,10 @@
 package com.timewgui.viewmodel
 
 import com.timewgui.domain.cli.ScriptedTimew
+import com.timewgui.domain.cli.TimewException
 import com.timewgui.domain.model.Interval
 import com.timewgui.domain.model.TimewarriorDateFormat
+import com.timewgui.domain.text.Phrase
 import com.timewgui.ui.components.startFailure
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -45,7 +47,7 @@ class TimerViewModelTest {
 
     private fun stopWhenTimewRefuses(export: String) {
         val timew = ScriptedTimew(dir, "[ \"$1\" = stop ] && echo 'refused' && exit 255\necho '$export'")
-        val vm = TimerViewModel(timew.cli()) { errors += it }
+        val vm = TimerViewModel(timew.cli()) { errors += it.english }
         stopAndWait(vm)
         vm.cancel()
     }
@@ -65,7 +67,7 @@ class TimerViewModelTest {
     @Test
     fun `failing to stop is reported when timew can't say whether the timer runs`() {
         val timew = ScriptedTimew(dir, "echo broken && exit 255")
-        val vm = TimerViewModel(timew.cli()) { errors += it }
+        val vm = TimerViewModel(timew.cli()) { errors += it.english }
         stopAndWait(vm)
         vm.cancel()
         assertEquals("The timer wasn't stopped: timew stop failed: broken", errors.last())
@@ -76,7 +78,7 @@ class TimerViewModelTest {
     /** Clicks stop on the row of [shown] while timew has [running], and returns the commands other than reading. */
     private fun stopRow(shown: Interval, running: Interval?): List<String> {
         val timew = ScriptedTimew(dir, intervals = listOfNotNull(running))
-        val vm = TimerViewModel(timew.cli()) { errors += it }
+        val vm = TimerViewModel(timew.cli()) { errors += it.english }
         await { vm.hasAnswered }
         vm.stopTimer(shown)
         await { !vm.isStopping }
@@ -108,11 +110,19 @@ class TimerViewModelTest {
     @Test
     fun `a refused start goes to the dialog, not to the message bar`() = runBlocking {
         val timew = ScriptedTimew(dir, "[ \"$1\" = start ] && echo 'You cannot overlap intervals.' && exit 255\necho '[]'")
-        val vm = TimerViewModel(timew.cli()) { errors += it }
+        val vm = TimerViewModel(timew.cli()) { errors += it.english }
         val failure = assertNotNull(vm.start(listOf("api"), "09:05").exceptionOrNull())
         vm.cancel()
-        assertEquals("Time after this start is already tracked. Enter a later start time.", startFailure(failure))
+        assertEquals("Time after this start is already tracked. Enter a later start time.", startFailure(failure).english)
         assertEquals(emptyList(), errors)
+    }
+
+    @Test
+    fun `an overlap is recognised by what timew said, not by the app's own words`() {
+        val own = TimewException(Phrase { "Both timers overlap." })
+        assertEquals("Both timers overlap.", startFailure(own).english)
+        val timews = TimewException(Phrase { "Refusé." }, output = "You cannot overlap intervals.")
+        assertEquals("Time after this start is already tracked. Enter a later start time.", startFailure(timews).english)
     }
 
     @Test

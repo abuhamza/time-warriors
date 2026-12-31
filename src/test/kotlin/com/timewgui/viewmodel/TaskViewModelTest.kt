@@ -107,7 +107,7 @@ class TaskViewModelTest {
     }
 
     private fun viewModel(repository: TaskRepository = this.repository, timewCli: TimewCli = stubCli) =
-        TaskViewModel(repository, timewCli, testDispatcher, testDispatcher, onLoadError = { loadErrors += it }) { errors += it }
+        TaskViewModel(repository, timewCli, testDispatcher, testDispatcher, onLoadError = { loadErrors += it.english }) { errors += it.english }
             .also { cancelAll += it::cancel }
 
     private fun otherProgram(change: (List<Task>) -> List<Task>) {

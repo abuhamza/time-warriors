@@ -4,6 +4,11 @@ import com.timewgui.domain.model.Interval
 import com.timewgui.domain.model.TimewarriorDateFormat
 import com.timewgui.domain.system.LockFileException
 import com.timewgui.domain.system.SharedLock
+import com.timewgui.domain.text.ErrorTexts
+import com.timewgui.domain.text.Explained
+import com.timewgui.domain.text.Phrase
+import com.timewgui.domain.text.asPhrase
+import com.timewgui.domain.text.reasonIn
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.asExecutor
 import kotlinx.coroutines.currentCoroutineContext
@@ -113,8 +118,8 @@ open class TimewCli(
             block()
         }
         if (started) return result
-        val error = result.exceptionOrNull()
-        return if (error is LockFileException) block() else Result.failure(TimewException(error?.message.orEmpty(), cause = error))
+        val error = result.exceptionOrNull() ?: return result
+        return if (error is LockFileException) block() else Result.failure(TimewException(error.asPhrase(), cause = error))
     }
 
     private suspend fun run(args: Array<out String>): Result<String> =
@@ -137,7 +142,7 @@ open class TimewCli(
                     process.descendants().forEach { it.destroyForcibly() }
                     process.destroyForcibly()
                     return@withContext Result.failure(
-                        TimewTimeoutException("timew ${args.first()} timed out after $timeout")
+                        TimewTimeoutException(Phrase { it.errors.timewTimedOut(args.first(), "$timeout") })
                     )
                 }
 
@@ -147,7 +152,10 @@ open class TimewCli(
                 } else {
                     Result.failure(
                         TimewException(
-                            "timew ${args.first()} failed: ${output.ifEmpty { "exit code $exitCode" }}",
+                            Phrase {
+                                if (output.isEmpty()) it.errors.timewFailedWithCode(args.first(), exitCode)
+                                else it.errors.timewFailed(args.first(), output)
+                            },
                             output
                         )
                     )
@@ -155,7 +163,7 @@ open class TimewCli(
             } catch (e: Exception) {
                 Result.failure(
                     TimewException(
-                        "Failed to execute timew: ${e.message}",
+                        e.reasonIn(ErrorTexts::timewNotRun),
                         null,
                         e
                     )
@@ -184,7 +192,7 @@ open class TimewCli(
                     }
                     if (match != null) action(match.id)
                     else Result.failure(
-                        TimewException("This interval was changed or removed in the meantime. Select it again and retry.")
+                        TimewException(Phrase { it.errors.intervalGone })
                     )
                 },
                 onFailure = { Result.failure(it) }
@@ -201,9 +209,9 @@ open class TimewCli(
         val misread = (tags + listOf(note).filter { it.isNotBlank() }).firstOrNull { isMisread(it) }
         when {
             // timew takes a backslash as the start of an escape: it stores "C:\Users" as "C:Users", without an error
-            '\\' in note -> Result.failure(TimewException("Timewarrior can't store a backslash (\\) in a note. Try / instead."))
+            '\\' in note -> Result.failure(TimewException(Phrase { it.errors.backslash }))
             misread != null -> Result.failure(
-                TimewException("Timewarrior reads \"$misread\" as a date, time or option. Try \"#$misread\" instead.")
+                TimewException(Phrase { it.errors.misreadWord(misread) })
             )
             else -> Result.success(Unit)
         }
@@ -245,7 +253,7 @@ open class TimewCli(
         when (running?.start) {
             null -> Result.success(Unit)
             interval.start -> stop()
-            else -> Result.failure(TimewException("Another timer was started in the meantime."))
+            else -> Result.failure(TimewException(Phrase { it.errors.otherTimer }))
         }
     }
 
@@ -268,7 +276,7 @@ open class TimewCli(
         val before = exportIntervals().getOrElse { return@exclusively Result.failure(it) }
         val after = trackKeepingTimer(before, start, end, tags).getOrElse { return@exclusively Result.failure(it) }
         if (after == before) {
-            Result.failure(TimewException("The interval wasn't added. This time may be excluded in Timewarrior."))
+            Result.failure(TimewException(Phrase { it.errors.intervalExcluded }))
         } else Result.success(Unit)
     }
 
@@ -289,10 +297,7 @@ open class TimewCli(
             .getOrElse { return Result.failure(it) }
         val after = exportIntervals().getOrElse {
             return Result.failure(
-                TimewException(
-                    "The interval may have been added, but Timewarrior couldn't confirm it. Check the intervals before trying again.",
-                    cause = it
-                )
+                TimewException(Phrase { texts -> texts.errors.intervalUnconfirmed }, cause = it)
             )
         }
 
@@ -301,16 +306,10 @@ open class TimewCli(
         if (after.hasHiddenTimer() && !before.hasHiddenTimer()) {
             undo().getOrElse {
                 return Result.failure(
-                    TimewException(
-                        "Timewarrior couldn't undo the change. The interval may have been added and hidden the running timer. " +
-                            "Check the intervals before trying again.",
-                        cause = it
-                    )
+                    TimewException(Phrase { texts -> texts.errors.undoFailed }, cause = it)
                 )
             }
-            return Result.failure(
-                TimewException("The interval wasn't added because it would hide the running timer. Try again once the excluded time is over.")
-            )
+            return Result.failure(TimewException(Phrase { it.errors.wouldHideTimer }))
         }
         return Result.success(after)
     }
@@ -387,7 +386,7 @@ open class TimewCli(
                     json.decodeFromString<List<Interval>>(trimmed)
                 }
             }.recoverCatching { e ->
-                throw if (e is TimewException) e else TimewException("Timewarrior's answer can't be read. Does \"timew export\" work in a terminal?", null, e)
+                throw if (e is TimewException) e else TimewException(Phrase { it.errors.answerUnreadable }, cause = e)
             }
         }
     }
@@ -403,10 +402,11 @@ open class TimewCli(
  * Exception thrown when a timew command fails.
  */
 open class TimewException(
-    message: String,
+    override val phrase: Phrase,
+    /** What timew itself said, if it ran. Tell errors apart by this, not by the message. */
     val output: String? = null,
     cause: Throwable? = null
-) : Exception(message, cause)
+) : Exception(phrase.english, cause), Explained
 
 /** The command was ended after its time limit. What it was to change may have been changed. */
-class TimewTimeoutException(message: String) : TimewException(message)
+class TimewTimeoutException(phrase: Phrase) : TimewException(phrase)

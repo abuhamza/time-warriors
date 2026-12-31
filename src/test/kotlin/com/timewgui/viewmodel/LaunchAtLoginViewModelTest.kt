@@ -31,7 +31,7 @@ class LaunchAtLoginViewModelTest {
     fun tearDown() = Dispatchers.resetMain()
 
     private fun viewModel(autostart: File) =
-        LaunchAtLoginViewModel(LaunchAtLogin(autostartEntry(autostart), "/opt/timewgui/bin/TimewGUI")) { errors += it }
+        LaunchAtLoginViewModel(LaunchAtLogin(autostartEntry(autostart), "/opt/timewgui/bin/TimewGUI")) { errors += it.english }
 
     private fun await(condition: () -> Boolean) {
         val deadline = System.nanoTime() + 10_000_000_000

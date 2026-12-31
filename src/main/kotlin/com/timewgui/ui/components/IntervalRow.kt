@@ -1,7 +1,6 @@
 package com.timewgui.ui.components
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -11,9 +10,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -30,6 +27,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.timewgui.domain.model.Interval
+import com.timewgui.domain.text.Texts
+import com.timewgui.ui.theme.LocalTexts
 import com.timewgui.ui.theme.LocalTimewColors
 import com.timewgui.ui.theme.TimewTypography
 import kotlin.time.Duration
@@ -61,23 +60,24 @@ fun IntervalRow(
     action: @Composable () -> Unit = {}
 ) {
     val colors = LocalTimewColors.current
+    val texts = LocalTexts.current
     val end = interval.end
     val startsEarlier = interval.start < dayStart
     val endsLater = (end ?: now) > dayEnd
     val running = interval.isRunningIn(dayEnd, now)
     val outside = listOfNotNull(
-        "Since ${formatDayAndTime(interval.start, dayStart)}".takeIf { startsEarlier },
-        (if (end == null) "Still running" else "Until ${formatDayAndTime(end, dayStart)}").takeIf { endsLater }
+        texts.interval.since(formatDayAndTime(interval.start, dayStart, texts)).takeIf { startsEarlier },
+        (if (end == null) texts.interval.stillRunning else texts.interval.until(formatDayAndTime(end, dayStart, texts))).takeIf { endsLater }
     ).joinToString(", ")
 
     val clickModifier = if (onClick == null) Modifier else Modifier
-        .rowButton(colors.textOnCardPrimary, onClickLabel = "Edit", onClick = onClick)
+        .rowButton(colors.textOnCardPrimary, onClickLabel = texts.common.edit, onClick = onClick)
         .semantics { this.selected = selected }
     Box(modifier.then(if (selected) Modifier.background(colors.bgTertiary) else Modifier).then(clickModifier)) {
         TableRow(
             start = formatInstantToTime(maxOf(interval.start, dayStart)),
             end = when {
-                running -> "now"
+                running -> texts.common.now
                 (end ?: now) >= dayEnd -> "24:00"
                 else -> formatInstantToTime(end ?: now)
             },
@@ -93,7 +93,7 @@ fun IntervalRow(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         if (running) RunningBadge(Modifier.padding(end = 8.dp))
                         Text(
-                            interval.tags.joinToString(", ").ifEmpty { "No tags" },
+                            interval.tags.joinToString(", ").ifEmpty { texts.common.noTags },
                             style = MaterialTheme.typography.bodyMedium.let { if (running) it.copy(fontWeight = FontWeight.Bold) else it },
                             color = colors.textOnCardPrimary,
                             maxLines = 1,
@@ -131,6 +131,7 @@ internal fun Interval.isRunningIn(dayEnd: Instant, now: Instant): Boolean = isAc
 @Composable
 fun GapRow(start: Instant, end: Instant, onFill: (() -> Unit)?, modifier: Modifier = Modifier) {
     val colors = LocalTimewColors.current
+    val texts = LocalTexts.current
     TableRow(
         start = formatInstantToTime(start),
         end = formatInstantToTime(end),
@@ -141,14 +142,14 @@ fun GapRow(start: Instant, end: Instant, onFill: (() -> Unit)?, modifier: Modifi
         action = {
             if (onFill != null) {
                 TimewButton(
-                    "Fill", onClick = onFill, kind = ButtonKind.SECONDARY,
+                    texts.interval.fill, onClick = onFill, kind = ButtonKind.SECONDARY,
                     modifier = Modifier.height(30.dp)
-                        .semantics { contentDescription = "Fill ${formatInstantToTime(start)} to ${formatInstantToTime(end)}" }
+                        .semantics { contentDescription = texts.interval.fillTime(formatInstantToTime(start), formatInstantToTime(end)) }
                 )
             }
         }
     ) {
-        Text("Untracked", style = MaterialTheme.typography.bodyMedium, color = colors.warningOnCard, maxLines = 1)
+        Text(texts.interval.untracked, style = MaterialTheme.typography.bodyMedium, color = colors.warningOnCard, maxLines = 1)
     }
 }
 
@@ -203,8 +204,9 @@ private fun TimeCell(text: String, width: Dp, color: Color) {
 }
 
 /** "Sat 22:52" when that is less than a week from [dayStart], otherwise with the date. */
-private fun formatDayAndTime(instant: Instant, dayStart: Instant): String {
+private fun formatDayAndTime(instant: Instant, dayStart: Instant, texts: Texts): String {
     val date = instant.toLocalDateTime(TimeZone.currentSystemDefault()).date
-    val day = if ((instant - dayStart).absoluteValue < 6.days) date.dayOfWeek.shortName else "${formatDay(date)},"
-    return "$day ${formatInstantToTime(instant)}"
+    val time = formatInstantToTime(instant)
+    return if ((instant - dayStart).absoluteValue < 6.days) texts.common.weekdayAndTime(date.dayOfWeek.shortName(texts), time)
+    else texts.common.dayAndTime(formatDay(date, texts), time)
 }

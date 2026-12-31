@@ -96,7 +96,7 @@ class TagViewModelTest {
     fun `a failed load is told apart from having no tags`() = runTest(testDispatcher) {
         stubCli.exportResult = Result.failure(Exception("broken"))
         val errors = mutableListOf<String>()
-        val vm = TagViewModel(stubCli, testDispatcher) { errors += it }
+        val vm = TagViewModel(stubCli, testDispatcher) { errors += it.english }
         advanceUntilIdle()
 
         assertTrue(vm.loadFailed)

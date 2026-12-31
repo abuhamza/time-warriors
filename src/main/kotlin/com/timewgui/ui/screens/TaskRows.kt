@@ -51,6 +51,7 @@ import com.timewgui.ui.components.TimewIcons
 import com.timewgui.ui.components.focusRing
 import com.timewgui.ui.components.formatDurationCompact
 import com.timewgui.ui.components.rowButton
+import com.timewgui.ui.theme.LocalTexts
 import com.timewgui.ui.theme.LocalTimewColors
 import com.timewgui.ui.theme.TimewDimensions
 import com.timewgui.ui.theme.TimewTypography
@@ -89,6 +90,7 @@ internal fun TaskRow(
     handle: @Composable () -> Unit = {}
 ) {
     val colors = LocalTimewColors.current
+    val texts = LocalTexts.current
     val repeating = task.recurrenceRule != null
     val open = task.isOpen
     BoxWithConstraints(Modifier.fillMaxWidth()) {
@@ -96,7 +98,7 @@ internal fun TaskRow(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .rowButton(colors.textOnCardPrimary, "Edit") { actions.onEdit(task) }
+                .rowButton(colors.textOnCardPrimary, texts.common.edit) { actions.onEdit(task) }
                 .heightIn(min = 42.dp)
                 .padding(start = 4.dp, end = 12.dp, top = 4.dp, bottom = 4.dp),
             verticalAlignment = Alignment.CenterVertically
@@ -118,7 +120,7 @@ internal fun TaskRow(
                 SingleLine(task.note.replace('\n', ' '), colors.textOnCardSecondary, Modifier.weight(1f).padding(end = 12.dp))
             }
             Text(
-                text = task.recurrenceRule?.let(::ruleDescription) ?: dateText,
+                text = task.recurrenceRule?.let { ruleDescription(it, texts) } ?: dateText,
                 color = if (task.isOverdue(today)) colors.warningOnCard else colors.textOnCardSecondary,
                 style = MaterialTheme.typography.bodyMedium,
                 maxLines = 4,
@@ -139,7 +141,7 @@ internal fun TaskRow(
                 if (running || (open && !repeating)) {
                     TimerToggle(
                         running = running,
-                        label = if (running) "Stop timer for ${task.title}" else "Start timer for ${task.title}",
+                        label = if (running) texts.tasks.stopTimerFor(task.title) else texts.tasks.startTimerFor(task.title),
                         onStart = { actions.onStart(task) },
                         onStop = actions.onStop
                     )
@@ -162,7 +164,7 @@ private fun TitleLine(task: Task, running: Boolean) {
             MaterialTheme.typography.bodyMedium.copy(fontWeight = if (running) FontWeight.Bold else FontWeight.Medium)
         )
         if (task.recurrenceTemplateId != null) {
-            Icon(TimewIcons.Repeat, contentDescription = "Repeats", tint = colors.textOnCardSecondary, modifier = Modifier.size(16.dp))
+            Icon(TimewIcons.Repeat, contentDescription = LocalTexts.current.tasks.repeats, tint = colors.textOnCardSecondary, modifier = Modifier.size(16.dp))
         }
     }
 }
@@ -179,6 +181,7 @@ private fun TagLine(tags: List<String>, tagColor: (String) -> Color) {
 @Composable
 private fun DoneCheckbox(title: String, done: Boolean, onChange: (Boolean) -> Unit) {
     val colors = LocalTimewColors.current
+    val texts = LocalTexts.current
     var focused by remember { mutableStateOf(false) }
     Checkbox(
         checked = done,
@@ -192,7 +195,7 @@ private fun DoneCheckbox(title: String, done: Boolean, onChange: (Boolean) -> Un
             .size(32.dp)
             .onFocusChanged { focused = it.isFocused }
             .focusRing(focused, color = colors.textOnCardPrimary)
-            .semantics { contentDescription = "Done: $title" }
+            .semantics { contentDescription = texts.tasks.markDone(title) }
     )
 }
 
@@ -202,6 +205,7 @@ private fun TaskMenu(
     task: Task, actions: TaskActions, plans: List<PlanAction>, canMoveUp: Boolean, canMoveDown: Boolean, modifier: Modifier
 ) {
     val colors = LocalTimewColors.current
+    val texts = LocalTexts.current
     var open by remember { mutableStateOf(false) }
 
     @Composable
@@ -220,30 +224,28 @@ private fun TaskMenu(
     }
 
     Box {
-        TimewIconButton(TimewIcons.MoreVert, "Edit, move or delete ${task.title}", { open = true }, modifier, tint = colors.textOnCardSecondary)
+        TimewIconButton(TimewIcons.MoreVert, texts.tasks.menu(task.title), { open = true }, modifier, tint = colors.textOnCardSecondary)
         DropdownMenu(
             expanded = open,
             onDismissRequest = { open = false },
             containerColor = colors.bgSecondary,
             border = BorderStroke(1.dp, colors.border)
         ) {
-            Item("Edit…") { actions.onEdit(task) }
-            plans.forEach { plan -> Item(plan.label) { actions.onPlan(task, plan) } }
+            Item(texts.tasks.editMenu) { actions.onEdit(task) }
+            plans.forEach { plan -> Item(plan.label(texts)) { actions.onPlan(task, plan) } }
             if (canMoveUp || canMoveDown) {
                 HorizontalDivider(color = colors.border)
-                if (canMoveUp) Item("Move up") { actions.onShift(task, true) }
-                if (canMoveDown) Item("Move down") { actions.onShift(task, false) }
+                if (canMoveUp) Item(texts.tasks.moveUp) { actions.onShift(task, true) }
+                if (canMoveDown) Item(texts.tasks.moveDown) { actions.onShift(task, false) }
             }
             if (task.recurrenceRule == null) {
                 HorizontalDivider(color = colors.border)
                 TaskStatus.entries.filter { it != task.status }.forEach { status ->
-                    Item(if (status == TaskStatus.ARCHIVED) "Archive" else "Move to ${status.label.lowercase()}") {
-                        actions.onMove(task, status)
-                    }
+                    Item(status.moveLabel(texts)) { actions.onMove(task, status) }
                 }
             }
             HorizontalDivider(color = colors.border)
-            Item("Delete…", colors.destructive) { actions.onDelete(task) }
+            Item(texts.tasks.deleteMenu, colors.destructive) { actions.onDelete(task) }
         }
     }
 }

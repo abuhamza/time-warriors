@@ -25,6 +25,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.timewgui.domain.model.TaskStatus
+import com.timewgui.domain.text.Texts
 import com.timewgui.ui.components.ButtonKind
 import com.timewgui.ui.components.EmptyState
 import com.timewgui.ui.components.ScreenHeader
@@ -34,6 +35,7 @@ import com.timewgui.ui.components.TableSheet
 import com.timewgui.ui.components.TimewButton
 import com.timewgui.ui.components.TimewIcons
 import com.timewgui.ui.components.rememberToday
+import com.timewgui.ui.theme.LocalTexts
 import com.timewgui.ui.theme.LocalTimewColors
 import com.timewgui.viewmodel.AppState
 import com.timewgui.viewmodel.TagViewModel
@@ -52,6 +54,7 @@ fun TasksScreen(
     modifier: Modifier = Modifier
 ) {
     val colors = LocalTimewColors.current
+    val texts = LocalTexts.current
     var filter by remember { mutableStateOf(TaskFilter.ALL) }
     val list = rememberLazyListState()
     val createFocus = remember { FocusRequester() }
@@ -85,21 +88,21 @@ fun TasksScreen(
     ) {
         item(key = "header") {
             Column(Modifier.padding(horizontal = 20.dp).padding(top = 16.dp, bottom = 4.dp)) {
-                ScreenHeader("Tasks", Modifier.padding(bottom = 8.dp)) {
-                    TimewButton("New task", { host.dialog = OpenDialog.Create }, Modifier.focusRequester(createFocus), kind = ButtonKind.PRIMARY, icon = TimewIcons.Add)
+                ScreenHeader(texts.common.tasks, Modifier.padding(bottom = 8.dp)) {
+                    TimewButton(texts.tasks.new, { host.dialog = OpenDialog.Create }, Modifier.focusRequester(createFocus), kind = ButtonKind.PRIMARY, icon = TimewIcons.Add)
                 }
                 UnreadableTasksNotice(taskViewModel, Modifier.padding(bottom = 12.dp))
                 if (taskViewModel.timesFailed) {
-                    StaleNotice(Modifier.padding(bottom = 12.dp), "Couldn't refresh. The times may be out of date.", taskViewModel::refreshTimeAggregation)
+                    StaleNotice(Modifier.padding(bottom = 12.dp), texts.tasks.timesOutdated, taskViewModel::refreshTimeAggregation)
                 }
-                SegmentedChoice(TaskFilter.entries, filter, onSelect = { filter = it }, label = { it.label })
+                SegmentedChoice(TaskFilter.entries, filter, onSelect = { filter = it }, label = { it.label(texts) })
             }
         }
         if (sections.isEmpty()) {
             item(key = "empty") {
                 Column(Modifier.padding(top = 8.dp)) {
                     TableSheet(first = true, last = true) { EmptyState(
-                            if (filter == TaskFilter.ALL && taskViewModel.unreadableFile != null) "No other tasks yet." else filter.emptyText
+                            if (filter == TaskFilter.ALL && taskViewModel.unreadableFile != null) texts.tasks.noOthers else filter.emptyText(texts)
                         ) }
                 }
             }
@@ -107,7 +110,7 @@ fun TasksScreen(
         sections.forEach { section ->
             item(key = section.filter.name) {
                 Text(
-                    "${section.filter.label} (${section.tasks.size})",
+                    "${section.filter.label(texts)} (${section.tasks.size})",
                     style = MaterialTheme.typography.titleMedium,
                     color = colors.textPrimary,
                     modifier = Modifier.padding(start = 20.dp, top = 14.dp, bottom = 8.dp).semantics { heading() }
@@ -122,12 +125,11 @@ fun TasksScreen(
     host.Dialogs(appState.defaultContextTags, tagViewModel.activeTags)
 }
 
-private val TaskFilter.emptyText: String
-    get() = when (this) {
-        TaskFilter.ALL -> "No tasks yet. Create one to track time on it with one click."
-        TaskFilter.IN_PROGRESS -> "Nothing in progress. Starting a task's timer moves it here."
-        TaskFilter.TODO -> "Nothing to do."
-        TaskFilter.DONE -> "Nothing done yet."
-        TaskFilter.REPEATING -> "No repeating tasks. Tick “Repeating task” when you create one."
-        TaskFilter.ARCHIVED -> "No archived tasks. Archive a task to hide it without deleting it."
-    }
+private fun TaskFilter.emptyText(texts: Texts): String = when (this) {
+    TaskFilter.ALL -> texts.tasks.none
+    TaskFilter.IN_PROGRESS -> texts.tasks.noneInProgress
+    TaskFilter.TODO -> texts.tasks.noneToDo
+    TaskFilter.DONE -> texts.tasks.noneDone
+    TaskFilter.REPEATING -> texts.tasks.noneRepeating
+    TaskFilter.ARCHIVED -> texts.tasks.noneArchived
+}

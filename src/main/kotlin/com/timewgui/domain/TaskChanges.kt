@@ -4,6 +4,9 @@ import com.timewgui.domain.model.Interval
 import com.timewgui.domain.model.RecurrenceRule
 import com.timewgui.domain.model.Task
 import com.timewgui.domain.model.TaskStatus
+import com.timewgui.domain.text.ErrorTexts
+import com.timewgui.domain.text.Explained
+import com.timewgui.domain.text.Phrase
 import java.util.UUID
 import kotlin.time.Instant
 import kotlinx.datetime.LocalDate
@@ -31,9 +34,14 @@ data class TaskEdit(
 /** A new day, or none any more. */
 data class DateEdit(val date: LocalDate?)
 
-class TaskGoneException : Exception("This task was deleted in the meantime.")
+class TaskGoneException private constructor(override val phrase: Phrase) : Exception(phrase.english), Explained {
+    constructor() : this(Phrase { it.errors.taskGone })
+}
 
-/** A deleted task can't be put back. [index] is its place among those that should be. */
+/** A change that a task of its kind can't have. */
+class TaskRefusedException(override val phrase: Phrase) : IllegalArgumentException(phrase.english), Explained
+
+/** A deleted task can't be put back. Only AI apps do that, so it is always in English. [index] is its place among those that should be. */
 class TaskRestoreException(val index: Int, message: String) : Exception(message)
 
 fun taskTag(title: String): String {
@@ -73,12 +81,12 @@ fun List<Task>.withNewTask(
     recurrenceRule = rule,
 ).moved(status, now).withDays(DateEdit(planned), DateEdit(due))
 
-/** Changes only what [edit] names. Throws a [TaskGoneException], or an [IllegalArgumentException] if the task can't have it. */
+/** Changes only what [edit] names. Throws a [TaskGoneException], or a [TaskRefusedException] if the task can't have it. */
 fun List<Task>.withEdit(id: String, edit: TaskEdit, now: Long): List<Task> {
     val task = find { it.id == id } ?: throw TaskGoneException()
     val repeats = task.recurrenceRule != null
-    require(edit.rule == null || repeats) { "“${task.title}” doesn't repeat. Only a new task can be made a repeating one." }
-    require(edit.status == null || !repeats) { "“${task.title}” is a repeating task. Only its tasks for single days have a state." }
+    task.refuseIf(edit.rule != null && !repeats) { errors, title -> errors.taskDoesNotRepeat(title) }
+    task.refuseIf(edit.status != null && repeats) { errors, title -> errors.repeatingHasNoState(title) }
     val edited = task.copy(
         title = edit.title ?: task.title,
         contextTags = edit.contextTags ?: task.contextTags,
@@ -209,14 +217,14 @@ private val Task.seriesId: String get() = recurrenceTemplateId ?: id
 /** Whether the task can be on the list of a day. */
 val Task.isPlannable: Boolean get() = isOpen && recurrenceRule == null
 
+private fun Task.refuseIf(impossible: Boolean, reason: (errors: ErrorTexts, title: String) -> String) {
+    if (impossible) throw TaskRefusedException(Phrase { reason(it.errors, title) })
+}
+
 private fun Task.withDays(planned: DateEdit?, due: DateEdit?): Task {
-    require(due?.date == null || (recurrenceRule == null && recurrenceTemplateId == null)) {
-        "“$title” is a repeating task. Its tasks are due on their own days."
-    }
-    require(planned?.date == null || recurrenceRule == null) {
-        "“$title” is a repeating task. Only its tasks for single days can be planned."
-    }
-    require(planned?.date == null || isOpen) { "“$title” isn't open. Only an open task can be planned." }
+    refuseIf(due?.date != null && (recurrenceRule != null || recurrenceTemplateId != null)) { errors, title -> errors.repeatingHasNoDue(title) }
+    refuseIf(planned?.date != null && recurrenceRule != null) { errors, title -> errors.repeatingNotPlanned(title) }
+    refuseIf(planned?.date != null && !isOpen) { errors, title -> errors.onlyOpenPlanned(title) }
     return copy(
         plannedDate = if (planned == null) plannedDate else planned.date,
         dueDate = if (due == null) dueDate else due.date,

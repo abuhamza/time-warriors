@@ -43,6 +43,7 @@ import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import com.timewgui.domain.system.appVersion
 import com.timewgui.ui.navigation.Screen
+import com.timewgui.ui.theme.LocalTexts
 import com.timewgui.ui.theme.LocalTimewColors
 import com.timewgui.ui.theme.TimewDimensions
 
@@ -76,6 +77,7 @@ fun Sidebar(
     modifier: Modifier = Modifier
 ) {
     val colors = LocalTimewColors.current
+    val texts = LocalTexts.current
 
     Column(
         modifier = modifier
@@ -103,7 +105,7 @@ fun Sidebar(
         ) {
             NavItems.forEach { item ->
                 RailRow(
-                    label = item.screen.title,
+                    label = item.screen.title(texts),
                     icon = item.icon,
                     selected = currentScreen == item.screen,
                     expanded = expanded,
@@ -113,7 +115,7 @@ fun Sidebar(
         }
 
         RailRow(
-            label = "Version $appVersion",
+            label = texts.common.version(appVersion),
             icon = TimewIcons.Info,
             selected = null,
             expanded = expanded,
@@ -122,7 +124,7 @@ fun Sidebar(
         Spacer(modifier = Modifier.height(2.dp))
         if (onToggleExpanded != null) {
             RailRow(
-                label = if (expanded) "Collapse" else "Expand",
+                label = if (expanded) texts.common.collapse else texts.common.expand,
                 icon = if (expanded) TimewIcons.ChevronLeft else TimewIcons.ChevronRight,
                 selected = null,
                 expanded = expanded,

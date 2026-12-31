@@ -22,6 +22,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import com.timewgui.ui.theme.LocalTexts
 import com.timewgui.ui.theme.LocalTimewColors
 import com.timewgui.ui.theme.TimewDimensions
 import kotlinx.coroutines.delay
@@ -35,7 +36,7 @@ fun TimewDialog(
     onDismiss: () -> Unit,
     confirmEnabled: Boolean = true,
     confirmKind: ButtonKind = ButtonKind.PRIMARY,
-    dismissText: String = "Cancel",
+    dismissText: String = LocalTexts.current.common.cancel,
     /** What the dismiss button does, if not the same as Escape. */
     onDismissButton: () -> Unit = onDismiss,
     content: @Composable ColumnScope.() -> Unit,

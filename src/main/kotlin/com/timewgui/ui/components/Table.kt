@@ -35,6 +35,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import com.timewgui.ui.theme.LocalTexts
 import com.timewgui.ui.theme.LocalTimewColors
 import com.timewgui.ui.theme.TimewDimensions
 
@@ -70,7 +71,7 @@ fun TagSwatch(color: Color?, modifier: Modifier = Modifier) {
 internal fun RunningBadge(modifier: Modifier = Modifier) {
     val colors = LocalTimewColors.current
     Text(
-        "Running",
+        LocalTexts.current.common.running,
         style = MaterialTheme.typography.labelSmall,
         color = colors.onSelected,
         maxLines = 1,
@@ -118,9 +119,9 @@ fun Modifier.rowButton(focusColor: Color, onClickLabel: String, onClick: () -> U
 
 /** Above figures that couldn't be refreshed. */
 @Composable
-fun StaleNotice(modifier: Modifier = Modifier, text: String = "Couldn't refresh. These figures may be out of date.", onRetry: () -> Unit) {
+fun StaleNotice(modifier: Modifier = Modifier, text: String = LocalTexts.current.common.outdated, onRetry: () -> Unit) {
     Box(modifier) {
-        Notice(TimewIcons.Warning, LocalTimewColors.current.destructive, text) { TimewButton("Try again", onClick = onRetry) }
+        Notice(TimewIcons.Warning, LocalTimewColors.current.destructive, text) { TimewButton(LocalTexts.current.common.tryAgain, onClick = onRetry) }
     }
 }
 

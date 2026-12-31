@@ -14,6 +14,7 @@ import java.net.http.HttpRequest
 import java.net.http.HttpResponse
 import java.net.http.HttpTimeoutException
 import java.time.Duration
+import com.timewgui.domain.text.Phrase
 
 class AbsenceIoClient(
     private val keyId: String,
@@ -98,13 +99,15 @@ internal fun absenceQuery(keyId: String, from: LocalDate, to: LocalDate): String
 class AbsenceIoStatusException(val status: Int) : IOException("absence.io API returned $status")
 
 /** Says in words what went wrong. Never repeats the message of an unknown error, as it may contain the request's credentials. */
-fun absenceErrorText(error: Throwable): String = when {
-    error is AbsenceIoStatusException && error.status in listOf(401, 403) -> "absence.io doesn\u2019t accept this key ID and secret."
-    error is AbsenceIoStatusException -> "absence.io answered with error ${error.status}. Try again later."
-    error is HttpTimeoutException -> "absence.io didn\u2019t answer in time. Try again later."
-    error is IOException -> "absence.io can\u2019t be reached. Check the internet connection."
-    error is SerializationException -> "absence.io sent an answer this version can\u2019t read."
-    else -> "The request couldn\u2019t be sent. Check the key ID and secret."
+fun absenceErrorText(error: Throwable): Phrase = Phrase {
+    when {
+        error is AbsenceIoStatusException && error.status in listOf(401, 403) -> it.errors.absenceKeyRefused
+        error is AbsenceIoStatusException -> it.errors.absenceError(error.status)
+        error is HttpTimeoutException -> it.errors.absenceTimeout
+        error is IOException -> it.errors.absenceUnreachable
+        error is SerializationException -> it.errors.absenceUnreadable
+        else -> it.errors.absenceNotSent
+    }
 }
 
 @Serializable

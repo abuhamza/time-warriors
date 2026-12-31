@@ -1,7 +1,6 @@
 package com.timewgui.ui.components
 
 import androidx.compose.foundation.LocalIndication
-import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Row
@@ -11,7 +10,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.MaterialTheme
@@ -26,8 +24,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import com.timewgui.ui.theme.LocalTexts
 import com.timewgui.ui.theme.LocalTimewColors
-import com.timewgui.ui.theme.TimewDimensions
 import kotlinx.datetime.LocalDate
 
 /** Lets the user mark past workdays without tracked time as days off. Nothing is preselected, as it changes the balance. */
@@ -39,47 +37,44 @@ fun UnreviewedDaysDialog(
     onDismiss: () -> Unit
 ) {
     val colors = LocalTimewColors.current
+    val texts = LocalTexts.current
     var selectedDates by remember { mutableStateOf(emptySet<LocalDate>()) }
-    var label by remember { mutableStateOf("Vacation") }
+    var label by remember { mutableStateOf(texts.days.vacation) }
 
     TimewDialog(
-        title = "Workdays without tracked time",
-        confirmText = when (selectedDates.size) {
-            0 -> "Add days off"
-            1 -> "Add 1 day off"
-            else -> "Add ${selectedDates.size} days off"
-        },
+        title = texts.days.reviewTitle,
+        confirmText = texts.days.add(selectedDates.size),
         confirmEnabled = selectedDates.isNotEmpty(),
         onConfirm = { onExcludeSelected(selectedDates.sorted(), label) },
         onDismiss = onDismiss,
     ) {
         Text(
-            text = "Each of these counts as a full day of missing hours. Select the days you had off to leave them out of the balance, or open a day to add its time.",
+            text = texts.days.review,
             style = MaterialTheme.typography.bodyMedium,
             color = colors.textSecondary,
         )
         OutlinedTextField(
             value = label,
             onValueChange = { label = it },
-            label = { Text("Reason") },
+            label = { Text(texts.settings.reason) },
             singleLine = true,
-            modifier = Modifier.fillMaxWidth().fieldName("Reason"),
+            modifier = Modifier.fillMaxWidth().fieldName(texts.settings.reason),
             colors = timewFieldColors(onCard = false),
         )
         LazyColumn(modifier = Modifier.heightIn(max = 280.dp)) {
             if (unreviewedDays.size > 1) {
                 item {
-                    ListCheckRow("All ${unreviewedDays.size} days", selectedDates.size == unreviewedDays.size) { all ->
+                    ListCheckRow(texts.days.all(unreviewedDays.size), selectedDates.size == unreviewedDays.size) { all ->
                         selectedDates = if (all) unreviewedDays.toSet() else emptySet()
                     }
                 }
             }
             items(unreviewedDays) { date ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    ListCheckRow(formatDay(date), date in selectedDates, Modifier.weight(1f)) { checked ->
+                    ListCheckRow(formatDay(date, texts), date in selectedDates, Modifier.weight(1f)) { checked ->
                         selectedDates = if (checked) selectedDates + date else selectedDates - date
                     }
-                    TimewIconButton(TimewIcons.ArrowForward, "Open ${formatDay(date)} to add its time", { onOpenDay(date) })
+                    TimewIconButton(TimewIcons.ArrowForward, texts.days.openToAddTime(formatDay(date, texts)), { onOpenDay(date) })
                 }
             }
         }

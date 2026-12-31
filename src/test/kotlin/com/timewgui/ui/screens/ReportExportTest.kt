@@ -7,6 +7,7 @@ import com.timewgui.domain.model.ReportRow
 import com.timewgui.domain.model.TagTotal
 import com.timewgui.domain.model.TargetRules
 import com.timewgui.domain.model.buildReport
+import com.timewgui.domain.text.English
 import com.timewgui.ui.components.endOfDay
 import com.timewgui.ui.components.formatDay
 import java.io.File
@@ -53,7 +54,7 @@ class ReportExportTest {
 
     @Test
     fun `exports the figures of the screen`() {
-        val document = reportDocument(tracked, TimeZone.UTC, withOvertime = true)
+        val document = reportDocument(tracked, TimeZone.UTC, withOvertime = true, English)
 
         assertEquals("Report 2026-03-02 — 2026-03-08", document.title)
         assertEquals(
@@ -75,28 +76,28 @@ class ReportExportTest {
             ),
             document.overtimeLines
         )
-        assertEquals(emptyList(), reportDocument(tracked, TimeZone.UTC, withOvertime = false).overtimeLines)
+        assertEquals(emptyList(), reportDocument(tracked, TimeZone.UTC, withOvertime = false, English).overtimeLines)
     }
 
     @Test
     fun `explains the difference and the tags`() {
-        assertEquals("+1h against the daily targets", differenceText(tracked))
+        assertEquals("+1h against the daily targets", differenceText(tracked, English))
         assertEquals(
             listOf(
                 "Target 8h for 1 workday",
                 "Today 2h of 8h, the missing 6h don't count yet",
                 "Weekly target 40h, 29h to go"
             ),
-            targetTexts(tracked)
+            targetTexts(tracked, English)
         )
         val done = buildReport(emptyList(), week, rules, LocalDate(2026, 3, 8), Instant.parse("2026-03-08T10:00:00Z"), TimeZone.UTC)
-        assertEquals("\u221240h against the target", differenceText(done))
-        assertEquals(listOf("Weekly target 40h for 5 workdays"), targetTexts(done))
+        assertEquals("\u221240h against the target", differenceText(done, English))
+        assertEquals(listOf("Weekly target 40h for 5 workdays"), targetTexts(done, English))
         assertEquals(
             "Entries with several tags count for each of them, so the tags add up to 20h, more than the 11h tracked.",
-            tagNote(tracked)
+            tagNote(tracked, English)
         )
-        assertNull(tagNote(report()))
+        assertNull(tagNote(report(), English))
     }
 
     @Test
@@ -107,10 +108,11 @@ class ReportExportTest {
             buildReport(
                 listOf(monday, thursday), week, rules.copy(balanceStart = balanceStart),
                 LocalDate(2026, 3, 8), Instant.parse("2026-03-08T10:00:00Z"), TimeZone.UTC
-            )
+            ),
+            English
         ).first()
 
-        assertEquals("Target 16h for 2 workdays since ${formatDay(LocalDate(2026, 3, 5), 2026)}, 2h from before don't count", firstLine(LocalDate(2026, 3, 5)))
+        assertEquals("Target 16h for 2 workdays since ${formatDay(LocalDate(2026, 3, 5), English, 2026)}, 2h from before don't count", firstLine(LocalDate(2026, 3, 5)))
         assertEquals("Target 16h for 2 workdays with tracked time", firstLine(null))
     }
 

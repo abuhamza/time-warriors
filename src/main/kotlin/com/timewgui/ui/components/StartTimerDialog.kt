@@ -18,6 +18,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
+import com.timewgui.domain.cli.TimewException
+import com.timewgui.domain.text.Phrase
+import com.timewgui.ui.theme.LocalTexts
 import com.timewgui.ui.theme.TimewTypography
 import kotlinx.coroutines.launch
 import java.time.LocalTime
@@ -31,10 +34,8 @@ internal fun parseStartTime(input: String, now: LocalTime): LocalTime? =
     runCatching { LocalTime.parse(input.trim(), InputTime) }.getOrNull()?.takeIf { it <= now }
 
 /** A running timer reaches until now, so timew refuses a start before the end of anything tracked. */
-internal fun startFailure(error: Throwable): String {
-    val reason = error.shortMessage()
-    return if ("overlap" in reason) "Time after this start is already tracked. Enter a later start time." else reason
-}
+internal fun startFailure(error: Throwable): Phrase =
+    if ("overlap" in (error as? TimewException)?.output.orEmpty()) Phrase { it.errors.timeAlreadyTracked } else error.shortPhrase()
 
 /** [onStart] gets the tags and, if one was entered, the start time as "HH:mm". The dialog stays open until it succeeds. */
 @Composable
@@ -43,10 +44,11 @@ fun StartTimerDialog(
     onStart: suspend (tags: List<String>, startTime: String?) -> Result<Unit>,
     onDismiss: () -> Unit
 ) {
+    val texts = LocalTexts.current
     var selectedTags by remember { mutableStateOf(listOf<String>()) }
     var pendingTag by remember { mutableStateOf("") }
     var timeInput by remember { mutableStateOf("") }
-    var failure by remember { mutableStateOf<String?>(null) }
+    var failure by remember { mutableStateOf<Phrase?>(null) }
     var starting by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val startTime = parseStartTime(timeInput, LocalTime.now())
@@ -66,8 +68,8 @@ fun StartTimerDialog(
     }
 
     TimewDialog(
-        title = "Start timer",
-        confirmText = "Start",
+        title = texts.common.startTimer,
+        confirmText = texts.timer.start,
         confirmEnabled = timeValid && !starting,
         onConfirm = ::start,
         onDismiss = onDismiss,
@@ -85,20 +87,20 @@ fun StartTimerDialog(
             OutlinedTextField(
                 value = timeInput,
                 onValueChange = { timeInput = it; failure = null },
-                label = { Text("Start time (optional)") },
-                placeholder = { Text("Now") },
+                label = { Text(texts.timer.startTime) },
+                placeholder = { Text(texts.timer.startNow) },
                 supportingText = {
-                    Text(if (timeValid) "For example 9:05, if you forgot to start" else "Enter a past time of today, such as 9:05")
+                    Text(if (timeValid) texts.timer.startTimeHint else texts.timer.startTimeWrong)
                 },
                 isError = !timeValid,
                 singleLine = true,
                 textStyle = TimewTypography.monospace,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                 keyboardActions = KeyboardActions(onDone = { start() }),
-                modifier = Modifier.fillMaxWidth().fieldName("Start time, optional", "Enter a past time of today, such as 9:05".takeIf { !timeValid }),
+                modifier = Modifier.fillMaxWidth().fieldName(texts.timer.startTimeName, texts.timer.startTimeWrong.takeIf { !timeValid }),
                 colors = timewFieldColors(onCard = false),
             )
-            failure?.let { FailureText(it) }
+            failure?.let { FailureText(it.say(texts)) }
         }
     }
 }

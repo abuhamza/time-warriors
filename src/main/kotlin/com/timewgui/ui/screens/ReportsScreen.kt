@@ -3,10 +3,8 @@ package com.timewgui.ui.screens
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -29,18 +27,14 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.State
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -57,7 +51,6 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
@@ -77,6 +70,8 @@ import com.timewgui.domain.model.ReportEntry
 import com.timewgui.domain.model.ReportPeriod
 import com.timewgui.domain.model.TagShare
 import com.timewgui.domain.model.buildReport
+import com.timewgui.domain.text.Phrase
+import com.timewgui.domain.text.asPhrase
 import com.timewgui.ui.components.ButtonKind
 import com.timewgui.ui.components.EmptyState
 import com.timewgui.ui.components.Notice
@@ -97,6 +92,7 @@ import com.timewgui.ui.components.rememberMinute
 import com.timewgui.ui.components.requestSoon
 import com.timewgui.ui.components.rowButton
 import com.timewgui.ui.components.timeOfDay
+import com.timewgui.ui.theme.LocalTexts
 import com.timewgui.ui.theme.LocalTimewColors
 import com.timewgui.ui.theme.TimewDimensions
 import com.timewgui.ui.theme.TimewTypography
@@ -109,7 +105,6 @@ import java.io.File
 import kotlin.time.Clock
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.hours
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
@@ -125,7 +120,7 @@ private val WideEntries = 640.dp
 
 private sealed interface ExportResult {
     data class Saved(val path: String) : ExportResult
-    data class Failed(val path: String, val reason: String) : ExportResult
+    data class Failed(val path: String, val reason: Phrase) : ExportResult
 }
 
 @Composable
@@ -138,6 +133,7 @@ fun ReportsScreen(
     modifier: Modifier = Modifier
 ) {
     val colors = LocalTimewColors.current
+    val texts = LocalTexts.current
     val scope = rememberCoroutineScope()
     val listState = rememberLazyListState()
     // For when the control that was used is gone or disabled
@@ -172,13 +168,13 @@ fun ReportsScreen(
     fun export() {
         if (report == null || !isCurrent || exporting) return
         val target = File(resolveReportDir(appState.pdfReportDir), reportFileName(period))
-        val document = reportDocument(report, tz, withOvertime = appState.overtimeEnabled)
+        val document = reportDocument(report, tz, withOvertime = appState.overtimeEnabled, texts)
         exporting = true
         exportResult = null
         scope.launch {
-            exportResult = exporter.export(document, target).fold(
+            exportResult = exporter.export(document, target, texts.pdf).fold(
                 onSuccess = { ExportResult.Saved(it.path) },
-                onFailure = { ExportResult.Failed(target.path, it.message ?: it.toString()) }
+                onFailure = { ExportResult.Failed(target.path, it.asPhrase()) }
             )
             exporting = false
         }
@@ -191,8 +187,8 @@ fun ReportsScreen(
     ) {
         item {
             Column(Modifier.padding(horizontal = PageMargin)) {
-                ScreenHeader("Reports") {
-                    TimewButton("Export PDF", onClick = ::export, modifier = Modifier.focusRequester(exportFocus), kind = ButtonKind.PRIMARY, enabled = isCurrent)
+                ScreenHeader(texts.common.reports) {
+                    TimewButton(texts.reports.exportPdf, onClick = ::export, modifier = Modifier.focusRequester(exportFocus), kind = ButtonKind.PRIMARY, enabled = isCurrent)
                 }
                 exportResult?.let { ExportNotice(
                         it,
@@ -206,7 +202,7 @@ fun ReportsScreen(
         }
         if (error != null) {
             item {
-                LoadError(error, stale = isCurrent, onRetry = { attempt++ })
+                LoadError(error.say(texts), stale = isCurrent, onRetry = { attempt++ })
             }
         }
         if (report == null || !isCurrent && error != null) {
@@ -254,7 +250,7 @@ private fun LazyListScope.reportContent(
         Column(Modifier.alpha(alpha()).padding(top = TimewDimensions.sectionGap)) {
             TableSheet(first = true, last = false) {
                 Text(
-                    "Entries",
+                    LocalTexts.current.reports.entries,
                     style = MaterialTheme.typography.titleMedium,
                     color = LocalTimewColors.current.textOnCardPrimary,
                     modifier = Modifier.padding(start = 16.dp, top = 16.dp, bottom = 12.dp).semantics { heading() }
@@ -267,7 +263,7 @@ private fun LazyListScope.reportContent(
             TableSheet(first = false, last = index == report.entries.lastIndex) {
                 EntryRow(
                     entry = entry,
-                    date = if (entry.date == report.entries.getOrNull(index - 1)?.date) "" else formatDay(entry.date, report.today.year),
+                    date = if (entry.date == report.entries.getOrNull(index - 1)?.date) "" else formatDay(entry.date, LocalTexts.current, report.today.year),
                     tz = tz,
                     tagViewModel = tagViewModel,
                     onClick = { onOpen(ReportPeriod(PeriodKind.DAY, entry.date)) }
@@ -281,6 +277,7 @@ private fun LazyListScope.reportContent(
 @Composable
 private fun PeriodChoice(period: ReportPeriod, today: LocalDate, viewModel: ReportViewModel, focus: FocusRequester, modifier: Modifier = Modifier) {
     val colors = LocalTimewColors.current
+    val texts = LocalTexts.current
     val scope = rememberCoroutineScope()
     var focusMoved by remember { mutableStateOf(false) }
     fun show(shown: ReportPeriod) {
@@ -291,23 +288,22 @@ private fun PeriodChoice(period: ReportPeriod, today: LocalDate, viewModel: Repo
             scope.launch { focus.requestSoon() }
         }
     }
-    val unit = period.kind.label.lowercase()
-    val name = relativeName(period, today)
+    val name = relativeName(period, today, texts)
     FlowRow(
         modifier = modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(16.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
         itemVerticalAlignment = Alignment.CenterVertically
     ) {
-        SegmentedChoice(PeriodKind.entries, period.kind, onSelect = viewModel::show, label = { it.label })
+        SegmentedChoice(PeriodKind.entries, period.kind, onSelect = viewModel::show, label = { it.label(texts) })
         Row(verticalAlignment = Alignment.CenterVertically) {
             TimewIconButton(
-                TimewIcons.ChevronLeft, "Previous $unit", onClick = { show(period.previous) },
+                TimewIcons.ChevronLeft, period.kind.previous(texts), onClick = { show(period.previous) },
                 modifier = Modifier.focusRequester(focus).onFocusChanged { if (!it.hasFocus) focusMoved = false },
                 explainOnFocus = !focusMoved
             )
             Text(
-                text = listOfNotNull(name, periodDates(period, today.year)).joinToString(", "),
+                text = listOfNotNull(name, periodDates(period, today.year, texts)).joinToString(", "),
                 style = MaterialTheme.typography.titleMedium,
                 color = colors.textPrimary,
                 textAlign = TextAlign.Center,
@@ -320,14 +316,14 @@ private fun PeriodChoice(period: ReportPeriod, today: LocalDate, viewModel: Repo
             )
             TimewIconButton(
                 TimewIcons.ChevronRight,
-                "Next $unit",
+                period.kind.next(texts),
                 onClick = { show(period.next) },
                 enabled = today !in period
             )
         }
         if (today !in period) {
             TimewButton(
-                period.kind.current,
+                period.kind.current(texts),
                 onClick = { show(ReportPeriod.containing(period.kind, today)) },
                 modifier = Modifier.height(TimewDimensions.controlHeight)
             )
@@ -340,6 +336,7 @@ private fun PeriodChoice(period: ReportPeriod, today: LocalDate, viewModel: Repo
 @Composable
 private fun Summary(report: Report) {
     val colors = LocalTimewColors.current
+    val texts = LocalTexts.current
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         FlowRow(
             horizontalArrangement = Arrangement.spacedBy(18.dp),
@@ -350,16 +347,16 @@ private fun Summary(report: Report) {
                 text = formatDurationCompact(report.worked),
                 style = TimewTypography.figure,
                 color = colors.textPrimary,
-                modifier = Modifier.semantics { contentDescription = "${formatDurationCompact(report.worked)} tracked" }
+                modifier = Modifier.semantics { contentDescription = texts.reports.tracked(formatDurationCompact(report.worked)) }
             )
             Column {
                 Text(
-                    text = differenceText(report),
+                    text = differenceText(report, texts),
                     style = MaterialTheme.typography.titleLarge,
                     color = colors.textPrimary,
                     modifier = Modifier.semantics { heading() }
                 )
-                targetTexts(report).forEach {
+                targetTexts(report, texts).forEach {
                     Text(it, style = MaterialTheme.typography.bodyMedium, color = colors.textSecondary)
                 }
             }
@@ -369,8 +366,7 @@ private fun Summary(report: Report) {
             Notice(
                 icon = TimewIcons.Warning,
                 tint = colors.warning,
-                text = if (missing == 1) "1 workday has no tracked time and counts as missing."
-                else "$missing workdays have no tracked time and count as missing."
+                text = texts.reports.missingDays(missing)
             )
         }
     }
@@ -380,28 +376,29 @@ private fun Summary(report: Report) {
 @Composable
 private fun SpanCard(report: Report, onOpen: (ReportPeriod) -> Unit) {
     val colors = LocalTimewColors.current
+    val texts = LocalTexts.current
     // Leaves room for a note after the bar
-    val scale = maxOf(report.spans.maxOf { maxOf(if (spanNote(it) == null) it.worked else it.worked / 0.7, it.mark) }, 1.hours)
+    val scale = maxOf(report.spans.maxOf { maxOf(if (spanNote(it, texts) == null) it.worked else it.worked / 0.7, it.mark) }, 1.hours)
     val marks = report.spans.map { it.mark }.filter { it > Duration.ZERO }.distinct()
     TimewCard(padding = PaddingValues(vertical = 12.dp)) {
         SpanColumns(
             modifier = Modifier.padding(bottom = 4.dp),
-            name = { HeaderText(if (report.period.kind == PeriodKind.YEAR) "Month" else "Day") },
+            name = { HeaderText(if (report.period.kind == PeriodKind.YEAR) texts.reports.month else texts.common.day) },
             bar = {
                 val start = report.balanceStart?.takeIf { report.total.workedBefore(it) > Duration.ZERO }
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     if (marks.isNotEmpty()) {
                         Box(Modifier.size(2.dp, 14.dp).background(colors.textOnCardPrimary))
-                        HeaderText("Target" + marks.singleOrNull()?.let { " ${formatDurationCompact(it)}" }.orEmpty())
+                        HeaderText(marks.singleOrNull()?.let { texts.reports.targetOf(formatDurationCompact(it)) } ?: texts.reports.target)
                     }
                     if (start != null) {
                         Box(Modifier.padding(start = 10.dp).size(18.dp, 10.dp).border(1.dp, colors.textOnCardTertiary))
-                        HeaderText("Before ${formatDay(start, report.today.year)}, not counted")
+                        HeaderText(texts.reports.notCounted(formatDay(start, texts, report.today.year)))
                     }
                 }
             },
-            worked = { HeaderText("Tracked") },
-            difference = { HeaderText("Difference") }
+            worked = { HeaderText(texts.reports.trackedColumn) },
+            difference = { HeaderText(texts.reports.difference) }
         )
         report.spans.forEach { span ->
             // So that the focus doesn't move on to a row of another period
@@ -425,17 +422,18 @@ private val DaySpan.mark: Duration get() = if (period.kind == PeriodKind.DAY) da
 
 @Composable
 private fun SpanRow(span: DaySpan, scale: Duration, report: Report, onClick: () -> Unit) {
+    val texts = LocalTexts.current
     val currentYear = report.today.year
     val colors = LocalTimewColors.current
     val isDay = span.period.kind == PeriodKind.DAY
     val open = span.open?.takeIf { isDay }
     val difference = span.difference?.takeIf { span.target > Duration.ZERO || span.worked > Duration.ZERO }
     SpanColumns(
-        modifier = Modifier.rowButton(LocalTimewColors.current.textOnCardPrimary, if (isDay) "Open in timeline" else "Open month", onClick),
+        modifier = Modifier.rowButton(LocalTimewColors.current.textOnCardPrimary, if (isDay) texts.common.openInTimeline else texts.reports.openMonth, onClick),
         name = {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(
-                    spanName(span, currentYear),
+                    spanName(span, currentYear, texts),
                     style = MaterialTheme.typography.bodyMedium,
                     color = colors.textOnCardPrimary,
                     maxLines = 1
@@ -443,7 +441,7 @@ private fun SpanRow(span: DaySpan, scale: Duration, report: Report, onClick: () 
                 if (!isDay && span.missingDays > 0) {
                     Icon(
                         TimewIcons.Warning,
-                        contentDescription = "${count(span.missingDays, "workday")} with nothing tracked",
+                        contentDescription = texts.reports.emptyWorkdays(span.missingDays),
                         tint = colors.warningOnCard,
                         modifier = Modifier.size(14.dp)
                     )
@@ -462,7 +460,7 @@ private fun SpanRow(span: DaySpan, scale: Duration, report: Report, onClick: () 
         difference = {
             Text(
                 text = when {
-                    open != null -> "${formatDurationCompact(open.target - open.worked)} left"
+                    open != null -> texts.reports.left(formatDurationCompact(open.target - open.worked))
                     difference != null -> formatSignedDuration(difference)
                     else -> ""
                 },
@@ -497,14 +495,15 @@ private fun SpanColumns(
 @Composable
 private fun SpanBar(span: DaySpan, scale: Duration, balanceStart: LocalDate?) {
     val colors = LocalTimewColors.current
+    val texts = LocalTexts.current
     val fraction = (span.worked / scale).toFloat()
     val mark = (span.mark / scale).toFloat()
     val isMissing = span.period.kind == PeriodKind.DAY && span.missingDays > 0
-    val note = spanNote(span)
+    val note = spanNote(span, texts)
     Box(Modifier.fillMaxWidth().fillMaxHeight(), contentAlignment = Alignment.CenterStart) {
         Canvas(
             Modifier.fillMaxSize().semantics {
-                if (span.mark > Duration.ZERO) contentDescription = "Target ${formatDurationCompact(span.mark)}"
+                if (span.mark > Duration.ZERO) contentDescription = texts.reports.targetOf(formatDurationCompact(span.mark))
             }
         ) {
             val barHeight = 14.dp.toPx()
@@ -560,9 +559,10 @@ private fun SpanBar(span: DaySpan, scale: Duration, balanceStart: LocalDate?) {
 @Composable
 private fun TagCard(report: Report, tagViewModel: TagViewModel) {
     val colors = LocalTimewColors.current
-    TimewCard(title = "Tags") {
+    val texts = LocalTexts.current
+    TimewCard(title = texts.common.tags) {
         if (report.entries.isEmpty()) {
-            EmptyState("Nothing tracked in this period.")
+            EmptyState(texts.reports.nothing)
             return@TimewCard
         }
         BoxWithConstraints {
@@ -573,7 +573,7 @@ private fun TagCard(report: Report, tagViewModel: TagViewModel) {
                 }
             }
         }
-        tagNote(report)?.let {
+        tagNote(report, texts)?.let {
             Text(
                 it,
                 style = MaterialTheme.typography.bodyMedium,
@@ -587,12 +587,13 @@ private fun TagCard(report: Report, tagViewModel: TagViewModel) {
 @Composable
 private fun TagRow(share: TagShare, color: Color?, nameWidth: Dp) {
     val colors = LocalTimewColors.current
+    val texts = LocalTexts.current
     Row(
         modifier = Modifier.fillMaxWidth().height(30.dp).semantics(mergeDescendants = true) {},
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(
-            share.tag ?: UNTAGGED,
+            share.tag ?: texts.reports.untagged,
             style = MaterialTheme.typography.bodyMedium,
             color = if (share.tag == null) colors.textOnCardSecondary else colors.textOnCardPrimary,
             maxLines = 1,
@@ -608,7 +609,7 @@ private fun TagRow(share: TagShare, color: Color?, nameWidth: Dp) {
             )
         }
         Text(
-            text = if (share.percent == 0 && share.worked > Duration.ZERO) "<1%" else "${share.percent}%",
+            text = if (share.percent == 0 && share.worked > Duration.ZERO) texts.numbers.underOnePercent else texts.numbers.percent(share.percent),
             style = TimewTypography.monospace,
             color = colors.textOnCardSecondary,
             textAlign = TextAlign.End,
@@ -629,7 +630,8 @@ private fun TagRow(share: TagShare, color: Color?, nameWidth: Dp) {
 @Composable
 private fun EntryRow(entry: ReportEntry, date: String, tz: TimeZone, tagViewModel: TagViewModel, onClick: () -> Unit) {
     val colors = LocalTimewColors.current
-    BoxWithConstraints(Modifier.rowButton(LocalTimewColors.current.textOnCardPrimary, "Open day in timeline", onClick)) {
+    val texts = LocalTexts.current
+    BoxWithConstraints(Modifier.rowButton(LocalTimewColors.current.textOnCardPrimary, texts.reports.openDay, onClick)) {
         val wide: Boolean = maxWidth >= WideEntries
         Row(
             modifier = Modifier.fillMaxWidth().heightIn(min = 32.dp).padding(horizontal = 16.dp, vertical = 5.dp),
@@ -637,10 +639,10 @@ private fun EntryRow(entry: ReportEntry, date: String, tz: TimeZone, tagViewMode
         ) {
             Text(date, style = MaterialTheme.typography.bodyMedium, color = colors.textOnCardPrimary, maxLines = 1, modifier = Modifier.width(NameColumn))
             TimeText(timeOfDay(entry.start, tz))
-            TimeText(entry.end?.let { endOfDay(it, entry.start, tz) } ?: "now")
+            TimeText(entry.end?.let { endOfDay(it, entry.start, tz) } ?: texts.common.now)
             TagSwatch(entry.tags.firstOrNull()?.let(tagViewModel::getColorForTag))
             Column(Modifier.weight(1f).padding(start = 9.dp, end = 12.dp)) {
-                OneLine(entry.tags.joinToString(", ").ifEmpty { UNTAGGED }, colors.textOnCardPrimary)
+                OneLine(entry.tags.joinToString(", ").ifEmpty { texts.reports.untagged }, colors.textOnCardPrimary)
                 if (!wide && entry.annotation != null) OneLine(entry.annotation, colors.textOnCardSecondary)
             }
             if (wide) OneLine(entry.annotation.orEmpty(), colors.textOnCardSecondary, Modifier.weight(1.2f).padding(end = 12.dp))
@@ -669,6 +671,7 @@ private fun TimeText(text: String) {
 @Composable
 private fun ExportNotice(result: ExportResult, onDismiss: () -> Unit) {
     val colors = LocalTimewColors.current
+    val texts = LocalTexts.current
     // So that screen readers read the result out
     val focus = remember { FocusRequester() }
     LaunchedEffect(result) { focus.requestFocus() }
@@ -688,8 +691,8 @@ private fun ExportNotice(result: ExportResult, onDismiss: () -> Unit) {
         }
         Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(18.dp))
         val (title, detail) = when (result) {
-            is ExportResult.Saved -> "Report saved" to result.path
-            is ExportResult.Failed -> "Couldn't save ${result.path}" to result.reason
+            is ExportResult.Saved -> texts.reports.saved to result.path
+            is ExportResult.Failed -> texts.reports.notSaved(result.path) to result.reason.say(texts)
         }
         Selectable("$title. $detail", Modifier.weight(1f).focusRequester(focus), colors.textOnCardPrimary) {
             Column {
@@ -697,18 +700,19 @@ private fun ExportNotice(result: ExportResult, onDismiss: () -> Unit) {
                 Text(detail, style = MaterialTheme.typography.bodyMedium, color = colors.textOnCardSecondary)
             }
         }
-        TimewIconButton(TimewIcons.Close, "Dismiss", onDismiss, tint = colors.textOnCardSecondary)
+        TimewIconButton(TimewIcons.Close, texts.common.dismiss, onDismiss, tint = colors.textOnCardSecondary)
     }
 }
 
 @Composable
 private fun LoadError(message: String, stale: Boolean, onRetry: () -> Unit) {
+    val texts = LocalTexts.current
     Column(
         modifier = Modifier.padding(horizontal = PageMargin).padding(top = 16.dp).semantics { liveRegion = LiveRegionMode.Polite },
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        val text = if (stale) "Couldn't refresh the report. These figures may be out of date." else "Couldn't load this period."
-        Notice(TimewIcons.Warning, LocalTimewColors.current.destructive, text) { TimewButton("Try again", onClick = onRetry) }
+        val text = if (stale) texts.reports.outdated else texts.reports.notLoaded
+        Notice(TimewIcons.Warning, LocalTimewColors.current.destructive, text) { TimewButton(texts.common.tryAgain, onClick = onRetry) }
         Text(message, style = MaterialTheme.typography.bodyMedium, color = LocalTimewColors.current.textSecondary)
     }
 }
@@ -716,7 +720,7 @@ private fun LoadError(message: String, stale: Boolean, onRetry: () -> Unit) {
 @Composable
 private fun Loading() {
     Text(
-        "Loading…",
+        LocalTexts.current.common.loading,
         style = MaterialTheme.typography.bodyLarge,
         color = LocalTimewColors.current.textSecondary,
         modifier = Modifier.padding(horizontal = PageMargin, vertical = 24.dp)

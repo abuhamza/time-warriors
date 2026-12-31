@@ -1,7 +1,11 @@
 package com.timewgui
 
+import com.timewgui.domain.text.English
+import com.timewgui.domain.text.Phrase
+import com.timewgui.domain.text.Texts
 import com.timewgui.ui.components.AboutDialog
 import com.timewgui.ui.components.focusRing
+import androidx.compose.material3.SnackbarVisuals
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.material3.Text
 import com.timewgui.ui.components.TimewIconButton
@@ -81,6 +85,7 @@ import com.timewgui.ui.theme.TimewGuiTheme
 import com.timewgui.viewmodel.AppState
 import com.timewgui.viewmodel.IdleViewModel
 import com.timewgui.viewmodel.LaunchAtLoginViewModel
+import com.timewgui.viewmodel.Message
 import com.timewgui.viewmodel.OvertimeViewModel
 import com.timewgui.viewmodel.ReportViewModel
 import com.timewgui.viewmodel.TagViewModel
@@ -126,7 +131,8 @@ fun main(args: Array<String>) {
             if (state.isDarkTheme == null) state.systemIsDark = runBlocking { readSystemIsDark(limit = 300.milliseconds) }
         }
     }
-    val showLoadError = { text: String -> appState.showError(text, answersAction = false) }
+    val texts: Texts = English
+    val showLoadError = { text: Phrase -> appState.showError(text, answersAction = false) }
     val timerViewModel = remember {
         TimerViewModel(appState.timewCli, showLoadError) { appState.showError(it) }
     }
@@ -239,7 +245,7 @@ fun main(args: Array<String>) {
     if (idleViewModel.isIdleDialogShowing && !isQuitting) {
         Window(
             onCloseRequest = { idleViewModel.keepTracking() },
-            title = "Idle Detected",
+            title = texts.timer.awayTitle,
             alwaysOnTop = true,
             resizable = false,
             focusable = true,
@@ -249,7 +255,7 @@ fun main(args: Array<String>) {
                 position = WindowPosition.Aligned(Alignment.Center)
             )
         ) {
-            TimewGuiTheme(appState.theme, darkTheme = appState.isDark) {
+            TimewGuiTheme(appState.theme, darkTheme = appState.isDark, texts = texts) {
                 IdleDialog(
                     idleDurationMinutes = idleViewModel.idleDurationMinutes,
                     onKeepTracking = { idleViewModel.keepTracking() },
@@ -273,7 +279,7 @@ fun main(args: Array<String>) {
             menu = {
                 if (timerViewModel.isRunning) {
                     Item(
-                        "\u25CF Tracking: ${formatDurationCompact(timerViewModel.elapsedTime)}",
+                        "\u25CF " + texts.timer.trayTracking(formatDurationCompact(timerViewModel.elapsedTime)),
                         enabled = false,
                         onClick = {}
                     )
@@ -285,14 +291,14 @@ fun main(args: Array<String>) {
                         )
                     }
                     Separator()
-                    Item("Stop Timer") { timerViewModel.stopTimer() }
+                    Item(texts.timer.trayStop) { timerViewModel.stopTimer() }
                 } else if (!timerViewModel.hasAnswered || timerViewModel.loadFailed) {
-                    val text = if (timerViewModel.hasAnswered) "The timer couldn't be loaded" else "Loading…"
+                    val text = if (timerViewModel.hasAnswered) texts.timer.notLoaded else texts.common.loading
                     Item(text, enabled = false, onClick = {})
                 } else {
-                    Item("\u25CB Idle", enabled = false, onClick = {})
+                    Item("\u25CB " + texts.timer.trayIdle, enabled = false, onClick = {})
                     Separator()
-                    Item("Start Timer\u2026") {
+                    Item(texts.timer.trayStart) {
                         isWindowVisible = true
                         showStartTimerDialog = true
                     }
@@ -300,7 +306,7 @@ fun main(args: Array<String>) {
 
                 if (recentTagSets.isNotEmpty()) {
                     Separator()
-                    Menu("Quick Start") {
+                    Menu(texts.timer.trayQuickStart) {
                         recentTagSets.forEach { tags ->
                             Item(tags.joinToString(", ")) {
                                 timerViewModel.startTimer(tags)
@@ -311,9 +317,9 @@ fun main(args: Array<String>) {
 
                 Separator()
                 if (!isWindowVisible) {
-                    Item("Show Window") { isWindowVisible = true }
+                    Item(texts.timer.trayShowWindow) { isWindowVisible = true }
                 }
-                Item("Quit TimewGUI") { quit() }
+                Item(texts.timer.trayQuit) { quit() }
             }
         )
     }
@@ -335,7 +341,7 @@ fun main(args: Array<String>) {
         icon = appIcon,
         state = windowState
     ) {
-        TimewGuiTheme(appState.theme, darkTheme = appState.isDark) {
+        TimewGuiTheme(appState.theme, darkTheme = appState.isDark, texts = texts) {
             val snackbarHostState = remember { SnackbarHostState() }
             val tagPalette = LocalTimewColors.current.tagColors
             SideEffect { tagViewModel.usePalette(tagPalette) }
@@ -355,12 +361,7 @@ fun main(args: Array<String>) {
             val focusScope = rememberCoroutineScope()
             LaunchedEffect(appState.message) {
                 val message = appState.message ?: return@LaunchedEffect
-                snackbarHostState.showSnackbar(
-                    message = message.text,
-                    withDismissAction = true,
-                    // The screens say themselves when they are out of date
-                    duration = if (message.answersAction) SnackbarDuration.Indefinite else SnackbarDuration.Long
-                )
+                snackbarHostState.showSnackbar(ShownMessage(message))
                 if (messageHasFocus) focusScope.launch { timerButtonFocus.requestSoon() }
                 appState.clear(message)
             }
@@ -434,7 +435,7 @@ fun main(args: Array<String>) {
                         // Not a stop for Tab
                         .focusProperties { canFocus = pageTakesFocus }
                         .focusable()
-                        .semantics { contentDescription = appState.currentScreen.title }
+                        .semantics { contentDescription = appState.currentScreen.title(texts) }
                     when (appState.currentScreen) {
                         Screen.DASHBOARD -> DashboardScreen(
                             timerViewModel = timerViewModel,
@@ -512,12 +513,13 @@ fun main(args: Array<String>) {
 
             SnackbarHost(snackbarHostState, Modifier.align(Alignment.BottomCenter)) { data ->
                 val colors = LocalTimewColors.current
+                val message = (data.visuals as ShownMessage).said.text.say(texts)
                 // Screen readers only read out what gets the focus
                 val focus = remember { FocusRequester() }
                 var focused by remember { mutableStateOf(false) }
                 LaunchedEffect(data) { if (appState.message?.answersAction == true) focus.requestSoon() }
                 Snackbar(
-                    dismissAction = { TimewIconButton(TimewIcons.Close, "Dismiss", data::dismiss, tint = colors.bgPrimary) },
+                    dismissAction = { TimewIconButton(TimewIcons.Close, texts.common.dismiss, data::dismiss, tint = colors.bgPrimary) },
                     modifier = Modifier
                         .padding(12.dp)
                         .onFocusChanged { focused = it.isFocused; messageHasFocus = it.hasFocus }
@@ -527,10 +529,10 @@ fun main(args: Array<String>) {
                         }
                         .then(if (focused) Modifier.border(2.dp, colors.accentText, RoundedCornerShape(4.dp)) else Modifier)
                         .focusable()
-                        .semantics { contentDescription = data.visuals.message },
+                        .semantics { contentDescription = message },
                     containerColor = colors.textPrimary,
                     contentColor = colors.bgPrimary
-                ) { Text(data.visuals.message) }
+                ) { Text(message) }
             }
             }
 
@@ -538,4 +540,14 @@ fun main(args: Array<String>) {
         }
     }
     }
+}
+
+/** A message in the bar at the bottom. It is put into words when it is drawn, so that it follows the language. */
+private class ShownMessage(val said: Message) : SnackbarVisuals {
+    override val message get() = said.text.english
+    override val actionLabel = null
+    override val withDismissAction = true
+
+    /** The screens say themselves when they are out of date. */
+    override val duration = if (said.answersAction) SnackbarDuration.Indefinite else SnackbarDuration.Long
 }

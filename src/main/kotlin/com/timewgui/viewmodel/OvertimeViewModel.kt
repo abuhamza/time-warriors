@@ -10,6 +10,9 @@ import com.timewgui.domain.model.DailyOvertimeEntry
 import com.timewgui.domain.model.ExcludedDateRange
 import com.timewgui.domain.model.ExclusionSource
 import com.timewgui.domain.model.overtimeBalance
+import com.timewgui.domain.text.ExplainedException
+import com.timewgui.domain.text.Phrase
+import com.timewgui.domain.text.asPhrase
 import kotlin.time.Clock
 import kotlin.time.Duration
 import kotlinx.coroutines.CoroutineScope
@@ -26,7 +29,7 @@ import kotlinx.datetime.todayIn
 class OvertimeViewModel(
     private val timewCli: TimewCli,
     private val appState: AppState,
-    private val onError: (String) -> Unit = {}
+    private val onError: (Phrase) -> Unit = {}
 ) {
     var netBalance: Duration by mutableStateOf(Duration.ZERO)
         private set
@@ -44,7 +47,7 @@ class OvertimeViewModel(
     var isSyncing: Boolean by mutableStateOf(false)
         private set
 
-    var syncError: String? by mutableStateOf(null)
+    var syncError: Phrase? by mutableStateOf(null)
         private set
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -73,7 +76,7 @@ class OvertimeViewModel(
                 netBalance = balance.net
             }
             // Once is enough when every refresh fails
-            .onFailure { e -> if (!loadFailed) onError(e.message ?: "Failed to calculate overtime") }
+            .onFailure { e -> if (!loadFailed) onError(e.asPhrase { it.errors.balanceNotLoaded }) }
         loadFailed = result.isFailure
     }
 
@@ -95,7 +98,7 @@ class OvertimeViewModel(
                                 ExcludedDateRange(
                                     start = start,
                                     end = end,
-                                    label = entry.reason?.name ?: "Absence",
+                                    label = entry.reason?.name.orEmpty(),
                                     source = ExclusionSource.ABSENCE_IO
                                 )
                             } else null
@@ -112,7 +115,7 @@ class OvertimeViewModel(
                     .onFailure { e ->
                         val reason = absenceErrorText(e)
                         syncError = reason
-                        onError("Absences weren\u2019t synced. $reason")
+                        onError(Phrase { it.errors.absencesNotSynced(reason.say(it)) })
                     }
             } finally {
                 isSyncing = false
@@ -122,7 +125,7 @@ class OvertimeViewModel(
 
     fun testAbsenceConnection(onResult: (Result<Unit>) -> Unit) {
         if (appState.absenceIoKeyId.isBlank() || appState.absenceIoKeySecret.isBlank()) {
-            onResult(Result.failure(Exception("API credentials are empty")))
+            onResult(Result.failure(ExplainedException(Phrase { it.settings.keysMissing })))
             return
         }
         scope.launch {

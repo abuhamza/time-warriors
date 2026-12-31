@@ -16,6 +16,9 @@ import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeMark
 import kotlin.time.TimeSource
+import com.timewgui.domain.text.Explained
+import com.timewgui.domain.text.ExplainedException
+import com.timewgui.domain.text.Phrase
 
 /**
  * Held by one program at a time. Not reentrant.
@@ -77,7 +80,7 @@ class SharedLock(private val file: File, private val timeout: Duration = 5.secon
     }
 
     private fun <T> busy(): Result<T> =
-        Result.failure(IOException("TimewGUI's data is in use by another program. Try again."))
+        Result.failure(ExplainedException(Phrase { it.errors.dataInUse }))
 
     private companion object {
         /**
@@ -89,8 +92,10 @@ class SharedLock(private val file: File, private val timeout: Duration = 5.secon
 }
 
 /** The lock file can't be created, opened or locked, so waiting wouldn't help. */
-class LockFileException(file: File, cause: IOException) :
-    IOException("TimewGUI can't use $file. Check the access rights of its folder.", cause)
+class LockFileException private constructor(override val phrase: Phrase, cause: IOException) :
+    IOException(phrase.english, cause), Explained {
+    constructor(file: File, cause: IOException) : this(Phrase { it.errors.lockUnusable("$file") }, cause)
+}
 
 /** A file in the folder where TimewGUI keeps its own data. */
 fun configFile(name: String): File = File(System.getProperty("user.home"), ".config/timewgui/$name")

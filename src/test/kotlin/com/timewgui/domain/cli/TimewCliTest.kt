@@ -2,6 +2,7 @@ package com.timewgui.domain.cli
 
 import com.timewgui.domain.model.Interval
 import com.timewgui.domain.system.SharedLock
+import com.timewgui.domain.text.asPhrase
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
@@ -11,6 +12,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.io.TempDir
 import java.io.File
+import java.io.IOException
 import kotlin.test.Test
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
@@ -50,8 +52,17 @@ class TimewCliTest {
     @Test
     fun `non-zero exit is a failure carrying timew's own output`() = runBlocking {
         val cli = ScriptedTimew(dir, "echo 'You cannot overlap intervals.'; exit 255").cli()
-        val message = cli.start(listOf("foo")).exceptionOrNull()?.message
-        assertEquals("timew start failed: You cannot overlap intervals.", message)
+        val error = cli.start(listOf("foo")).exceptionOrNull() as TimewException
+        assertEquals("timew start failed: You cannot overlap intervals.", error.message)
+        assertEquals(error.message, error.asPhrase().english)
+        assertEquals("You cannot overlap intervals.", error.output)
+    }
+
+    @Test
+    fun `other errors keep their own words, and one without any still says something`() {
+        assertEquals("disk full", IOException("disk full").asPhrase().english)
+        assertEquals("Unknown error", IOException().asPhrase().english)
+        assertEquals("Failed to load tags", IOException(" ").asPhrase { it.errors.tagsNotLoaded }.english)
     }
 
     @Test

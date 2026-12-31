@@ -12,6 +12,10 @@ import com.timewgui.domain.model.TaskStatus
 import com.timewgui.domain.repository.FileStamp
 import com.timewgui.domain.repository.TaskRepository
 import com.timewgui.domain.runningTask
+import com.timewgui.domain.text.ErrorTexts
+import com.timewgui.domain.text.Phrase
+import com.timewgui.domain.text.asPhrase
+import com.timewgui.domain.text.reasonIn
 import com.timewgui.domain.timeByTask
 import com.timewgui.domain.timerTags
 import com.timewgui.domain.withEdit
@@ -49,8 +53,8 @@ class TaskViewModel(
     /** Where the stored tasks are checked for changes of another program. */
     private val io: CoroutineDispatcher = Dispatchers.IO,
     /** For what goes wrong while something is loaded that the user didn't ask for. */
-    private val onLoadError: ((String) -> Unit)? = null,
-    private val onError: (String) -> Unit = {}
+    private val onLoadError: ((Phrase) -> Unit)? = null,
+    private val onError: (Phrase) -> Unit = {}
 ) {
     private val job = SupervisorJob()
     private val scope = CoroutineScope(job + Dispatchers.Main.immediate)
@@ -100,9 +104,9 @@ class TaskViewModel(
         // Before reading, so that a change right after it isn't missed
         shownStamp = taskRepository.stamp()
         tasks = taskRepository.load()
-        taskRepository.unreadableFile?.let {
+        taskRepository.unreadableFile?.let { file ->
             readFailed = true
-            (onLoadError ?: onError)("Your tasks could not be read. The file was kept as $it")
+            (onLoadError ?: onError)(Phrase { it.errors.tasksKeptAs("$file") })
         }
     }
 
@@ -122,7 +126,7 @@ class TaskViewModel(
             }
             .onFailure { e ->
                 // Once is enough when every poll fails
-                if (!readFailed) (onLoadError ?: onError)(e.message ?: "Your tasks couldn't be read.")
+                if (!readFailed) (onLoadError ?: onError)(e.asPhrase { it.errors.tasksNotRead })
                 readFailed = true
             }
     }
@@ -199,7 +203,7 @@ class TaskViewModel(
                     timerViewModel.refreshActiveState()
                 }
                 .onFailure { e ->
-                    onError("The timer wasn't started: ${e.message}")
+                    onError(e.reasonIn(ErrorTexts::timerNotStarted))
                 }
             isStarting = false
         }
@@ -220,7 +224,7 @@ class TaskViewModel(
                 timePerTask = withContext(worker) { timeByTask(current, intervals, Clock.System.now()) }
             }
             // Once is enough when every refresh fails
-            .onFailure { e -> if (!timesFailed) (onLoadError ?: onError)(e.message ?: "Failed to load the time of your tasks") }
+            .onFailure { e -> if (!timesFailed) (onLoadError ?: onError)(e.asPhrase { it.errors.taskTimesNotLoaded }) }
         timesFailed = result.isFailure
     }
 
@@ -257,7 +261,7 @@ class TaskViewModel(
     private suspend fun change(transform: (List<Task>) -> List<Task>): Result<Unit> =
         taskRepository.change(transform).map { show(it, taskRepository.changedStamp) }
 
-    private fun report(e: Throwable) = onError(e.message ?: "Your tasks can't be saved.")
+    private fun report(e: Throwable) = onError(e.asPhrase { it.errors.tasksNotSaved })
 
     private companion object {
         val POLL_INTERVAL = 10.seconds

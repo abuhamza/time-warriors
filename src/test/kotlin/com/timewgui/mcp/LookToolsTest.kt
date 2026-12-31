@@ -174,6 +174,18 @@ class LookToolsTest {
     }
 
     @Test
+    fun `a day off without a reason has a name`() {
+        fun dayOff(source: String) = context(
+            preferences = preferences(overtimeSince = "2026-12-22").apply {
+                put(SettingKeys.EXCLUDED_DATE_RANGES, """[{"start":"2026-12-28","end":"2026-12-28","source":"$source"}]""")
+            }
+        ).answer("get_status")["today"]!!.jsonObject.string("day_off")
+
+        assertEquals("Day off", dayOff("MANUAL"))
+        assertEquals("Absence", dayOff("ABSENCE_IO"))
+    }
+
+    @Test
     fun `a day that isn't compared has no target`() {
         val status = context(preferences = preferences(overtimeSince = "2026-12-29")).answer("get_status")
 

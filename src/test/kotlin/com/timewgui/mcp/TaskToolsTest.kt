@@ -10,6 +10,7 @@ import com.timewgui.domain.model.Task
 import com.timewgui.domain.model.TaskStatus
 import com.timewgui.domain.settings.SettingKeys
 import com.timewgui.domain.settings.StoredSettings
+import com.timewgui.domain.text.Phrase
 import com.timewgui.viewmodel.StubTimewCli
 import java.io.File
 import kotlin.test.BeforeTest
@@ -421,7 +422,7 @@ class TaskToolsTest {
 
     @Test
     fun `tasks are stored even if the entries can't be read`() {
-        timew.exportResult = Result.failure(TimewException("Timewarrior is gone."))
+        timew.exportResult = Result.failure(TimewException(Phrase { "Timewarrior is gone." }))
         val added = answer("add_tasks", "tasks" to listOf(mapOf("title" to "Report")))
         assertEquals("Timewarrior is gone.", added.string("time_unavailable"))
         assertEquals(listOf(null, null), added.list("added").single().run { listOf(string("tracked_minutes"), string("running")) })

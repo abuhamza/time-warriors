@@ -1,10 +1,10 @@
 package com.timewgui.ui.components
 
+import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalDate
-import kotlinx.datetime.toJavaLocalDate
-import java.time.format.TextStyle
-import java.util.Locale
+import kotlinx.datetime.isoDayNumber
 import kotlin.time.Duration
+import com.timewgui.domain.text.Texts
 
 /** Compact duration such as "7h 16m", "45m" or "3h". */
 fun formatDurationCompact(duration: Duration): String {
@@ -25,13 +25,15 @@ fun formatSignedDuration(duration: Duration): String {
     return sign + formatDurationCompact(duration.absoluteValue)
 }
 
-/** Day as "Sat 26 Dec", with the year only when it isn't [currentYear]. The app's texts are English, so this is too. */
-fun formatDay(date: LocalDate, currentYear: Int = java.time.LocalDate.now().year): String {
-    val weekday = date.toJavaLocalDate().dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.ENGLISH)
-    val year = if (date.year == currentYear) "" else " ${date.year}"
-    return "$weekday ${formatDayMonth(date)}$year"
-}
+/** Day as "Sat 26 Dec", with the year only when it isn't [currentYear]. */
+fun formatDay(date: LocalDate, texts: Texts, currentYear: Int = java.time.LocalDate.now().year): String =
+    texts.dates.day(date, withYear = date.year != currentYear)
 
 /** Day as "26 Dec". */
-fun formatDayMonth(date: LocalDate): String =
-    "${date.day} ${date.toJavaLocalDate().month.getDisplayName(TextStyle.SHORT, Locale.ENGLISH)}"
+fun formatDayMonth(date: LocalDate, texts: Texts): String = texts.dates.dayMonth(date)
+
+/** Such as "Mon". */
+fun DayOfWeek.shortName(texts: Texts): String = texts.dates.weekdaysShort[isoDayNumber - 1]
+
+/** Such as "Monday". */
+fun DayOfWeek.fullName(texts: Texts): String = texts.dates.weekdays[isoDayNumber - 1]

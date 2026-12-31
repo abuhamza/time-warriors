@@ -1,7 +1,6 @@
 package com.timewgui.ui.screens
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -18,7 +17,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -72,6 +70,7 @@ import com.timewgui.ui.components.rememberToday
 import com.timewgui.ui.components.requestSoon
 import com.timewgui.ui.components.rowButton
 import com.timewgui.ui.components.shownHours
+import com.timewgui.ui.theme.LocalTexts
 import com.timewgui.ui.theme.LocalTimewColors
 import com.timewgui.ui.theme.TimewDimensions
 import com.timewgui.ui.theme.TimewTypography
@@ -91,7 +90,7 @@ import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
 
-private enum class Period(val label: String) { TODAY("Today"), WEEK("This week") }
+private enum class Period { TODAY, WEEK }
 
 @Composable
 fun DashboardScreen(
@@ -107,6 +106,7 @@ fun DashboardScreen(
     modifier: Modifier = Modifier
 ) {
     val colors = LocalTimewColors.current
+    val texts = LocalTexts.current
     val tz = remember { TimeZone.currentSystemDefault() }
     // The figures show minutes, so they only need to change once a minute while the timer runs
     val runningMinutes by remember { derivedStateOf { timerViewModel.elapsedTime.inWholeMinutes } }
@@ -202,7 +202,7 @@ fun DashboardScreen(
                         val nothing = !loaded && (!appState.overtimeEnabled || overtimeViewModel.entries.isEmpty())
                         StaleNotice(
                             Modifier.padding(bottom = 12.dp),
-                            if (nothing) "Your time couldn't be loaded." else "Couldn't refresh. These figures may be out of date."
+                            if (nothing) texts.home.nothingLoaded else texts.common.outdated
                         ) {
                             timerViewModel.refreshActiveState()
                             timelineViewModel.refreshIntervals()
@@ -257,7 +257,7 @@ fun DashboardScreen(
                     options = Period.entries,
                     selected = period,
                     onSelect = { period = it },
-                    label = { it.label },
+                    label = { if (it == Period.TODAY) texts.common.today else texts.common.thisWeek },
                     modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 24.dp, bottom = 10.dp)
                 )
             }
@@ -265,13 +265,13 @@ fun DashboardScreen(
                 item {
                     TableSheet(first = true, last = true) {
                         if (timelineViewModel.loadFailed) {
-                            EmptyState(if (period == Period.TODAY) "Today couldn't be loaded." else "This week couldn't be loaded.")
+                            EmptyState(if (period == Period.TODAY) texts.home.todayNotLoaded else texts.timeline.weekNotLoaded)
                         } else if (timelineViewModel.isLoading) {
-                            if (isSlow) EmptyState("Loading…")
+                            if (isSlow) EmptyState(texts.common.loading)
                         } else {
-                            EmptyState(if (period == Period.TODAY) "Nothing tracked today yet." else "Nothing tracked this week yet.") {
+                            EmptyState(if (period == Period.TODAY) texts.home.nothingToday else texts.home.nothingThisWeek) {
                                 if (!timerViewModel.isRunning) {
-                                    TimewButton("Start timer", onClick = onStartTimer, icon = TimewIcons.PlayArrow)
+                                    TimewButton(texts.common.startTimer, onClick = onStartTimer, icon = TimewIcons.PlayArrow)
                                 }
                             }
                         }
@@ -287,10 +287,10 @@ fun DashboardScreen(
                             val running = row.interval.isRunningIn(row.dayEnd, now)
                             // The part of an earlier day has no button while its interval goes on today
                             if (running || !row.interval.isActive) {
-                                val tags = row.interval.tags.joinToString(", ").ifEmpty { "No tags" }
+                                val tags = row.interval.tags.joinToString(", ").ifEmpty { texts.common.noTags }
                                 TimerToggle(
                                     running = running,
-                                    label = if (running) "Stop $tags" else "Continue $tags",
+                                    label = if (running) texts.home.stopTimerOf(tags) else texts.home.continueTimerOf(tags),
                                     onStart = { onContinueInterval(row.interval) },
                                     onStop = { onStopTimer(row.interval) },
                                     modifier = if (row.interval.start == added) Modifier.focusRequester(addedFocus) else Modifier
@@ -357,6 +357,7 @@ private fun BalanceSection(
     onOpenDay: (LocalDate) -> Unit
 ) {
     val colors = LocalTimewColors.current
+    val texts = LocalTexts.current
     val entry = overtimeViewModel.entries.lastOrNull()
     BoxWithConstraints {
         // In a narrow window today moves below the balance, to the left edge
@@ -374,27 +375,28 @@ private fun BalanceSection(
             )
             Column(Modifier.padding(bottom = 6.dp)) {
                 Text(
-                    "Overtime balance",
+                    texts.home.balance,
                     style = MaterialTheme.typography.titleLarge,
                     color = colors.textPrimary,
                     modifier = Modifier.semantics { heading() }
                 )
-                Text("Since ${formatDay(since)}", style = MaterialTheme.typography.bodyMedium, color = colors.textSecondary)
+                Text(texts.home.since(formatDay(since, texts)), style = MaterialTheme.typography.bodyMedium, color = colors.textSecondary)
             }
             Spacer(Modifier.weight(1f))
             Column(Modifier.padding(bottom = 6.dp), horizontalAlignment = if (wide) Alignment.End else Alignment.Start) {
                 val hasTarget = dailyTarget > Duration.ZERO
+                val tracked = todayTotal?.let(::formatDurationCompact) ?: "–"
                 Text(
-                    text = "Today ${todayTotal?.let(::formatDurationCompact) ?: "–"}" + if (hasTarget) " of ${formatDurationCompact(dailyTarget)}" else "",
+                    text = if (hasTarget) texts.home.todayOf(tracked, formatDurationCompact(dailyTarget)) else texts.home.today(tracked),
                     style = MaterialTheme.typography.titleLarge,
                     color = colors.textPrimary
                 )
                 Text(
                     text = when {
                         todayTotal == null -> ""
-                        !hasTarget -> "No target today, all of it counts"
-                        todayTotal < dailyTarget -> "${formatDurationCompact(dailyTarget - todayTotal)} left, not counted as missing yet"
-                        else -> "Target reached, ${formatSignedDuration(todayTotal - dailyTarget)} counted"
+                        !hasTarget -> texts.home.allCounts
+                        todayTotal < dailyTarget -> texts.home.leftToday(formatDurationCompact(dailyTarget - todayTotal))
+                        else -> texts.home.reachedWith(formatSignedDuration(todayTotal - dailyTarget))
                     },
                     style = MaterialTheme.typography.bodyMedium,
                     color = colors.textSecondary
@@ -415,10 +417,11 @@ private fun BalanceSection(
 
 @Composable
 private fun UnreviewedNotice(days: List<LocalDate>, onReview: () -> Unit) {
-    val text = if (days.size == 1) "${formatDay(days.single())} has no tracked time and counts as missing (hatched)."
-    else "${days.size} workdays have no tracked time and count as missing (hatched)."
+    val texts = LocalTexts.current
+    val text = if (days.size == 1) texts.home.missingDay(formatDay(days.single(), texts))
+    else texts.home.missingDays(days.size)
     Column(Modifier.padding(top = 8.dp)) {
-        Notice(TimewIcons.Warning, LocalTimewColors.current.warning, text) { TimewButton("Review", onClick = onReview) }
+        Notice(TimewIcons.Warning, LocalTimewColors.current.warning, text) { TimewButton(texts.home.reviewDays, onClick = onReview) }
     }
 }
 
@@ -427,6 +430,7 @@ private fun UnreviewedNotice(days: List<LocalDate>, onReview: () -> Unit) {
 @Composable
 private fun TodaySection(total: Duration?, target: Duration?, onSetUpOvertime: () -> Unit) {
     val colors = LocalTimewColors.current
+    val texts = LocalTexts.current
     FlowRow(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(18.dp),
@@ -435,25 +439,25 @@ private fun TodaySection(total: Duration?, target: Duration?, onSetUpOvertime: (
         Text(total?.let(::formatDurationCompact) ?: "–", style = TimewTypography.figure, color = colors.textPrimary)
         Column(Modifier.padding(bottom = 6.dp)) {
             Text(
-                "Today",
+                texts.common.today,
                 style = MaterialTheme.typography.titleLarge,
                 color = colors.textPrimary,
                 modifier = Modifier.semantics { heading() }
             )
             Text(
                 text = when {
-                    target == null -> "No target today"
-                    target <= Duration.ZERO -> "No daily target set"
-                    total == null -> "Target ${formatDurationCompact(target)}"
-                    total < target -> "${formatDurationCompact(target - total)} left of ${formatDurationCompact(target)}"
-                    else -> "Target of ${formatDurationCompact(target)} reached"
+                    target == null -> texts.home.noTargetToday
+                    target <= Duration.ZERO -> texts.home.noDailyTarget
+                    total == null -> texts.home.target(formatDurationCompact(target))
+                    total < target -> texts.home.leftOf(formatDurationCompact(target - total), formatDurationCompact(target))
+                    else -> texts.home.targetReached(formatDurationCompact(target))
                 },
                 style = MaterialTheme.typography.bodyMedium,
                 color = colors.textSecondary
             )
         }
         Spacer(Modifier.weight(1f))
-        TimewButton("Set up overtime balance", onClick = onSetUpOvertime, modifier = Modifier.padding(bottom = 6.dp))
+        TimewButton(texts.home.setUpBalance, onClick = onSetUpOvertime, modifier = Modifier.padding(bottom = 6.dp))
     }
     if (target != null && total != null) TargetBar(total, target, Modifier.padding(top = 12.dp))
 }
@@ -461,12 +465,13 @@ private fun TodaySection(total: Duration?, target: Duration?, onSetUpOvertime: (
 @Composable
 private fun DayRow(row: DashboardRow.Day, onClick: () -> Unit) {
     val colors = LocalTimewColors.current
+    val texts = LocalTexts.current
     Row(
-        modifier = Modifier.fillMaxWidth().rowButton(colors.textOnCardPrimary, "Open in timeline", onClick).padding(horizontal = 16.dp, vertical = 10.dp),
+        modifier = Modifier.fillMaxWidth().rowButton(colors.textOnCardPrimary, texts.common.openInTimeline, onClick).padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(
-            formatDay(row.date, row.date.year),
+            formatDay(row.date, texts, row.date.year),
             style = MaterialTheme.typography.titleMedium,
             color = colors.textOnCardPrimary,
             modifier = Modifier.weight(1f).semantics { heading() }

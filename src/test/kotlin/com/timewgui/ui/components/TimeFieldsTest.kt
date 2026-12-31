@@ -111,6 +111,17 @@ class TimeFieldsTest {
     }
 
     @Test
+    fun `an overlap names the other interval`() {
+        val docs = interval("15T10:00:00", "15T11:00:00")
+        fun startError(other: Interval) = read("10:30", "12:00", others = listOf(other)).startError?.english
+        // The test's time zone is the system's here, as the message shows local times
+        val (start, end) = formatInstantToTime(docs.start) to formatInstantToTime(docs.end!!)
+        assertEquals("Overlaps docs, $start – $end.", startError(docs))
+        assertEquals("Overlaps an untagged interval, $start – $end.", startError(docs.copy(tags = emptyList())))
+        assertEquals("Overlaps docs, $start – now.", startError(docs.copy(end = null)))
+    }
+
+    @Test
     fun `nothing can be added after the start of a running timer`() {
         assertNotNull(read("11:00", "12:00", others = listOf(interval("15T10:00:00", null))).startError)
     }

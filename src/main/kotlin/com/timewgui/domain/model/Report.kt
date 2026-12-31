@@ -10,6 +10,7 @@ import kotlinx.datetime.toLocalDateTime
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
+import com.timewgui.domain.text.Texts
 
 /** What tracked time is measured against. */
 data class TargetRules(
@@ -50,8 +51,8 @@ data class ReportDay(
     val target: Duration,
     val status: DayStatus,
     val isWorkday: Boolean,
-    /** Why it is a day off, null if it isn't. */
-    val dayOff: String? = null
+    /** Null if it isn't a day off. */
+    val dayOff: DayOff? = null
 ) {
     val isMissing get() = status == DayStatus.COUNTED && target > Duration.ZERO && worked == Duration.ZERO
 }
@@ -236,21 +237,37 @@ private fun tagShares(entries: List<ReportEntry>, total: Duration): List<TagShar
     return sorted.zip(percents) { (tag, worked), percent -> TagShare(tag, worked, percent.toInt()) }
 }
 
-private fun TargetRules.dayOff(date: LocalDate): String? =
-    daysOff.find { date in it.start..it.end }?.let { it.label.ifBlank { "Day off" } }
+private fun TargetRules.dayOff(date: LocalDate): DayOff? = daysOff.find { date in it.start..it.end }?.dayOff
 
-/** Why nothing is tracked on a day. [isMissing] if its hours are missing in the balance. */
-data class EmptyDay(val text: String, val isMissing: Boolean)
+/** Why nothing is tracked on a day. */
+sealed interface EmptyDay {
+    /** Whether its hours are missing in the balance. */
+    val isMissing: Boolean get() = false
+
+    data class Off(val dayOff: DayOff) : EmptyDay
+    data object NotAWorkday : EmptyDay
+
+    /** Today, which isn't over. */
+    data object NothingYet : EmptyDay
+    data class Nothing(override val isMissing: Boolean) : EmptyDay
+
+    fun name(texts: Texts): String = when (this) {
+        is Off -> dayOff.name(texts)
+        NotAWorkday -> texts.days.notAWorkday
+        NothingYet -> texts.days.nothingYet
+        is Nothing -> texts.days.nothing
+    }
+}
 
 /** What to say about [date], on which nothing is tracked. Null if it is still to come. */
 fun TargetRules.emptyDay(date: LocalDate, today: LocalDate): EmptyDay? {
     val dayOff = dayOff(date)
     return when {
-        dayOff != null -> EmptyDay(dayOff, false)
+        dayOff != null -> EmptyDay.Off(dayOff)
         date > today -> null
-        date.dayOfWeek !in workdays -> EmptyDay("Not a workday", false)
-        date == today -> EmptyDay("Nothing tracked yet", false)
-        else -> EmptyDay("Nothing tracked", daily > Duration.ZERO && balanceStart != null && date >= balanceStart)
+        date.dayOfWeek !in workdays -> EmptyDay.NotAWorkday
+        date == today -> EmptyDay.NothingYet
+        else -> EmptyDay.Nothing(daily > Duration.ZERO && balanceStart != null && date >= balanceStart)
     }
 }
 
