@@ -363,7 +363,7 @@ private fun DayInput(
     modifier: Modifier = Modifier,
     /** What was done with the last text. */
     done: String? = null,
-    /** Gets the same day as it is written in a newly chosen language. */
+    /** Gets the same day in the usual form, or as a newly chosen language writes it. */
     onRewrite: (String) -> Unit = onChange
 ) {
     val texts = LocalTexts.current
@@ -387,7 +387,7 @@ private fun DayInput(
             error = shownError,
             onLeave = {
                 when (val day = parseDay(text, texts)) {
-                    is Parsed.Valid -> if (text != formatDayInput(day.value, texts)) onChange(formatDayInput(day.value, texts))
+                    is Parsed.Valid -> if (text != formatDayInput(day.value, texts)) onRewrite(formatDayInput(day.value, texts))
                     is Parsed.Invalid -> if (text.isNotBlank()) leaveError = day.reason
                 }
             },
