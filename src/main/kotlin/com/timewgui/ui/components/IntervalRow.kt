@@ -172,8 +172,8 @@ private fun TableRow(
             modifier = Modifier.fillMaxWidth().heightIn(min = 42.dp).padding(horizontal = 16.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            TimeCell(start, if (wide) 84.dp else 56.dp, color)
-            TimeCell(end, if (wide) 84.dp else 56.dp, color)
+            TimeCell(start, timeWidth(if (wide) 84.dp else 56.dp), color)
+            TimeCell(end, timeWidth(if (wide) 84.dp else 56.dp), color)
             Box(Modifier.weight(1f).padding(end = 12.dp)) { what(wide) }
             if (wide) {
                 Text(

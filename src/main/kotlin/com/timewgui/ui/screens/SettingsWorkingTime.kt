@@ -311,6 +311,8 @@ private fun DaysOffForm(
     var last by remember { mutableStateOf("") }
     var label by remember { mutableStateOf("") }
     var errors by remember { mutableStateOf<DaysOffForm?>(null) }
+    // Another language may read a day that this one refused
+    LaunchedEffect(texts) { if (errors != null) errors = parseDaysOff(first, last, label, existing, texts).takeIf { it.range == null } }
 
     fun add() {
         val form = parseDaysOff(first, last, label, existing, texts)
@@ -327,10 +329,10 @@ private fun DaysOffForm(
 
     Column(Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         SettingRow(texts.settings.firstDay) {
-            DayInput(first, { first = it; errors = null }, texts.settings.firstDayName, texts.settings.pickFirstDay, texts.settings.firstDayExample, errors?.firstError, onEnter = { add() }, modifier = Modifier.focusRequester(focus), done = added.takeIf { first.isEmpty() })
+            DayInput(first, { first = it; errors = null }, texts.settings.firstDayName, texts.settings.pickFirstDay, texts.settings.firstDayExample, errors?.firstError, onEnter = { add() }, modifier = Modifier.focusRequester(focus), done = added.takeIf { first.isEmpty() }, onRewrite = { first = it })
         }
         SettingRow(texts.settings.lastDay) {
-            DayInput(last, { last = it; errors = null }, texts.settings.lastDayName, texts.settings.pickLastDay, texts.settings.sameDay, errors?.lastError, onEnter = { add() })
+            DayInput(last, { last = it; errors = null }, texts.settings.lastDayName, texts.settings.pickLastDay, texts.settings.sameDay, errors?.lastError, onEnter = { add() }, onRewrite = { last = it })
         }
         SettingRow(texts.settings.reason) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -360,7 +362,9 @@ private fun DayInput(
     onEnter: () -> Unit,
     modifier: Modifier = Modifier,
     /** What was done with the last text. */
-    done: String? = null
+    done: String? = null,
+    /** Gets the same day as it is written in a newly chosen language. */
+    onRewrite: (String) -> Unit = onChange
 ) {
     val texts = LocalTexts.current
     // Only complains once the user has left the field
@@ -370,7 +374,8 @@ private fun DayInput(
     var writtenIn by remember { mutableStateOf(texts) }
     LaunchedEffect(texts) {
         val rewritten = rewriteDay(text, writtenIn, texts)
-        if (rewritten != text) onChange(rewritten)
+        if (rewritten != text) onRewrite(rewritten)
+        if (parseDay(rewritten, texts) is Parsed.Valid) leaveError = null
         writtenIn = texts
     }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {

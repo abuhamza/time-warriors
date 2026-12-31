@@ -41,8 +41,8 @@ private val DayHint = Phrase { it.input.day }
 private val IsoDay = Regex("""(\d{4})-(\d{1,2})-(\d{1,2})""")
 private val DottedDay = Regex("""(\d{1,2})\.\s*(\d{1,2})\.\s*(\d{4})""")
 private val SlashedDay = Regex("""(\d{1,2})/(\d{1,2})/(\d{4})""")
-/** With or without a weekday, and with the "er" of "1er janvier" and the "de" of "24 de nov. de 2026". */
-private val NamedDay = Regex("""(?:[a-z-]{2,15}[.,]*\s+)?(\d{1,2})(?:\.|er)?\s+(?:de\s+)?([a-z]{3,10})\.?,?\s+(?:de\s+)?(\d{4})""")
+/** With or without a weekday, and with the "er" of "1er janvier", the "º" of "1º de janeiro" and the "de" of "24 de nov. de 2026". */
+private val NamedDay = Regex("""(?:[a-z-]{2,15}[.,]*\s+)?(\d{1,2})(?:\.|er|º)?\s+(?:de\s+)?([a-z]{3,10})\.?,?\s+(?:del?\s+)?(\d{4})""")
 
 private val Accents = Regex("\\p{M}+")
 

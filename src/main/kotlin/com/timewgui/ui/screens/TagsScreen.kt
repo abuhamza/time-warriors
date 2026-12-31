@@ -85,6 +85,7 @@ import com.timewgui.ui.components.rememberMinute
 import com.timewgui.ui.components.rememberIsSlow
 import com.timewgui.ui.components.requestSoon
 import com.timewgui.ui.components.rowButton
+import com.timewgui.ui.components.textWidth
 import com.timewgui.ui.theme.LocalTexts
 import com.timewgui.ui.theme.LocalTimewColors
 import com.timewgui.ui.theme.TimewDimensions
@@ -280,17 +281,25 @@ private fun TagTableRow(
     time: @Composable (Modifier) -> Unit,
     action: @Composable () -> Unit = {}
 ) {
-    val texts = LocalTexts.current.tags
     Row(
         modifier = modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Row(Modifier.width(49.dp), verticalAlignment = Alignment.CenterVertically) { leading() }
         text(Modifier.weight(1f).padding(end = 12.dp))
-        date(Modifier.width(maxOf(124.dp, dayWidth(MaterialTheme.typography.bodyMedium, withYear = true))))
+        date(Modifier.width(dateColumn(124.dp)))
         time(Modifier.width(84.dp))
-        Box(Modifier.width(maxOf(106.dp, buttonWidth(texts.archive) + 12.dp, buttonWidth(texts.unarchive) + 12.dp)), contentAlignment = Alignment.CenterEnd) { action() }
+        Box(Modifier.width(actionColumn()), contentAlignment = Alignment.CenterEnd) { action() }
     }
+}
+
+@Composable
+private fun dateColumn(atLeast: Dp): Dp = maxOf(atLeast, dayWidth(MaterialTheme.typography.bodyMedium, withYear = true))
+
+@Composable
+private fun actionColumn(): Dp {
+    val texts = LocalTexts.current.tags
+    return maxOf(106.dp, buttonWidth(texts.archive) + 12.dp, buttonWidth(texts.unarchive) + 12.dp)
 }
 
 @Composable
@@ -366,7 +375,7 @@ private fun IntervalRow(interval: Interval, modifier: Modifier = Modifier) {
     val colors = LocalTimewColors.current
     val texts = LocalTexts.current
     BoxWithConstraints(modifier.fillMaxWidth()) {
-        val dateWidth: Dp = if (maxWidth < 700.dp) 104.dp else 124.dp
+        val dateWidth = dateColumn(if (maxWidth < 700.dp) 104.dp else 124.dp)
         Row(
             modifier = Modifier.fillMaxWidth().heightIn(min = 32.dp).padding(horizontal = 16.dp, vertical = 2.dp),
             verticalAlignment = Alignment.CenterVertically
@@ -376,12 +385,12 @@ private fun IntervalRow(interval: Interval, modifier: Modifier = Modifier) {
             SingleLine(
                 "${formatInstantToTime(interval.start)} – ${interval.end?.let(::formatInstantToTime) ?: texts.common.now}",
                 colors.textOnCardPrimary,
-                Modifier.width(132.dp),
+                Modifier.width(maxOf(132.dp, textWidth("00:00 – ${texts.common.now}", TimewTypography.monospace) + 8.dp)),
                 TimewTypography.monospace
             )
             SingleLine(interval.annotation.orEmpty(), colors.textOnCardSecondary, Modifier.weight(1f).padding(end = 12.dp))
             DurationCell(formatDurationCompact(interval.duration), Modifier.width(76.dp))
-            Spacer(Modifier.width(106.dp))
+            Spacer(Modifier.width(actionColumn()))
         }
     }
 }

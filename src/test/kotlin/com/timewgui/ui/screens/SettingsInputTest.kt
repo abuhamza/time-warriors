@@ -83,6 +83,7 @@ class SettingsInputTest {
             "24 Nov 2026" to day, "24.11.2026" to day, "2026-11-24" to day, "24 de noviembre de 2026" to day, "24 de nov. de 2026" to day,
             "terça-feira, 24 de novembro de 2026" to day, "1er janvier 2027" to LocalDate(2027, 1, 1), "3 juin 2026" to LocalDate(2026, 6, 3),
             "3 juil. 2026" to LocalDate(2026, 7, 3), "24 aout 2026" to LocalDate(2026, 8, 24), "24 August 2026" to LocalDate(2026, 8, 24),
+            "1º de janeiro de 2027" to LocalDate(2027, 1, 1), "24 de noviembre del 2026" to day,
             "Donnerstag, 24. September 2026" to LocalDate(2026, 9, 24), "2 M\u00e4rz 2026" to LocalDate(2026, 3, 2),
             "2 Ma\u0308rz 2026" to LocalDate(2026, 3, 2), "2 marz 2026" to LocalDate(2026, 3, 2)
         )

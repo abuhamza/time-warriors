@@ -92,7 +92,9 @@ import com.timewgui.ui.components.formatSignedDuration
 import com.timewgui.ui.components.rememberMinute
 import com.timewgui.ui.components.requestSoon
 import com.timewgui.ui.components.rowButton
+import com.timewgui.ui.components.textWidth
 import com.timewgui.ui.components.timeOfDay
+import com.timewgui.ui.components.timeWidth
 import com.timewgui.ui.theme.LocalTexts
 import com.timewgui.ui.theme.LocalTimewColors
 import com.timewgui.ui.theme.TimewDimensions
@@ -114,7 +116,7 @@ import kotlinx.datetime.todayIn
 private val PageMargin = 20.dp
 private val NameColumn = 104.dp // at least
 private val FigureColumn = 84.dp
-private val DifferenceColumn = 96.dp
+private val DifferenceColumn = 96.dp // at least
 
 /** Below this width an entry's note goes under its tags. */
 private val WideEntries = 640.dp
@@ -385,9 +387,12 @@ private fun SpanCard(report: Report, onOpen: (ReportPeriod) -> Unit) {
     val marks = report.spans.map { it.mark }.filter { it > Duration.ZERO }.distinct()
     val withYear = report.period.kind != PeriodKind.YEAR && report.spans.any { it.period.start.year != report.today.year }
     val nameWidth = maxOf(NameColumn, dayWidth(MaterialTheme.typography.bodyMedium, withYear))
+    // A figure that doesn't fit would lose its minutes and look like another one
+    val differenceWidth = maxOf(DifferenceColumn, textWidth(texts.reports.left("23h 59m"), MaterialTheme.typography.bodyMedium) + 8.dp)
     TimewCard(padding = PaddingValues(vertical = 12.dp)) {
         SpanColumns(
             nameWidth = nameWidth,
+            differenceWidth = differenceWidth,
             modifier = Modifier.padding(bottom = 4.dp),
             name = { HeaderText(if (report.period.kind == PeriodKind.YEAR) texts.reports.month else texts.common.day) },
             bar = {
@@ -408,7 +413,7 @@ private fun SpanCard(report: Report, onOpen: (ReportPeriod) -> Unit) {
         )
         report.spans.forEach { span ->
             // So that the focus doesn't move on to a row of another period
-            key(span.period) { SpanRow(span, scale, report, nameWidth, onClick = { onOpen(span.period) }) }
+            key(span.period) { SpanRow(span, scale, report, nameWidth, differenceWidth, onClick = { onOpen(span.period) }) }
         }
     }
 }
@@ -427,7 +432,7 @@ private fun DaySpan.workedBefore(balanceStart: LocalDate?): Duration =
 private val DaySpan.mark: Duration get() = if (period.kind == PeriodKind.DAY) days.single().target else target
 
 @Composable
-private fun SpanRow(span: DaySpan, scale: Duration, report: Report, nameWidth: Dp, onClick: () -> Unit) {
+private fun SpanRow(span: DaySpan, scale: Duration, report: Report, nameWidth: Dp, differenceWidth: Dp, onClick: () -> Unit) {
     val texts = LocalTexts.current
     val currentYear = report.today.year
     val colors = LocalTimewColors.current
@@ -436,6 +441,7 @@ private fun SpanRow(span: DaySpan, scale: Duration, report: Report, nameWidth: D
     val difference = span.difference?.takeIf { span.target > Duration.ZERO || span.worked > Duration.ZERO }
     SpanColumns(
         nameWidth = nameWidth,
+        differenceWidth = differenceWidth,
         modifier = Modifier.rowButton(LocalTimewColors.current.textOnCardPrimary, if (isDay) texts.common.openInTimeline else texts.reports.openMonth, onClick),
         name = {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -473,6 +479,7 @@ private fun SpanRow(span: DaySpan, scale: Duration, report: Report, nameWidth: D
                 },
                 style = if (open != null) MaterialTheme.typography.bodyMedium else TimewTypography.monospace,
                 color = colors.textOnCardSecondary,
+                softWrap = false,
                 maxLines = 1
             )
         }
@@ -482,6 +489,7 @@ private fun SpanRow(span: DaySpan, scale: Duration, report: Report, nameWidth: D
 @Composable
 private fun SpanColumns(
     nameWidth: Dp,
+    differenceWidth: Dp,
     name: @Composable () -> Unit,
     bar: @Composable () -> Unit,
     worked: @Composable () -> Unit,
@@ -495,7 +503,7 @@ private fun SpanColumns(
         Box(Modifier.width(nameWidth)) { name() }
         Box(Modifier.weight(1f)) { bar() }
         Box(Modifier.width(FigureColumn), contentAlignment = Alignment.CenterEnd) { worked() }
-        Box(Modifier.width(DifferenceColumn), contentAlignment = Alignment.CenterEnd) { difference() }
+        Box(Modifier.width(differenceWidth), contentAlignment = Alignment.CenterEnd) { difference() }
     }
 }
 
@@ -682,7 +690,7 @@ private fun OneLine(text: String, color: Color, modifier: Modifier = Modifier) {
 
 @Composable
 private fun TimeText(text: String) {
-    Text(text, style = TimewTypography.monospace, color = LocalTimewColors.current.textOnCardPrimary, maxLines = 1, modifier = Modifier.width(58.dp))
+    Text(text, style = TimewTypography.monospace, color = LocalTimewColors.current.textOnCardPrimary, maxLines = 1, modifier = Modifier.width(timeWidth(58.dp)))
 }
 
 @Composable

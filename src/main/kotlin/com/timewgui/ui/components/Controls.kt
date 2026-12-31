@@ -80,9 +80,12 @@ import androidx.compose.ui.window.PopupPositionProvider
 import com.timewgui.ui.theme.LocalTexts
 import com.timewgui.ui.theme.LocalTimewColors
 import com.timewgui.ui.theme.TimewDimensions
+import com.timewgui.ui.theme.TimewTypography
 import kotlinx.coroutines.delay
+import kotlinx.datetime.DatePeriod
 import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalDate
+import kotlinx.datetime.plus
 
 private val ControlShape = RoundedCornerShape(TimewDimensions.borderRadiusControl)
 
@@ -209,12 +212,24 @@ fun textWidth(text: String, style: TextStyle): Dp {
 @Composable
 fun buttonWidth(text: String): Dp = textWidth(text, MaterialTheme.typography.labelLarge) + ButtonPadding * 2
 
-/** The room any day needs as [formatDay] writes it. */
+/** The room any day needs as [formatDay] writes it, with a gap after it. */
 @Composable
 fun dayWidth(style: TextStyle, withYear: Boolean): Dp {
-    val long = LocalDate(2025, 12, 31) // A Wednesday in December is among the longest days in every language
-    return textWidth(formatDay(long, LocalTexts.current, if (withYear) 0 else long.year), style) + 8.dp
+    val texts = LocalTexts.current
+    val density = LocalDensity.current
+    val measurer = rememberTextMeasurer(cacheSize = 0)
+    // Which day is the longest depends on the language. Measured once, as every row of a table asks
+    return DayWidths.getOrPut(listOf(texts, style, withYear, density)) {
+        val days = (0..364).joinToString("\n") { formatDay(LocalDate(2025, 1, 1).plus(DatePeriod(days = it)), texts, if (withYear) 0 else 2025) }
+        with(density) { measurer.measure(days, style, softWrap = false).size.width.toDp() } + 8.dp
+    }
 }
+
+private val DayWidths = mutableMapOf<List<Any>, Dp>()
+
+/** The room for a time of day, or for the word for "now" in its place, with a gap after it. */
+@Composable
+fun timeWidth(atLeast: Dp): Dp = maxOf(atLeast, textWidth(LocalTexts.current.common.now, TimewTypography.monospace) + 8.dp)
 
 /** An icon-only button. [label] is its tooltip and its name for screen readers. */
 @OptIn(ExperimentalFoundationApi::class)
