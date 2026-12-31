@@ -19,6 +19,7 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -174,6 +175,14 @@ internal fun <T> SavedField(
     val texts = LocalTexts.current
     var text by remember(value) { mutableStateOf(format(value)) }
     var error by remember(value) { mutableStateOf<Phrase?>(null) }
+
+    // A change of language only rewrites what the app has written, not what is being typed
+    val shown = format(value)
+    var lastShown by remember(value) { mutableStateOf(shown) }
+    LaunchedEffect(shown) {
+        if (text == lastShown) text = shown
+        lastShown = shown
+    }
 
     fun set(new: T) {
         text = format(new)

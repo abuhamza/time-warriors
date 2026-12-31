@@ -87,6 +87,25 @@ class McpServerTest {
     }
 
     @Test
+    fun `AI apps are answered in English whatever language the app is in`() = test {
+        fun answers(language: String?) = runBlocking {
+            val preferences = testPreferences()
+            if (language != null) preferences.put("language", language)
+            val context = testContext(home, settings = StoredSettings { preferences })
+            val client = testClient(context) {
+                probe(context) { throw TimewException(Phrase { it.errors.intervalGone }) }
+            }
+            val status = client.callTool("get_status", emptyMap()).text
+            val failure = client.callTool("probe", emptyMap()).text
+            preferences.putBoolean(SettingKeys.AI_ACCESS, false)
+            // The time of the answer may differ
+            listOf(status.replace(Regex("\\d{2}:\\d{2}"), ""), failure, client.callTool("get_status", emptyMap()).text)
+        }
+        assertEquals(answers(null), answers("fr"))
+        assertContains(answers("fr")[1], "This interval was changed or removed in the meantime.")
+    }
+
+    @Test
     fun `unreadable settings count as off`() = test {
         val notFetched = mockk<Preferences> {
             every { sync() } throws BackingStoreException("locked")

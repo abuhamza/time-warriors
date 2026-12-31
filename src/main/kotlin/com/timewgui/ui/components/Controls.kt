@@ -414,6 +414,8 @@ fun ScreenHeader(title: String, modifier: Modifier = Modifier, actions: @Composa
 fun TimewCard(
     modifier: Modifier = Modifier,
     title: String? = null,
+    /** Before the title. */
+    icon: ImageVector? = null,
     padding: PaddingValues = PaddingValues(16.dp),
     content: @Composable ColumnScope.() -> Unit,
 ) {
@@ -426,12 +428,19 @@ fun TimewCard(
             .padding(padding),
     ) {
         if (title != null) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleMedium,
-                color = colors.textOnCardPrimary,
-                modifier = Modifier.padding(bottom = 12.dp).semantics { heading() },
-            )
+            Row(
+                modifier = Modifier.padding(bottom = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (icon != null) Icon(icon, contentDescription = null, tint = colors.textOnCardPrimary, modifier = Modifier.size(18.dp))
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = colors.textOnCardPrimary,
+                    modifier = Modifier.semantics { heading() },
+                )
+            }
         }
         content()
     }

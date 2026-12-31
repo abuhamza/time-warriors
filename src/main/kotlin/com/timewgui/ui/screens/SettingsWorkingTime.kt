@@ -367,6 +367,12 @@ private fun DayInput(
     var leaveError by remember { mutableStateOf<Phrase?>(null) }
     val shownError = (error ?: leaveError)?.say(texts)
     val parsed = parseDay(text, texts) as? Parsed.Valid
+    var writtenIn by remember { mutableStateOf(texts) }
+    LaunchedEffect(texts) {
+        val rewritten = rewriteDay(text, writtenIn, texts)
+        if (rewritten != text) onChange(rewritten)
+        writtenIn = texts
+    }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
         CompactField(
             value = text,

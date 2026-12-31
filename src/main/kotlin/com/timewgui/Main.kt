@@ -1,8 +1,6 @@
 package com.timewgui
 
-import com.timewgui.domain.text.English
 import com.timewgui.domain.text.Phrase
-import com.timewgui.domain.text.Texts
 import com.timewgui.ui.components.AboutDialog
 import com.timewgui.ui.components.focusRing
 import androidx.compose.material3.SnackbarVisuals
@@ -131,7 +129,7 @@ fun main(args: Array<String>) {
             if (state.isDarkTheme == null) state.systemIsDark = runBlocking { readSystemIsDark(limit = 300.milliseconds) }
         }
     }
-    val texts: Texts = English
+    val texts = appState.language.texts
     val showLoadError = { text: Phrase -> appState.showError(text, answersAction = false) }
     val timerViewModel = remember {
         TimerViewModel(appState.timewCli, showLoadError) { appState.showError(it) }

@@ -70,6 +70,7 @@ import com.timewgui.ui.components.rememberToday
 import com.timewgui.ui.components.requestSoon
 import com.timewgui.ui.components.rowButton
 import com.timewgui.ui.components.shownHours
+import com.timewgui.ui.navigation.Screen
 import com.timewgui.ui.theme.LocalTexts
 import com.timewgui.ui.theme.LocalTimewColors
 import com.timewgui.ui.theme.TimewDimensions
@@ -210,6 +211,7 @@ fun DashboardScreen(
                         }
                     }
                     UnreadableTasksNotice(taskViewModel, Modifier.padding(bottom = 12.dp))
+                    if (appState.showLanguageNote) LanguageNote(appState, Modifier.padding(bottom = 12.dp))
                     if (appState.overtimeEnabled) {
                         BalanceSection(
                             overtimeViewModel = overtimeViewModel,
@@ -413,6 +415,20 @@ private fun BalanceSection(
         onDayClick = onOpenDay,
         modifier = Modifier.padding(top = 12.dp)
     )
+}
+
+@Composable
+private fun LanguageNote(appState: AppState, modifier: Modifier) {
+    val texts = LocalTexts.current
+    Column(modifier) {
+        Notice(TimewIcons.Globe, LocalTimewColors.current.textSecondary, texts.language.note) {
+            TimewButton(texts.language.openSettings, onClick = {
+                appState.dismissLanguageNote()
+                appState.navigateTo(Screen.SETTINGS)
+            })
+            TimewButton(texts.common.dismiss, onClick = appState::dismissLanguageNote)
+        }
+    }
 }
 
 @Composable

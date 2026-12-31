@@ -66,6 +66,52 @@ A local desktop app that combines three things:
 
 **Terminology:** use Timewarrior's words: interval, tag, annotation. App-specific terms: overtime balance, target hours, workday, excluded dates, unreviewed days, task. A task is *planned* for the day on whose list it is, and *due* on the day by which it must be done.
 
+**Languages:** English, French, German, Spanish and Brazilian Portuguese. The words below are binding, one word for one thing on all screens. The app addresses people as "vous", "du", "tú" and "você". Names stay as they are: TimewGUI, TimeTrackAI, Tide, African Savanna, Granite, Timewarrior, `timew`, absence.io. The AI access server (`mcp/`), `timew`'s output and the README are English only.
+
+| English | French | German | Spanish | Portuguese (Brazil) |
+|---|---|---|---|---|
+| interval | intervalle | Intervall | intervalo | intervalo |
+| tag | étiquette | Schlagwort | etiqueta | tag |
+| annotation | annotation | Anmerkung | anotación | anotação |
+| note (what the app calls an annotation) | note | Notiz | nota | nota |
+| entry (in reports and AI access) | entrée | Eintrag | entrada | registro |
+| timer | chronomètre | Timer | cronómetro | cronômetro |
+| to track, tracked | enregistrer, enregistré | erfassen, erfasst | registrar, registrado | registrar, registrado |
+| untracked | non enregistré | nicht erfasst | sin registrar | não registrado |
+| running (timer) | en cours | läuft | en marcha | em execução |
+| idle, away from the computer | inactif | inaktiv | inactivo | inativo |
+| overtime balance | solde d'heures | Stundensaldo | saldo de horas | saldo de horas |
+| overtime | heures supplémentaires | Überstunden | horas extra | horas extras |
+| target hours, target | heures à effectuer | Sollstunden, Soll | horas requeridas | carga horária |
+| daily target, weekly target | heures à effectuer par jour, par semaine | Tagessoll, Wochensoll | horas requeridas al día, a la semana | carga horária diária, semanal |
+| missing (hours) | manquant | fehlend | que faltan | que faltam |
+| difference | écart | Differenz | diferencia | diferença |
+| workday | jour ouvré | Arbeitstag | día laborable | dia de trabalho |
+| day off | jour de congé | freier Tag | día libre | dia de folga |
+| days off (the list) | congés et absences | Freie Tage und Abwesenheiten | días libres y ausencias | folgas e ausências |
+| absence | absence | Abwesenheit | ausencia | ausência |
+| vacation | vacances | Urlaub | vacaciones | férias |
+| task | tâche | Aufgabe | tarea | tarefa |
+| planned | prévu | geplant | planificado | planejado |
+| due | échéance | fällig | vence, fecha límite | prazo |
+| overdue | en retard | überfällig | atrasada | atrasada |
+| repeating | récurrent | wiederkehrend | recurrente | recorrente |
+| to do, in progress, done, archived | à faire, en cours, terminé, archivé | offen, in Arbeit, erledigt, archiviert | pendiente, en curso, hecha, archivada | a fazer, em andamento, concluída, arquivada |
+| to archive, to unarchive | archiver, désarchiver | archivieren, wiederherstellen | archivar, desarchivar | arquivar, desarquivar |
+| to split | diviser | teilen | dividir | dividir |
+| to fill (a gap) | combler | füllen | rellenar | preencher |
+| to dismiss | ignorer | ausblenden | descartar | dispensar |
+| to review | vérifier | prüfen | revisar | revisar |
+| to sync | synchroniser | synchronisieren | sincronizar | sincronizar |
+| Home | Accueil | Startseite | Inicio | Início |
+| Timeline | Chronologie | Zeitachse | Cronología | Linha do tempo |
+| Reports | Rapports | Berichte | Informes | Relatórios |
+| Settings | Paramètres | Einstellungen | Ajustes | Configurações |
+
+- The overtime balance can be negative, so its name doesn't say "overtime". It is not the difference to the weekly target, which only counts in reports: keep the two apart.
+- Target hours are not "Kernstunden", the time in which everyone has to be present.
+- Days off include public holidays and sick days, so the name of the list covers both.
+
 **Undecided:** AI inside the app. It was removed in December 2026 because it relied on a private backend, and is planned to return, using the user's own AI or a publicly available one. No design or date is set.
 
 ## Brand Commitments

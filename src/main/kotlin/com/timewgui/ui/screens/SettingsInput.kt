@@ -1,12 +1,15 @@
 package com.timewgui.ui.screens
 
 import com.timewgui.domain.model.ExcludedDateRange
+import com.timewgui.domain.text.English
+import com.timewgui.domain.text.Language
 import com.timewgui.domain.text.Phrase
 import com.timewgui.domain.text.Texts
 import com.timewgui.ui.components.formatDay
 import kotlinx.datetime.DatePeriod
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.plus
+import java.text.Normalizer
 
 /** What a text field holds: a value that can be saved, or the reason why it can't. */
 internal sealed interface Parsed<out T> {
@@ -35,25 +38,56 @@ internal fun parseIdleMinutes(text: String): Parsed<Int> =
 internal fun formatDayInput(date: LocalDate, texts: Texts): String = texts.dates.day(date, withYear = true)
 
 private val DayHint = Phrase { it.input.day }
-private val Months = listOf("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec")
 private val IsoDay = Regex("""(\d{4})-(\d{1,2})-(\d{1,2})""")
 private val DottedDay = Regex("""(\d{1,2})\.\s*(\d{1,2})\.\s*(\d{4})""")
-private val NamedDay = Regex("""(?:[a-z]{3,9},?\s+)?(\d{1,2})\.?\s+([a-z]{3,9})\.?,?\s+(\d{4})""")
+private val SlashedDay = Regex("""(\d{1,2})/(\d{1,2})/(\d{4})""")
+/** With or without a weekday, and with the "er" of "1er janvier" and the "de" of "24 de nov. de 2026". */
+private val NamedDay = Regex("""(?:[a-z-]{2,15}[.,]*\s+)?(\d{1,2})(?:\.|er)?\s+(?:de\s+)?([a-z]{3,10})\.?,?\s+(?:de\s+)?(\d{4})""")
 
-/** Reads "24 Nov 2026" with or without weekday, "24.11.2026" and "2026-11-24". With slashes the order would be unclear. */
+private val Accents = Regex("\\p{M}+")
+
+private fun String.simplified(): String = Normalizer.normalize(trim().lowercase(), Normalizer.Form.NFD).replace(Accents, "")
+
+/** The month's number under each name that a language of the app has for it, in full or shortened. */
+private val MonthNames: Map<String, Int> by lazy {
+    Language.entries.map { it.texts.dates }.flatMap { listOf(it.months, it.monthsShort) }
+        .flatMap { names -> names.mapIndexed { i, name -> name.simplified().removeSuffix(".") to i + 1 } }
+        .toMap()
+}
+
+/**
+ * The number of the month with this [name] in any language of the app, with or without accents. Its beginning is enough
+ * if at least three letters long and clear: "sept" is, "jui" could be juin or juillet.
+ */
+internal fun monthOf(name: String): Int? {
+    val simple = name.simplified().removeSuffix(".")
+    return MonthNames[simple]
+        ?: MonthNames.filterKeys { simple.length >= 3 && it.startsWith(simple) }.values.distinct().singleOrNull()
+}
+
+/**
+ * Reads "24 Nov 2026" with or without weekday and with the month names of all languages, "24.11.2026" and "2026-11-24".
+ * With slashes the day comes first, except in English, where the order would be unclear.
+ */
 internal fun parseDay(text: String, texts: Texts): Parsed<LocalDate> {
-    val input = text.trim().lowercase()
+    val input = text.simplified()
     val (year, month, day) = IsoDay.matchEntire(input)?.destructured?.let { (y, m, d) -> Triple(y, m.toInt(), d) }
         ?: DottedDay.matchEntire(input)?.destructured?.let { (d, m, y) -> Triple(y, m.toInt(), d) }
-        ?: NamedDay.matchEntire(input)?.destructured?.let { (d, name, y) -> Triple(y, Months.indexOf(name.take(3)) + 1, d) }
+        ?: SlashedDay.takeIf { texts !== English }?.matchEntire(input)?.destructured?.let { (d, m, y) -> Triple(y, m.toInt(), d) }
+        ?: NamedDay.matchEntire(input)?.destructured?.let { (d, name, y) -> monthOf(name)?.let { Triple(y, it, d) } }
         ?: return Parsed.Invalid(DayHint)
     val date = runCatching { LocalDate(year.toInt(), month, day.toInt()) }.getOrNull()
     return when {
-        month == 0 -> Parsed.Invalid(DayHint)
         date == null -> Parsed.Invalid(Phrase { it.input.noSuchDay })
         date.year !in 2000..2099 -> Parsed.Invalid(Phrase { it.input.yearRange })
         else -> Parsed.Valid(date)
     }
+}
+
+/** [text] as the app writes that day in the language [new], if it is exactly what it wrote in [old]. Otherwise it stays. */
+internal fun rewriteDay(text: String, old: Texts, new: Texts): String {
+    val day = (parseDay(text, old) as? Parsed.Valid)?.value
+    return if (day != null && text == formatDayInput(day, old)) formatDayInput(day, new) else text
 }
 
 internal fun parseStartDate(text: String, texts: Texts, today: LocalDate): Parsed<LocalDate> {

@@ -2,9 +2,13 @@ package com.timewgui.ui.screens
 
 import com.timewgui.domain.model.ExcludedDateRange
 import com.timewgui.domain.text.English
+import com.timewgui.domain.text.French
+import com.timewgui.domain.text.Language
 import com.timewgui.ui.components.calendarWeeks
+import kotlinx.datetime.DatePeriod
 import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalDate
+import kotlinx.datetime.plus
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -21,6 +25,7 @@ class SettingsInputTest {
     fun `whole hours are shown without a decimal part`() {
         assertEquals("8", formatHoursInput(8.0, English))
         assertEquals("38.5", formatHoursInput(38.5, English))
+        (Language.entries - Language.ENGLISH).forEach { assertEquals("38,5", formatHoursInput(38.5, it.texts), it.name) }
     }
 
     @Test
@@ -60,6 +65,56 @@ class SettingsInputTest {
         }
         listOf("31 Feb 2026", "2026-13-01", "0.1.2026").forEach { assertEquals("This day doesn\u2019t exist.", reason(parseDay(it, English)), it) }
         listOf("24.11.1026", "24.11.2126").forEach { assertEquals("Enter a day between 2000 and 2099.", reason(parseDay(it, English)), it) }
+    }
+
+    @Test
+    fun `a day that the app wrote is read back in every language`() {
+        val year = generateSequence(LocalDate(2026, 1, 1)) { it.plus(DatePeriod(days = 1)) }.takeWhile { it.year == 2026 }.toList()
+        assertEquals(365, year.size)
+        for (writer in Language.entries) for (reader in Language.entries) for (written in year) {
+            val text = formatDayInput(written, writer.texts)
+            assertEquals(Parsed.Valid(written), parseDay(text, reader.texts), "$text in $reader")
+        }
+    }
+
+    @Test
+    fun `days can be typed with the month names of every language`() {
+        val typed = mapOf(
+            "24 Nov 2026" to day, "24.11.2026" to day, "2026-11-24" to day, "24 de noviembre de 2026" to day, "24 de nov. de 2026" to day,
+            "terça-feira, 24 de novembro de 2026" to day, "1er janvier 2027" to LocalDate(2027, 1, 1), "3 juin 2026" to LocalDate(2026, 6, 3),
+            "3 juil. 2026" to LocalDate(2026, 7, 3), "24 aout 2026" to LocalDate(2026, 8, 24), "24 August 2026" to LocalDate(2026, 8, 24),
+            "Donnerstag, 24. September 2026" to LocalDate(2026, 9, 24), "2 M\u00e4rz 2026" to LocalDate(2026, 3, 2),
+            "2 Ma\u0308rz 2026" to LocalDate(2026, 3, 2), "2 marz 2026" to LocalDate(2026, 3, 2)
+        )
+        for (language in Language.entries) for ((text, expected) in typed) {
+            assertEquals(Parsed.Valid(expected), parseDay(text, language.texts), "$text in $language")
+        }
+        for (language in Language.entries) listOf("3 jui 2026", "24 Xyz 2026", "3 ju 2026", "3 novel 2026").forEach {
+            assertEquals("Write the day like 24 Nov 2026 or 24.11.2026.", reason(parseDay(it, language.texts)), "$it in $language")
+        }
+    }
+
+    @Test
+    fun `slashes are only read where the day always comes first`() {
+        for (language in Language.entries - Language.ENGLISH) {
+            assertEquals(Parsed.Valid(day), parseDay("24/11/2026", language.texts), language.name)
+            assertIs<Parsed.Invalid>(parseDay("11/24/2026", language.texts), language.name)
+        }
+        listOf("24/11/2026", "11/24/2026").forEach { assertIs<Parsed.Invalid>(parseDay(it, English), it) }
+    }
+
+    @Test
+    fun `no month name means another month in another language`() {
+        for (language in Language.entries) {
+            val dates = language.texts.dates
+            for (names in listOf(dates.months, dates.monthsShort)) names.forEachIndexed { i, name -> assertEquals(i + 1, monthOf(name), "$name in $language") }
+        }
+    }
+
+    @Test
+    fun `a change of language rewrites only days that the app wrote`() {
+        assertEquals("mar. 24 nov. 2026", rewriteDay("Tue 24 Nov 2026", English, French))
+        listOf("24 Nov 2026", "Tue 24 Nov 20", "abc", "").forEach { assertEquals(it, rewriteDay(it, English, French)) }
     }
 
     @Test

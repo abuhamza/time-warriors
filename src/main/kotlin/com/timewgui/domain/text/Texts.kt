@@ -25,6 +25,7 @@ interface Texts {
     val tags: TagTexts
     val tasks: TaskTexts
     val settings: SettingsTexts
+    val language: LanguageTexts
     val input: InputTexts
     val aiSetup: AiSetupTexts
     val about: AboutTexts
@@ -147,6 +148,10 @@ interface ErrorTexts {
     val wouldHideTimer: String
     val answerUnreadable: String
     val refused: String
+
+    /** The same, followed by what `timew` said. */
+    fun refusedWith(output: String): String
+
     val dataInUse: String
     fun lockUnusable(file: String): String
     fun tasksUnreadable(file: String): String
@@ -774,6 +779,27 @@ interface SettingsTexts {
     val savedHereLater: String
     val chooseFolder: String
     val defaultFolder: String
+}
+
+/** The choice of the language. */
+interface LanguageTexts {
+    /** Title of the card, beside a globe. */
+    val title: String
+
+    /** Follows the system. [language] is the name the system's language has for itself. */
+    fun system(language: String): String
+
+    /** Button that opens a prepared report on GitHub. */
+    val report: String
+
+    /** Above the address that the button would have opened. */
+    val noBrowser: String
+
+    /** Once on the home screen, after an update that brought the user's language. */
+    val note: String
+
+    /** Button beside the note. */
+    val openSettings: String
 }
 
 /** What is wrong with a typed text. The first ones can be followed by [stays] or [defaultStays]. */
