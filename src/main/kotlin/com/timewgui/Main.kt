@@ -1,5 +1,6 @@
 package com.timewgui
 
+import com.timewgui.domain.text.English
 import com.timewgui.ui.components.AboutDialog
 import com.timewgui.ui.components.focusRing
 import androidx.compose.ui.focus.focusProperties
@@ -249,7 +250,7 @@ fun main(args: Array<String>) {
                 position = WindowPosition.Aligned(Alignment.Center)
             )
         ) {
-            TimewGuiTheme(appState.theme, darkTheme = appState.isDark) {
+            TimewGuiTheme(appState.theme, darkTheme = appState.isDark, texts = English) {
                 IdleDialog(
                     idleDurationMinutes = idleViewModel.idleDurationMinutes,
                     onKeepTracking = { idleViewModel.keepTracking() },
@@ -335,7 +336,7 @@ fun main(args: Array<String>) {
         icon = appIcon,
         state = windowState
     ) {
-        TimewGuiTheme(appState.theme, darkTheme = appState.isDark) {
+        TimewGuiTheme(appState.theme, darkTheme = appState.isDark, texts = English) {
             val snackbarHostState = remember { SnackbarHostState() }
             val tagPalette = LocalTimewColors.current.tagColors
             SideEffect { tagViewModel.usePalette(tagPalette) }

@@ -7,6 +7,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.timewgui.domain.text.Texts
 
 /** Layout and dimension constants. */
 object TimewDimensions {
@@ -27,13 +28,18 @@ object TimewDimensions {
 fun TimewGuiTheme(
     theme: AppTheme = AppTheme.DEFAULT,
     darkTheme: Boolean,
+    texts: Texts,
     content: @Composable () -> Unit,
 ) {
     val timewColors = theme.colors(darkTheme)
     val colorScheme = remember(timewColors) { timewColors.toColorScheme() }
 
     // The content color also tints hovered and pressed controls, by default with black
-    CompositionLocalProvider(LocalTimewColors provides timewColors, LocalContentColor provides timewColors.textPrimary) {
+    CompositionLocalProvider(
+        LocalTimewColors provides timewColors,
+        LocalContentColor provides timewColors.textPrimary,
+        LocalTexts provides texts,
+    ) {
         MaterialTheme(
             colorScheme = colorScheme,
             typography = DefaultTypography,

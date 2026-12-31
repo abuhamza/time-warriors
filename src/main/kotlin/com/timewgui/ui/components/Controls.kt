@@ -74,6 +74,7 @@ import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupPositionProvider
+import com.timewgui.ui.theme.LocalTexts
 import com.timewgui.ui.theme.LocalTimewColors
 import com.timewgui.ui.theme.TimewDimensions
 import kotlinx.coroutines.delay
@@ -359,6 +360,7 @@ private fun Segment(text: String, selected: Boolean, onClick: () -> Unit) {
 @Composable
 fun DayToggle(day: DayOfWeek, checked: Boolean, onChange: (Boolean) -> Unit) {
     val colors = LocalTimewColors.current
+    val texts = LocalTexts.current
     val shape = RoundedCornerShape(TimewDimensions.borderRadiusControl)
     val interactionSource = remember { MutableInteractionSource() }
     val focused by interactionSource.collectIsFocusedAsState()
@@ -377,13 +379,13 @@ fun DayToggle(day: DayOfWeek, checked: Boolean, onChange: (Boolean) -> Unit) {
                 indication = LocalIndication.current,
                 onValueChange = onChange
             )
-            .semantics { contentDescription = day.name.lowercase().replaceFirstChar(Char::uppercase) }
+            .semantics { contentDescription = day.fullName(texts) }
             .heightIn(min = TimewDimensions.controlHeight)
             // All seven fit in a row in the smallest window and in a dialog
             .width(52.dp)
     ) {
         if (checked) Icon(TimewIcons.Check, contentDescription = null, tint = content, modifier = Modifier.size(14.dp))
-        Text(day.shortName, style = MaterialTheme.typography.labelLarge, color = content)
+        Text(day.shortName(texts), style = MaterialTheme.typography.labelLarge, color = content)
     }
 }
 
