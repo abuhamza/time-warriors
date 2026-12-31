@@ -198,7 +198,7 @@ components:
 
 TimewGUI shows hours that people have to trust and hand in. The figure comes first, next to it what it is made of, and below it the entries it is the sum of. Anything doubtful, such as a workday without tracked time, is named on the same screen instead of being hidden in the total.
 
-The app is dense and quiet: flat areas, small text, tables, few colors with fixed jobs. Two themes change the colors and nothing else, except that African Savanna adds a drawn landscape to the home screen. Tide, the default, takes its colors from tide tables and nautical charts. African Savanna uses warm earth tones. Each has a light and a dark palette.
+The app is dense and quiet: flat areas, small text, tables, few colors with fixed jobs. Three themes change the colors and nothing else, except that African Savanna adds a drawn landscape to the home screen. Tide, the default, takes its colors from tide tables and nautical charts. African Savanna is acacia green with burnt orange. Granite is neutral gray with one blue, for everyone who wants no tint. Each has a light and a dark palette.
 
 This is a native desktop app (Kotlin, Compose Multiplatform). All sizes here are `dp`, and `sp` for text; there is no CSS. The values live in `src/main/kotlin/com/timewgui/ui/theme/` (`Color.kt`, `Typography.kt`, `Theme.kt`). Token names in this file are the Kotlin names. The frontmatter holds Tide light.
 
@@ -211,20 +211,20 @@ This is a native desktop app (Kotlin, Compose Multiplatform). All sizes here are
 
 ## Colors
 
-Tide is pale water, deep sea blue and one chart magenta. African Savanna is dry grass, bark brown and burnt orange, with acacia green for tracked hours. Screens read colors from `LocalTimewColors.current`, never as fixed values, so that they work in all four palettes.
+Tide is pale water, deep sea blue and one chart magenta. African Savanna is acacia green on a pale, dry ground; burnt orange is only for what acts or needs attention, and brown is left out. Granite is neutral gray, with blue for actions and amber for warnings; in light mode its sidebar is light too. Screens read colors from `LocalTimewColors.current`, never as fixed values, so that they work in every palette.
 
 ### Primary
-- **accent** (Tide: chart magenta, Savanna: orange): fill of the primary action, and the dot on the balance curve. Text on it is `onAccent`. As text or icon use `accentText`, on cards `accentOnCard`; in Savanna these differ from the fill, so that they stand out enough on every ground.
+- **accent** (Tide: chart magenta, Savanna: burnt orange, Granite: blue): fill of the primary action, and the dot on the balance curve. Text on it is `onAccent`. As text or icon use `accentText`, on cards `accentOnCard`; in Savanna and Granite these differ from the fill, so that they stand out enough on every ground.
 
 ### Secondary
-- **selected** (Tide light: deep sea, Savanna light: dark brown, dark palettes: the light text color): fill of what is chosen or switched on: segments, workdays, switches, the picked day, the highlighted suggestion. Text on it is `onSelected`.
+- **selected** (Tide light: deep sea, Savanna light: acacia green, Granite light: graphite, dark palettes: the light text color): fill of what is chosen or switched on: segments, workdays, switches, the picked day, the highlighted suggestion. Text on it is `onSelected`.
 
 ### Tertiary
-- **balanceAbove / balanceBelow / balanceLine**: the overtime curve above zero, below zero, and its line. Report bars also use `balanceAbove`, the target bar `balanceLine`. In the light palettes the two fills are pale on the ground, so the line has to carry the shape.
+- **balanceAbove / balanceBelow / balanceLine**: the overtime curve above zero, below zero, and its line. Dark sand would turn into a large brown area, so in the dark palettes time below zero is plum in Savanna and olive gold in Granite. Report bars also use `balanceAbove`, the target bar `balanceLine`. In the light palettes the two fills are pale on the ground, so the line has to carry the shape.
 - **tagColors**: eight fills for tags, with `onTag` for text on them. A tag keeps its slot number; the theme decides the color of the slot.
 
 ### State
-- **warning**: missing time and overdue tasks. It has the hue of `accent`; the warning icon, hatching or wording tells them apart.
+- **warning**: missing time and overdue tasks. In Tide and Savanna it has the hue of `accent`; the warning icon, hatching or wording tells them apart. In Granite it is amber.
 - **destructive**: fill of deleting actions (text: `onDestructive`), and the color of error text.
 - **success / successOnCard**: timer running, task done, export saved.
 
@@ -240,50 +240,50 @@ Tide is pale water, deep sea blue and one chart magenta. African Savanna is dry 
 
 ### All palettes
 
-| Token | Tide light | Tide dark | Savanna light | Savanna dark |
-|---|---|---|---|---|
-| bgPrimary | #E3F1F5 | #08222B | #F4EBDD | #201813 |
-| bgSecondary | #F4FAFC | #174150 | #FCF8F2 | #413429 |
-| bgTertiary | #C9E0E7 | #1B4654 | #E5D5BF | #4A3A2F |
-| border | #9DC1CC | #3B6D7D | #C9B197 | #725D4C |
-| textPrimary | #0B2E3A | #E3F1F5 | #33241B | #EFE7DB |
-| textSecondary | #2E5564 | #A8CBD6 | #604C3F | #CCBCAB |
-| textTertiary | #41636F | #8DB5C2 | #6B584A | #BAA794 |
-| accent | #A3155F | #F58AC0 | #AA4C0F | #EB904C |
-| onAccent | #FFFFFF | #2B0418 | #FFFFFF | #1C0D06 |
-| selected | #0B3A4A | #E3F1F5 | #462D21 | #EFE7DB |
-| onSelected | #FFFFFF | #08222B | #FFFFFF | #201813 |
-| accentText | #A3155F | #F58AC0 | #99440D | #F19C5A |
-| success | #1E6B52 | #6FD3A8 | #326A40 | #8BCD99 |
-| destructive | #B3261E | #FF9C92 | #AA172A | #F99091 |
-| onDestructive | #FFFFFF | #3A0500 | #FFFFFF | #260908 |
-| warning | #A3155F | #F58AC0 | #99440D | #F19C5A |
-| cardSurface | #FFFFFF | #103440 | #FFFDFA | #32271F |
-| textOnCardPrimary | #0B2E3A | #E3F1F5 | #33241B | #EFE7DB |
-| textOnCardSecondary | #2E5564 | #A8CBD6 | #604C3F | #CCBCAB |
-| textOnCardTertiary | #41636F | #8DB5C2 | #6B584A | #BAA794 |
-| borderOnCard | #B9D5DD | #2F6070 | #DACBB9 | #5F4D3E |
-| accentOnCard | #A3155F | #F58AC0 | #99440D | #F19C5A |
-| successOnCard | #1E6B52 | #6FD3A8 | #326A40 | #8BCD99 |
-| destructiveOnCard | #B3261E | #FF9C92 | #AA172A | #F99091 |
-| warningOnCard | #A3155F | #F58AC0 | #99440D | #F19C5A |
-| rail | #0B3A4A | #051820 | #462D21 | #16100C |
-| railText | #CFE6EC | #A8CBD6 | #E8DED0 | #CCBCAB |
-| railTitle | #FFFFFF | #E3F1F5 | #FFFFFF | #EFE7DB |
-| railSelected | #E3F1F5 | #38717F | #F4EBDD | #7D604A |
-| onRailSelected | #0B3A4A | #E3F1F5 | #462D21 | #EFE7DB |
-| balanceAbove | #6FC1D6 | #2F8FA8 | #A6BD81 | #6A834B |
-| balanceBelow | #E9A8CB | #9C3F74 | #DD988E | #A44E45 |
-| balanceLine | #0B3A4A | #E3F1F5 | #462D21 | #EFE7DB |
-| tag1 | #1F7A8C | #5FB8CB | #B75141 | #D57361 |
-| tag2 | #66751F | #B3C45A | #2C7D43 | #6EB685 |
-| tag3 | #9A6200 | #E0A94A | #895F00 | #C49A46 |
-| tag4 | #6C4AB0 | #B49AEC | #633571 | #CF9BE6 |
-| tag5 | #AD4A2C | #EB937A | #19706F | #81CCC7 |
-| tag6 | #2E7D4F | #74C695 | #892A54 | #D991B0 |
-| tag7 | #3A62A8 | #8FB0EC | #3D558E | #89A1DF |
-| tag8 | #75505F | #D0A3B5 | #7B3A08 | #FEB58E |
-| onTag | #FFFFFF | #051820 | #FFFFFF | #16100C |
+| Token | Tide light | Tide dark | Savanna light | Savanna dark | Granite light | Granite dark |
+|---|---|---|---|---|---|---|
+| bgPrimary | #E3F1F5 | #08222B | #F5F4EF | #181A16 | #F3F4F5 | #161719 |
+| bgSecondary | #F4FAFC | #174150 | #FCFBF9 | #343831 | #FBFCFC | #333437 |
+| bgTertiary | #C9E0E7 | #1B4654 | #E2E0D7 | #3B3F37 | #DEE0E2 | #38393C |
+| border | #9DC1CC | #3B6D7D | #C1BEB2 | #60655B | #B9BBBE | #616367 |
+| textPrimary | #0B2E3A | #E3F1F5 | #232720 | #EAE8E1 | #17181B | #EFF0F1 |
+| textSecondary | #2E5564 | #A8CBD6 | #4A4F46 | #C1BEB5 | #3D4044 | #CFD1D4 |
+| textTertiary | #41636F | #8DB5C2 | #595E55 | #ABA89E | #4A4D52 | #B5B7BB |
+| accent | #A3155F | #F58AC0 | #AC4D15 | #EDA063 | #015AB6 | #7CB9F8 |
+| onAccent | #FFFFFF | #2B0418 | #FFFFFF | #1C0A00 | #FFFFFF | #021020 |
+| selected | #0B3A4A | #E3F1F5 | #203C2C | #EAE8E1 | #282B30 | #EFF0F1 |
+| onSelected | #FFFFFF | #08222B | #FFFFFF | #181A16 | #FFFFFF | #161719 |
+| accentText | #A3155F | #F58AC0 | #9D4613 | #F3AD6D | #0152A7 | #8CC3FC |
+| success | #1E6B52 | #6FD3A8 | #2E6941 | #8CD19E | #206137 | #89DA9F |
+| destructive | #B3261E | #FF9C92 | #AC1635 | #F9929A | #A50E15 | #FEA09D |
+| onDestructive | #FFFFFF | #3A0500 | #FFFFFF | #1E0708 | #FFFFFF | #1E0708 |
+| warning | #A3155F | #F58AC0 | #9D4613 | #F3AD6D | #814802 | #F0BE6D |
+| cardSurface | #FFFFFF | #103440 | #FFFFFF | #242721 | #FFFFFF | #222425 |
+| textOnCardPrimary | #0B2E3A | #E3F1F5 | #232720 | #EAE8E1 | #17181B | #EFF0F1 |
+| textOnCardSecondary | #2E5564 | #A8CBD6 | #4A4F46 | #C1BEB5 | #3D4044 | #CFD1D4 |
+| textOnCardTertiary | #41636F | #8DB5C2 | #595E55 | #ABA89E | #4A4D52 | #B5B7BB |
+| borderOnCard | #B9D5DD | #2F6070 | #D8D6CF | #4A4F47 | #D3D4D7 | #484A4E |
+| accentOnCard | #A3155F | #F58AC0 | #9D4613 | #F3AD6D | #0152A7 | #8CC3FC |
+| successOnCard | #1E6B52 | #6FD3A8 | #2E6941 | #8CD19E | #206137 | #89DA9F |
+| destructiveOnCard | #B3261E | #FF9C92 | #AC1635 | #F9929A | #A50E15 | #FEA09D |
+| warningOnCard | #A3155F | #F58AC0 | #9D4613 | #F3AD6D | #814802 | #F0BE6D |
+| rail | #0B3A4A | #051820 | #203C2C | #0F110D | #E5E6E8 | #0E0E10 |
+| railText | #CFE6EC | #A8CBD6 | #E2DED1 | #C1BEB5 | #36383C | #CFD1D4 |
+| railTitle | #FFFFFF | #E3F1F5 | #FFFFFF | #EAE8E1 | #17181B | #EFF0F1 |
+| railSelected | #E3F1F5 | #38717F | #F5F4EF | #506E5C | #282B30 | #5E6268 |
+| onRailSelected | #0B3A4A | #E3F1F5 | #203C2C | #F7F5EF | #FFFFFF | #FCFCFC |
+| balanceAbove | #6FC1D6 | #2F8FA8 | #A1CB9C | #557D56 | #8FC1EB | #4176A6 |
+| balanceBelow | #E9A8CB | #9C3F74 | #E8C494 | #734F75 | #EFC283 | #706827 |
+| balanceLine | #0B3A4A | #E3F1F5 | #203C2C | #EAE8E1 | #282B30 | #EFF0F1 |
+| tag1 | #1F7A8C | #5FB8CB | #9C4249 | #EA8885 | #4A5498 | #8A97E8 |
+| tag2 | #66751F | #B3C45A | #2B7444 | #69C090 | #2C6D3E | #86D29B |
+| tag3 | #9A6200 | #E0A94A | #8B640F | #DEBE64 | #926518 | #EAC26B |
+| tag4 | #6C4AB0 | #B49AEC | #72438D | #D0ADF0 | #643B9A | #CBA4EE |
+| tag5 | #AD4A2C | #EB937A | #147175 | #76C7CC | #AF3E30 | #EF8C78 |
+| tag6 | #2E7D4F | #74C695 | #7E3261 | #E29AC3 | #1F7074 | #81CDD1 |
+| tag7 | #3A62A8 | #8FB0EC | #3C5C98 | #8FAEE8 | #8A3362 | #E38AB5 |
+| tag8 | #75505F | #D0A3B5 | #6A7226 | #ACC279 | #4F5359 | #ADB1B8 |
+| onTag | #FFFFFF | #051820 | #FFFFFF | #0E100C | #FFFFFF | #0D1014 |
 
 `tag1` to `tag8` are the entries of `tagColors` in order.
 
@@ -293,7 +293,11 @@ Tide is pale water, deep sea blue and one chart magenta. African Savanna is dry 
 
 **The Matching Surface Rule.** On `cardSurface` use the `...OnCard` colors, everywhere else the plain ones. Some are equal today, but a theme may set them apart.
 
-**The Tested Pair Rule.** `ThemeContrastTest` checks the listed pairs in all four palettes: 4.5:1 for text, 3:1 for graphics. Whoever puts a color on a new ground adds that pair to the test. It also checks that tags, warnings and errors don't look like each other or like plain text.
+**The Tested Pair Rule.** `ThemeContrastTest` checks the listed pairs in every palette: 4.5:1 for text, 3:1 for graphics. Whoever puts a color on a new ground adds that pair to the test. It also checks that tags, warnings and errors don't look like each other or like plain text, and tags not like an action.
+
+**The Resting Hue Rule.** The large areas of a theme, which are sidebar, ground and fills, stay away from the hue of its accent or have no hue at all. When Savanna had all of them in brown and orange, nothing stood out and it was tiring to look at. `ThemeContrastTest` checks it.
+
+**The Granite Promise.** Granite is also the theme for people who need more contrast or have red-green color blindness. Its secondary and tertiary text reaches 7:1, and actions, warnings, errors and the balance above and below zero stay apart in simulated color blindness. `ThemeContrastTest` checks both.
 
 ## Typography
 
@@ -406,7 +410,7 @@ The overtime balance of up to 60 days as a filled curve over a zero line, 148dp 
 - **TargetBar:** 6dp high; today against the target while overtime tracking is off.
 
 ### Landscape
-`SavannaBanner` is only on the home screen of African Savanna. It is a drawing whose sky follows the time of day; when that is turned off in Settings it always shows the sunset. Its ground is the page itself, and light and dark have skies of their own, so that it never stands out from the page like a picture: no night sky on a light page, no bright noon on a dark one. It carries no information.
+`SavannaBanner` is only on the home screen of African Savanna. It is a drawing whose sky follows the time of day; when that is turned off in Settings it always shows the sunset. Its ground is the page itself, rising into the picture without an edge, with two trees in front and three faint ones far away. Light and dark have skies of their own, so that it never stands out from the page like a picture: no night sky on a light page, no bright noon on a dark one. It carries no information.
 
 ## Do's and Don'ts
 

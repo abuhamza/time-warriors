@@ -8,7 +8,7 @@ paths:
 
 `DESIGN.md` is the authority on looks. What the code needs on top:
 
-- Take colors from `LocalTimewColors.current`: every screen must work in both themes, light and dark.
+- Take colors from `LocalTimewColors.current`: every screen must work in all themes, light and dark.
 - Look in `Controls.kt`, `Table.kt` and `TimewDialog.kt` before using a stock Material part, and in `Formatting.kt` before formatting a date or duration.
 - Add icons to `TimewIcons.kt` as paths. The `material-icons-extended` library takes up 36 MiB, and CI fails if the `.deb` is over 90 MiB.
 
