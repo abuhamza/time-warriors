@@ -25,6 +25,12 @@ You can talk to an AI app such as Claude about your time, and it works with your
 
 Turn it on in the installed app under **Settings → AI access**, which also shows how to connect your AI app. The AI can also change and delete entries and tasks. What it reads goes to the provider of that AI.
 
+## Languages
+
+TimewGUI is available in English, French, German, Spanish and Brazilian Portuguese. It uses your system's language, and you can choose another one under **Settings → Language**.
+
+Found a wrong or odd translation? Use **Report a translation problem** on the same card, or edit the file of your language in [`src/main/kotlin/com/timewgui/domain/text`](src/main/kotlin/com/timewgui/domain/text) and open a pull request.
+
 ## Run from source
 
 With JDK 21 and `timew` installed, run `make run` from the repository root. Use `make test` for unit tests and `make integration-test` to test against Timewarrior.

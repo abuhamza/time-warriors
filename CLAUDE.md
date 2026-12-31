@@ -21,6 +21,14 @@ TimewGUI is a desktop GUI for the [Timewarrior](https://timewarrior.net/) CLI (`
 4. After changing intervals call `TimelineViewModel.refreshIntervals()`, after starting or stopping the timer `TimerViewModel.refreshActiveState()`. `Main.kt` and the screens reload the rest when these two change.
 5. `TimewCli` returns `Result`, and the user must learn of every failed action. View models report it through `onError`, and failed background loading through `onLoadError`. If a form shows the reason itself, don't report it a second time.
 
+## Texts and languages
+
+- Every text people see is in `domain/text/Texts.kt`, and in all five languages in the same pull request. The compiler finds a missing one. `PRODUCT.md` has the word list.
+- A text is a whole sentence, with values as parameters. Never join parts: the word order differs.
+- Composables read `LocalTexts.current`. Messages made elsewhere are a `Phrase { it.errors.… }`, which gets its language when it is shown.
+- Names of months and weekdays come from the language files, never from Java: the packaged app has only English ones.
+- The MCP server always speaks English.
+
 ## AI access
 
 `TimewGUI --mcp` runs an MCP server (`mcp/`) instead of the window, often while the app is open on the same data.

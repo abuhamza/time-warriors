@@ -48,6 +48,7 @@ A local desktop app that combines three things:
 - Daily and cumulative overtime balance, decimal target hours, excluded date ranges.
 - Local task board with recurring tasks, linked to intervals through generated tags. One-off tasks can have a due date, and dragging puts tasks in order.
 - Today's tasks on the home screen: those planned for today, due, repeating today or running, with a field to add one. Tasks left from an earlier day are offered again. A task joins today when its timer starts, wherever that happens.
+- Five languages. The app follows the system's language, and English is used where it isn't one of the five. Settings → Language changes it at once. After the update that added the languages, Home says once why the app is no longer in English. PDF reports are in the app's language.
 - Three themes, Tide (default), African Savanna and Granite, each light, dark or following the system.
 - Idle detection on macOS, Windows, and Linux with X11 or GNOME. Launch at login for the installed app on all three systems.
 - AI access, off by default: the user's own AI app can look at, add, change and delete time entries and tasks, and plan tasks for a day, through an MCP server in the installed app. Settings has the switch and the setup text for the main AI apps, and JSON for others.
