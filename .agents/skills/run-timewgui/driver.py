@@ -204,7 +204,7 @@ def show_window(app):
     while time.time() < deadline:
         if app.poll() is not None:
             fail(f"the app ended with code {app.returncode}\n{LOG.read_text()[-3000:]}")
-        if SOCKET.exists() and any(n["name"] == "Home" for n in nodes()):
+        if SOCKET.exists() and any(n["role"] == "page tab" for n in nodes()):
             break
         time.sleep(0.2)
     else:
