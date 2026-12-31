@@ -5,6 +5,15 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.9.0](https://github.com/abuhamza/time-warriors/compare/v1.8.0...v1.9.0) (2026-12-31)
+
+
+### Features
+
+* add the Granite theme and make African Savanna easier on the eyes ([#70](https://github.com/abuhamza/time-warriors/issues/70)) ([8998390](https://github.com/abuhamza/time-warriors/commit/8998390e2c8ea63fdb1c18412ca49026605fa625))
+* plan your day on the home screen, set due dates and sort tasks ([#67](https://github.com/abuhamza/time-warriors/issues/67)) ([3808a39](https://github.com/abuhamza/time-warriors/commit/3808a3977007c49ae74e0e0400926b7e327f4fe7))
+* speak French, Spanish, Brazilian Portuguese and German ([#72](https://github.com/abuhamza/time-warriors/issues/72)) ([15b96b2](https://github.com/abuhamza/time-warriors/commit/15b96b2cbc01dad5a4b7b65756e367f1976ea566))
+
 ## [1.8.0](https://github.com/abuhamza/time-warriors/compare/v1.7.0...v1.8.0) (2026-12-29)
 
 
