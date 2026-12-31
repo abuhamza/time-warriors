@@ -1,0 +1,26 @@
+name: Claude Code Review (website)
+
+# Reviews pull requests into gh-pages, the website and APT repository, like those into main.
+#
+# GitHub takes the workflows for a pull request from the branch it goes into, so this file has to
+# be on gh-pages too. Keep both copies identical: Claude refuses a workflow that differs from the
+# one on main, and then skips the review with only a warning in the log. The review itself is
+# therefore not here but called from main, where Dependabot updates it.
+
+on:
+  pull_request:
+    branches: [gh-pages]
+    types: [opened, synchronize, ready_for_review, reopened]
+
+permissions: {}
+
+jobs:
+  website:
+    permissions:
+      contents: read
+      pull-requests: read
+      issues: read
+      id-token: write
+    uses: abuhamza/time-warriors/.github/workflows/claude-code-review.yml@main
+    secrets:
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
