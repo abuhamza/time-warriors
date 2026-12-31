@@ -14,10 +14,19 @@ import java.nio.channels.ServerSocketChannel;
 import java.nio.channels.SocketChannel;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.stream.Collectors;
 import javax.accessibility.Accessible;
+import javax.accessibility.AccessibleBundle;
 import javax.accessibility.AccessibleComponent;
 import javax.accessibility.AccessibleContext;
+import javax.accessibility.AccessibleRole;
+import javax.accessibility.AccessibleState;
 import javax.accessibility.AccessibleText;
 import javax.imageio.ImageIO;
 import javax.swing.SwingUtilities;
@@ -98,16 +107,38 @@ public class Harness {
             value = context.getAccessibleEditableText().getTextRange(0, text.getCharCount());
         }
         out.append("{\"depth\":").append(depth)
-            .append(",\"role\":").append(quote(String.valueOf(context.getAccessibleRole())))
+            .append(",\"role\":").append(quote(ENGLISH.get(context.getAccessibleRole())))
             .append(",\"name\":").append(quote(context.getAccessibleName()))
             .append(",\"value\":").append(quote(value))
-            .append(",\"states\":").append(quote(String.valueOf(context.getAccessibleStateSet())));
+            .append(",\"states\":").append(quote(states(context)));
         if (at != null && bounds != null) {
             out.append(",\"box\":[").append(at.x).append(',').append(at.y).append(',')
                 .append(bounds.width).append(',').append(bounds.height).append(']');
         }
         out.append("}\n");
         for (int i = 0; i < context.getAccessibleChildrenCount(); i++) walk(context.getAccessibleChild(i), depth + 1, out);
+    }
+
+    private static String states(AccessibleContext context) {
+        var states = context.getAccessibleStateSet();
+        return states == null ? "" : Arrays.stream(states.toArray()).map(ENGLISH::get).collect(Collectors.joining(","));
+    }
+
+    /** The names of roles and states, such as "push button". Java itself gives them in the language of the system. */
+    private static final Map<AccessibleBundle, String> ENGLISH = new HashMap<>();
+
+    static {
+        for (var type : List.of(AccessibleRole.class, AccessibleState.class)) {
+            for (var field : type.getFields()) {
+                try {
+                    if (field.get(null) instanceof AccessibleBundle constant) {
+                        ENGLISH.put(constant, field.getName().toLowerCase(Locale.ROOT).replace('_', ' '));
+                    }
+                } catch (IllegalAccessException e) {
+                    throw new IllegalStateException(e);
+                }
+            }
+        }
     }
 
     private static String quote(String text) {
