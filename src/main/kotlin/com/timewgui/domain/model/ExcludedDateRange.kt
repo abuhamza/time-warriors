@@ -1,10 +1,10 @@
 package com.timewgui.domain.model
 
+import com.timewgui.domain.text.Texts
 import kotlinx.datetime.DatePeriod
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.plus
 import kotlinx.serialization.Serializable
-import com.timewgui.domain.text.Texts
 
 @Serializable
 data class ExcludedDateRange(

@@ -1,5 +1,8 @@
 package com.timewgui.domain.system
 
+import com.timewgui.domain.text.Explained
+import com.timewgui.domain.text.ExplainedException
+import com.timewgui.domain.text.Phrase
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
@@ -16,9 +19,6 @@ import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeMark
 import kotlin.time.TimeSource
-import com.timewgui.domain.text.Explained
-import com.timewgui.domain.text.ExplainedException
-import com.timewgui.domain.text.Phrase
 
 /**
  * Held by one program at a time. Not reentrant.

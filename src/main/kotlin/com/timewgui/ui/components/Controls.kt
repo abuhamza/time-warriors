@@ -1,6 +1,7 @@
 package com.timewgui.ui.components
 
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -69,7 +70,9 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Popup
@@ -79,6 +82,7 @@ import com.timewgui.ui.theme.LocalTimewColors
 import com.timewgui.ui.theme.TimewDimensions
 import kotlinx.coroutines.delay
 import kotlinx.datetime.DayOfWeek
+import kotlinx.datetime.LocalDate
 
 private val ControlShape = RoundedCornerShape(TimewDimensions.borderRadiusControl)
 
@@ -179,7 +183,7 @@ fun TimewButton(
         ),
         elevation = null,
         border = if (focused) BorderStroke(2.dp, colors.textPrimary) else null,
-        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+        contentPadding = PaddingValues(horizontal = ButtonPadding, vertical = 6.dp),
         interactionSource = interactionSource,
     ) {
         if (icon != null) {
@@ -188,6 +192,28 @@ fun TimewButton(
         }
         Text(text = text, style = MaterialTheme.typography.labelLarge, maxLines = 1)
     }
+}
+
+private val ButtonPadding = 14.dp
+
+/** The room [text] needs on one line, for columns that have to fit it in every language. */
+@Composable
+fun textWidth(text: String, style: TextStyle): Dp {
+    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    // One more, as the measured width may be rounded down
+    return remember(text, style, density) { with(density) { measurer.measure(text, style, maxLines = 1).size.width.toDp() } + 1.dp }
+}
+
+/** The width of a [TimewButton] without an icon. */
+@Composable
+fun buttonWidth(text: String): Dp = textWidth(text, MaterialTheme.typography.labelLarge) + ButtonPadding * 2
+
+/** The room any day needs as [formatDay] writes it. */
+@Composable
+fun dayWidth(style: TextStyle, withYear: Boolean): Dp {
+    val long = LocalDate(2025, 12, 31) // A Wednesday in December is among the longest days in every language
+    return textWidth(formatDay(long, LocalTexts.current, if (withYear) 0 else long.year), style) + 8.dp
 }
 
 /** An icon-only button. [label] is its tooltip and its name for screen readers. */

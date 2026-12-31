@@ -527,10 +527,10 @@ object French : Texts {
         override val landscapeHint =
             "Lever du soleil, plein jour, coucher du soleil et ciel nocturne sur l’écran d’accueil. Si l’option est désactivée, le coucher du soleil reste toujours affiché."
         override val workingTime = "Temps de travail"
-        override val dailyTarget = "Heures à effectuer par jour"
+        override val dailyTarget = "À effectuer par jour"
         override val dailyTargetName = "Heures à effectuer par jour"
         override val dailyTargetUnit = "heures par jour ouvré"
-        override val weeklyTarget = "Heures à effectuer par semaine"
+        override val weeklyTarget = "À effectuer par semaine"
         override val weeklyTargetName = "Heures à effectuer par semaine"
         override val weeklyTargetUnit = "heures par semaine, pour les rapports"
         override val overtime = "Heures supplémentaires"

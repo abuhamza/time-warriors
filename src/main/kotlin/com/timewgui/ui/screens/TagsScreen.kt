@@ -7,6 +7,8 @@ import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.focusable
 import com.timewgui.domain.text.Texts
+import com.timewgui.ui.components.buttonWidth
+import com.timewgui.ui.components.dayWidth
 import com.timewgui.ui.components.focusRing
 import com.timewgui.ui.components.SingleLine
 import androidx.compose.foundation.background
@@ -278,15 +280,16 @@ private fun TagTableRow(
     time: @Composable (Modifier) -> Unit,
     action: @Composable () -> Unit = {}
 ) {
+    val texts = LocalTexts.current.tags
     Row(
         modifier = modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Row(Modifier.width(49.dp), verticalAlignment = Alignment.CenterVertically) { leading() }
         text(Modifier.weight(1f).padding(end = 12.dp))
-        date(Modifier.width(124.dp))
+        date(Modifier.width(maxOf(124.dp, dayWidth(MaterialTheme.typography.bodyMedium, withYear = true))))
         time(Modifier.width(84.dp))
-        Box(Modifier.width(106.dp), contentAlignment = Alignment.CenterEnd) { action() }
+        Box(Modifier.width(maxOf(106.dp, buttonWidth(texts.archive) + 12.dp, buttonWidth(texts.unarchive) + 12.dp)), contentAlignment = Alignment.CenterEnd) { action() }
     }
 }
 

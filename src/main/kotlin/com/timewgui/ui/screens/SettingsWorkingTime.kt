@@ -61,7 +61,7 @@ import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.todayIn
 
-private val DateFieldWidth = 168.dp
+private val DateFieldWidth = 196.dp
 
 @Composable
 internal fun WorkingTimeCard(appState: AppState, overtimeViewModel: OvertimeViewModel) {

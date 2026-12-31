@@ -193,7 +193,9 @@ private fun TableRow(
                 maxLines = 1,
                 modifier = Modifier.width(76.dp)
             )
-            Box(Modifier.width(76.dp), contentAlignment = Alignment.CenterEnd) { action() }
+            // The rows of a list have different actions, "Fill" is the widest
+            val actionWidth = maxOf(76.dp, buttonWidth(LocalTexts.current.interval.fill) + 8.dp)
+            Box(Modifier.width(actionWidth), contentAlignment = Alignment.CenterEnd) { action() }
         }
     }
 }

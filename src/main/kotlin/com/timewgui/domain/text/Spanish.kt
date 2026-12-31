@@ -600,7 +600,7 @@ object Spanish : Texts {
         override val notANumber = "Escribe un número, por ejemplo 7,5."
         override fun hoursTo(max: Int) = "Escribe un número de horas entre 0 y $max."
         override fun minutes(first: Int, last: Int) = "Escribe un número entero del $first al $last."
-        override val day = "Escribe el día así: 24 nov 2026 o 24.11.2026."
+        override val day = "Escribe el día así: 24 nov 2026 o 24/11/2026."
         override val noSuchDay = "Este día no existe."
         override val yearRange = "Escribe un día entre los años 2000 y 2099."
         override val startInFuture = "La fecha de inicio no puede estar en el futuro."

@@ -84,6 +84,7 @@ import com.timewgui.ui.components.TimewButton
 import com.timewgui.ui.components.TimewCard
 import com.timewgui.ui.components.TimewIconButton
 import com.timewgui.ui.components.TimewIcons
+import com.timewgui.ui.components.dayWidth
 import com.timewgui.ui.components.endOfDay
 import com.timewgui.ui.components.formatDay
 import com.timewgui.ui.components.formatDurationCompact
@@ -111,7 +112,7 @@ import kotlinx.datetime.TimeZone
 import kotlinx.datetime.todayIn
 
 private val PageMargin = 20.dp
-private val NameColumn = 104.dp
+private val NameColumn = 104.dp // at least
 private val FigureColumn = 84.dp
 private val DifferenceColumn = 96.dp
 
@@ -258,12 +259,14 @@ private fun LazyListScope.reportContent(
             }
         }
     }
+    val withYear = report.entries.any { it.date.year != report.today.year }
     itemsIndexed(report.entries) { index, entry ->
         Box(Modifier.alpha(alpha())) {
             TableSheet(first = false, last = index == report.entries.lastIndex) {
                 EntryRow(
                     entry = entry,
                     date = if (entry.date == report.entries.getOrNull(index - 1)?.date) "" else formatDay(entry.date, LocalTexts.current, report.today.year),
+                    withYear = withYear,
                     tz = tz,
                     tagViewModel = tagViewModel,
                     onClick = { onOpen(ReportPeriod(PeriodKind.DAY, entry.date)) }
@@ -380,8 +383,11 @@ private fun SpanCard(report: Report, onOpen: (ReportPeriod) -> Unit) {
     // Leaves room for a note after the bar
     val scale = maxOf(report.spans.maxOf { maxOf(if (spanNote(it, texts) == null) it.worked else it.worked / 0.7, it.mark) }, 1.hours)
     val marks = report.spans.map { it.mark }.filter { it > Duration.ZERO }.distinct()
+    val withYear = report.period.kind != PeriodKind.YEAR && report.spans.any { it.period.start.year != report.today.year }
+    val nameWidth = maxOf(NameColumn, dayWidth(MaterialTheme.typography.bodyMedium, withYear))
     TimewCard(padding = PaddingValues(vertical = 12.dp)) {
         SpanColumns(
+            nameWidth = nameWidth,
             modifier = Modifier.padding(bottom = 4.dp),
             name = { HeaderText(if (report.period.kind == PeriodKind.YEAR) texts.reports.month else texts.common.day) },
             bar = {
@@ -402,7 +408,7 @@ private fun SpanCard(report: Report, onOpen: (ReportPeriod) -> Unit) {
         )
         report.spans.forEach { span ->
             // So that the focus doesn't move on to a row of another period
-            key(span.period) { SpanRow(span, scale, report, onClick = { onOpen(span.period) }) }
+            key(span.period) { SpanRow(span, scale, report, nameWidth, onClick = { onOpen(span.period) }) }
         }
     }
 }
@@ -421,7 +427,7 @@ private fun DaySpan.workedBefore(balanceStart: LocalDate?): Duration =
 private val DaySpan.mark: Duration get() = if (period.kind == PeriodKind.DAY) days.single().target else target
 
 @Composable
-private fun SpanRow(span: DaySpan, scale: Duration, report: Report, onClick: () -> Unit) {
+private fun SpanRow(span: DaySpan, scale: Duration, report: Report, nameWidth: Dp, onClick: () -> Unit) {
     val texts = LocalTexts.current
     val currentYear = report.today.year
     val colors = LocalTimewColors.current
@@ -429,6 +435,7 @@ private fun SpanRow(span: DaySpan, scale: Duration, report: Report, onClick: () 
     val open = span.open?.takeIf { isDay }
     val difference = span.difference?.takeIf { span.target > Duration.ZERO || span.worked > Duration.ZERO }
     SpanColumns(
+        nameWidth = nameWidth,
         modifier = Modifier.rowButton(LocalTimewColors.current.textOnCardPrimary, if (isDay) texts.common.openInTimeline else texts.reports.openMonth, onClick),
         name = {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -474,6 +481,7 @@ private fun SpanRow(span: DaySpan, scale: Duration, report: Report, onClick: () 
 
 @Composable
 private fun SpanColumns(
+    nameWidth: Dp,
     name: @Composable () -> Unit,
     bar: @Composable () -> Unit,
     worked: @Composable () -> Unit,
@@ -484,7 +492,7 @@ private fun SpanColumns(
         modifier = modifier.fillMaxWidth().height(30.dp).padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Box(Modifier.width(NameColumn)) { name() }
+        Box(Modifier.width(nameWidth)) { name() }
         Box(Modifier.weight(1f)) { bar() }
         Box(Modifier.width(FigureColumn), contentAlignment = Alignment.CenterEnd) { worked() }
         Box(Modifier.width(DifferenceColumn), contentAlignment = Alignment.CenterEnd) { difference() }
@@ -628,16 +636,25 @@ private fun TagRow(share: TagShare, color: Color?, nameWidth: Dp) {
 }
 
 @Composable
-private fun EntryRow(entry: ReportEntry, date: String, tz: TimeZone, tagViewModel: TagViewModel, onClick: () -> Unit) {
+private fun EntryRow(
+    entry: ReportEntry,
+    date: String,
+    /** Whether some of the days in the list have their year. */
+    withYear: Boolean,
+    tz: TimeZone,
+    tagViewModel: TagViewModel,
+    onClick: () -> Unit
+) {
     val colors = LocalTimewColors.current
     val texts = LocalTexts.current
+    val dateWidth = maxOf(NameColumn, dayWidth(MaterialTheme.typography.bodyMedium, withYear))
     BoxWithConstraints(Modifier.rowButton(LocalTimewColors.current.textOnCardPrimary, texts.reports.openDay, onClick)) {
         val wide: Boolean = maxWidth >= WideEntries
         Row(
             modifier = Modifier.fillMaxWidth().heightIn(min = 32.dp).padding(horizontal = 16.dp, vertical = 5.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(date, style = MaterialTheme.typography.bodyMedium, color = colors.textOnCardPrimary, maxLines = 1, modifier = Modifier.width(NameColumn))
+            Text(date, style = MaterialTheme.typography.bodyMedium, color = colors.textOnCardPrimary, maxLines = 1, modifier = Modifier.width(dateWidth))
             TimeText(timeOfDay(entry.start, tz))
             TimeText(entry.end?.let { endOfDay(it, entry.start, tz) } ?: texts.common.now)
             TagSwatch(entry.tags.firstOrNull()?.let(tagViewModel::getColorForTag))
