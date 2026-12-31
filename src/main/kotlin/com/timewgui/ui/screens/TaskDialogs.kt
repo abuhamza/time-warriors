@@ -80,8 +80,6 @@ import com.timewgui.ui.theme.LocalTexts
 import com.timewgui.ui.theme.LocalTimewColors
 import com.timewgui.ui.theme.TimewDimensions
 import java.time.DayOfWeek
-import java.time.format.TextStyle
-import java.util.Locale
 import kotlin.time.Duration
 import kotlinx.coroutines.launch
 import kotlinx.datetime.LocalDate

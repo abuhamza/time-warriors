@@ -10,6 +10,7 @@ import com.timewgui.domain.model.DailyOvertimeEntry
 import com.timewgui.domain.model.ExcludedDateRange
 import com.timewgui.domain.model.ExclusionSource
 import com.timewgui.domain.model.overtimeBalance
+import com.timewgui.domain.text.ExplainedException
 import com.timewgui.domain.text.Phrase
 import com.timewgui.domain.text.asPhrase
 import kotlin.time.Clock
@@ -124,7 +125,7 @@ class OvertimeViewModel(
 
     fun testAbsenceConnection(onResult: (Result<Unit>) -> Unit) {
         if (appState.absenceIoKeyId.isBlank() || appState.absenceIoKeySecret.isBlank()) {
-            onResult(Result.failure(Exception("API credentials are empty")))
+            onResult(Result.failure(ExplainedException(Phrase { it.settings.keysMissing })))
             return
         }
         scope.launch {
