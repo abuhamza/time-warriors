@@ -3,6 +3,7 @@ package com.timewgui.domain.export
 import com.timewgui.domain.model.ReportDocument
 import com.timewgui.domain.model.ReportRow
 import com.timewgui.domain.model.TagTotal
+import com.timewgui.domain.text.English
 import kotlinx.coroutines.test.runTest
 import org.apache.pdfbox.pdmodel.PDDocument
 import org.apache.pdfbox.text.PDFTextStripper
@@ -29,7 +30,7 @@ class PdfReportExporterTest {
     ) = ReportDocument("Report 2026-01-01 — 2026-12-31", rows, "123h 45m", tagTotals, overtimeLines)
 
     private suspend fun export(report: ReportDocument): File =
-        PdfReportExporter().export(report, File(dir, "report.pdf")).getOrThrow()
+        PdfReportExporter().export(report, File(dir, "report.pdf"), English.pdf).getOrThrow()
 
     private fun pagesOf(file: File): List<String> = PDDocument.load(file).use { document ->
         (1..document.numberOfPages).map { page ->
@@ -132,8 +133,8 @@ class PdfReportExporterTest {
         val target = File(dir, "new/folder/report.pdf")
         val exporter = PdfReportExporter()
 
-        exporter.export(report(listOf(row(listOf("first")))), target).getOrThrow()
-        exporter.export(report(listOf(row(listOf("second")))), target).getOrThrow()
+        exporter.export(report(listOf(row(listOf("first")))), target, English.pdf).getOrThrow()
+        exporter.export(report(listOf(row(listOf("second")))), target, English.pdf).getOrThrow()
 
         assertContains(textOf(target), "second")
     }
@@ -143,8 +144,8 @@ class PdfReportExporterTest {
         val file = File(dir, "file").apply { writeText("not a folder") }
         val exporter = PdfReportExporter()
 
-        val noFolder = exporter.export(report(emptyList()), File(file, "report.pdf"))
-        val notAFile = exporter.export(report(emptyList()), File(dir, "taken.pdf").apply { mkdir() })
+        val noFolder = exporter.export(report(emptyList()), File(file, "report.pdf"), English.pdf)
+        val notAFile = exporter.export(report(emptyList()), File(dir, "taken.pdf").apply { mkdir() }, English.pdf)
 
         assertContains(assertNotNull(noFolder.exceptionOrNull()?.message), "Cannot create folder")
         assertTrue(notAFile.isFailure)

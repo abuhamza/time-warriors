@@ -6,6 +6,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.focusable
+import com.timewgui.domain.text.Texts
 import com.timewgui.ui.components.focusRing
 import com.timewgui.ui.components.SingleLine
 import androidx.compose.foundation.background
@@ -82,6 +83,7 @@ import com.timewgui.ui.components.rememberMinute
 import com.timewgui.ui.components.rememberIsSlow
 import com.timewgui.ui.components.requestSoon
 import com.timewgui.ui.components.rowButton
+import com.timewgui.ui.theme.LocalTexts
 import com.timewgui.ui.theme.LocalTimewColors
 import com.timewgui.ui.theme.TimewDimensions
 import com.timewgui.ui.theme.TimewTypography
@@ -90,7 +92,15 @@ import com.timewgui.viewmodel.TimerViewModel
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
 
-internal enum class TagSort(val label: String) { TIME("Most time"), LAST_USED("Last used"), NAME("Name") }
+internal enum class TagSort {
+    TIME, LAST_USED, NAME;
+
+    fun label(texts: Texts): String = when (this) {
+        TIME -> texts.tags.mostTime
+        LAST_USED -> texts.tags.lastUsed
+        NAME -> texts.tags.name
+    }
+}
 
 /** The tags whose name contains [query], in the order of [sort]. */
 internal fun List<TagUsage>.arranged(query: String, sort: TagSort): List<TagUsage> {
@@ -134,6 +144,7 @@ fun TagsScreen(
     modifier: Modifier = Modifier
 ) {
     val colors = LocalTimewColors.current
+    val texts = LocalTexts.current
     var query by remember { mutableStateOf("") }
     var sort by remember { mutableStateOf(TagSort.TIME) }
     var archivedOpen by remember { mutableStateOf(false) }
@@ -169,26 +180,26 @@ fun TagsScreen(
     ) {
         item(key = "header") {
             Column(Modifier.padding(horizontal = 20.dp).padding(top = 16.dp, bottom = 12.dp)) {
-                ScreenHeader("Tags", Modifier.padding(bottom = 8.dp))
+                ScreenHeader(texts.common.tags, Modifier.padding(bottom = 8.dp))
                 if (usage != null && tagViewModel.loadFailed) StaleNotice(Modifier.padding(bottom = 12.dp), onRetry = tagViewModel::refreshTags)
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    SearchField(query, "Search tags", onChange = { query = it }, Modifier.focusRequester(searchFocus).width(240.dp))
-                    SegmentedChoice(TagSort.entries, sort, onSelect = { sort = it }, label = { it.label })
+                    SearchField(query, texts.tags.search, onChange = { query = it }, Modifier.focusRequester(searchFocus).width(240.dp))
+                    SegmentedChoice(TagSort.entries, sort, onSelect = { sort = it }, label = { it.label(texts) })
                 }
             }
         }
         when {
-            usage == null && tagViewModel.loadFailed -> message("The tags could not be loaded.") {
-                TimewButton("Try again", onClick = tagViewModel::refreshTags)
+            usage == null && tagViewModel.loadFailed -> message(texts.tags.notLoaded) {
+                TimewButton(texts.common.tryAgain, onClick = tagViewModel::refreshTags)
             }
-            usage == null -> if (isSlow) message("Loading…")
-            usage.isEmpty() -> message("No tags yet. Give a timer a tag, and it shows up here with its time.")
-            active.isEmpty() && query.isNotBlank() -> message("No tag in use contains “${query.trim()}”.")
-            active.isEmpty() -> message("All tags are archived.")
-            else -> tagTable(active, "Archive", tagViewModel, listState, ::showAll, onAction = tagViewModel::archiveTag)
+            usage == null -> if (isSlow) message(texts.common.loading)
+            usage.isEmpty() -> message(texts.tags.none)
+            active.isEmpty() && query.isNotBlank() -> message(texts.tags.noMatch(query.trim()))
+            active.isEmpty() -> message(texts.tags.allArchived)
+            else -> tagTable(active, archived = false, tagViewModel, listState, ::showAll, onAction = tagViewModel::archiveTag)
         }
         if (archived.isNotEmpty()) {
             // A search looks everywhere, so its matches must not stay hidden
@@ -196,7 +207,7 @@ fun TagsScreen(
             item(key = "archived") {
                 ArchivedHeader(archived.size, open, onClick = { archivedOpen = !archivedOpen })
             }
-            if (open) tagTable(archived, "Unarchive", tagViewModel, listState, ::showAll, onAction = tagViewModel::unarchiveTag)
+            if (open) tagTable(archived, archived = true, tagViewModel, listState, ::showAll, onAction = tagViewModel::unarchiveTag)
         }
     }
 }
@@ -208,13 +219,13 @@ private fun LazyListScope.message(text: String, action: @Composable () -> Unit =
 /** A table of [tags]; the opened one is followed by its intervals. */
 private fun LazyListScope.tagTable(
     tags: List<TagUsage>,
-    actionText: String,
+    archived: Boolean,
     tagViewModel: TagViewModel,
     state: TagListState,
     showAll: () -> Unit,
     onAction: (String) -> Unit
 ) {
-    item(key = "columns-$actionText") { TableSheet(first = true, last = false) { ColumnTitles() } }
+    item(key = "columns-$archived") { TableSheet(first = true, last = false) { ColumnTitles() } }
     tags.forEachIndexed { index, tag ->
         val open = state.openTag == tag.name
         val lastTag = index == tags.lastIndex
@@ -224,7 +235,7 @@ private fun LazyListScope.tagTable(
                     tag = tag,
                     color = tagViewModel.getColorForTag(tag.name),
                     open = open,
-                    actionText = actionText,
+                    archived = archived,
                     onClick = { state.toggle(tag.name) },
                     actionModifier = if (state.focusNext == tag.name) Modifier.focusRequester(state.nextFocus) else Modifier,
                     onAction = {
@@ -246,7 +257,7 @@ private fun LazyListScope.tagTable(
                 item {
                     TableSheet(first = false, last = lastTag) {
                         TimewButton(
-                            "Show all ${tag.intervals.size} intervals",
+                            LocalTexts.current.tags.showAll(tag.intervals.size),
                             onClick = showAll,
                             modifier = Modifier.padding(start = 65.dp, top = 6.dp, bottom = 6.dp)
                         )
@@ -281,13 +292,14 @@ private fun TagTableRow(
 
 @Composable
 private fun ColumnTitles() {
+    val texts = LocalTexts.current
     val style = MaterialTheme.typography.labelMedium
     val color = LocalTimewColors.current.textOnCardSecondary
     TagTableRow(
         modifier = Modifier.heightIn(min = 32.dp),
-        text = { Text("Tag", it, color = color, style = style) },
-        date = { Text("Last used", it, color = color, style = style) },
-        time = { Text("Total", it, color = color, style = style, textAlign = TextAlign.End) }
+        text = { Text(texts.tags.tag, it, color = color, style = style) },
+        date = { Text(texts.tags.lastUsed, it, color = color, style = style) },
+        time = { Text(texts.tags.total, it, color = color, style = style, textAlign = TextAlign.End) }
     )
 }
 
@@ -296,16 +308,17 @@ private fun TagRow(
     tag: TagUsage,
     color: Color,
     open: Boolean,
-    actionText: String,
+    archived: Boolean,
     actionModifier: Modifier,
     onClick: () -> Unit,
     onAction: () -> Unit
 ) {
     val colors = LocalTimewColors.current
+    val texts = LocalTexts.current
     TagTableRow(
         modifier = Modifier
             .heightIn(min = 42.dp)
-            .rowButton(colors.textOnCardPrimary, if (open) "Hide intervals" else "Show intervals", onClick)
+            .rowButton(colors.textOnCardPrimary, if (open) texts.tags.hideIntervals else texts.tags.showIntervals, onClick)
             .expandable(open, onClick),
         leading = {
             Icon(
@@ -327,7 +340,7 @@ private fun TagRow(
         },
         date = {
             SingleLine(
-                if (tag.latest.isActive) "Running now" else dayOf(tag.latest),
+                if (tag.latest.isActive) texts.tags.runningNow else dayOf(tag.latest, texts),
                 if (tag.latest.isActive) colors.successOnCard else colors.textOnCardSecondary,
                 it
             )
@@ -335,8 +348,11 @@ private fun TagRow(
         time = { DurationCell(formatDurationCompact(tag.total), it, FontWeight.Bold) },
         action = {
             TimewButton(
-                actionText, onClick = onAction,
-                modifier = actionModifier.height(30.dp).semantics { contentDescription = "$actionText ${tag.name}" }
+                if (archived) texts.tags.unarchive else texts.tags.archive,
+                onClick = onAction,
+                modifier = actionModifier.height(30.dp).semantics {
+                    contentDescription = if (archived) texts.tags.unarchiveTag(tag.name) else texts.tags.archiveTag(tag.name)
+                }
             )
         }
     )
@@ -345,6 +361,7 @@ private fun TagRow(
 @Composable
 private fun IntervalRow(interval: Interval, modifier: Modifier = Modifier) {
     val colors = LocalTimewColors.current
+    val texts = LocalTexts.current
     BoxWithConstraints(modifier.fillMaxWidth()) {
         val dateWidth: Dp = if (maxWidth < 700.dp) 104.dp else 124.dp
         Row(
@@ -352,9 +369,9 @@ private fun IntervalRow(interval: Interval, modifier: Modifier = Modifier) {
             verticalAlignment = Alignment.CenterVertically
         ) {
             Spacer(Modifier.width(49.dp))
-            SingleLine(dayOf(interval), colors.textOnCardPrimary, Modifier.width(dateWidth))
+            SingleLine(dayOf(interval, texts), colors.textOnCardPrimary, Modifier.width(dateWidth))
             SingleLine(
-                "${formatInstantToTime(interval.start)} – ${interval.end?.let(::formatInstantToTime) ?: "now"}",
+                "${formatInstantToTime(interval.start)} – ${interval.end?.let(::formatInstantToTime) ?: texts.common.now}",
                 colors.textOnCardPrimary,
                 Modifier.width(132.dp),
                 TimewTypography.monospace
@@ -387,17 +404,18 @@ private fun Modifier.focusableRow(): Modifier = composed {
         .semantics(mergeDescendants = true) {}
 }
 
-private fun dayOf(interval: Interval): String =
-    formatDay(interval.start.toLocalDateTime(TimeZone.currentSystemDefault()).date)
+private fun dayOf(interval: Interval, texts: Texts): String =
+    formatDay(interval.start.toLocalDateTime(TimeZone.currentSystemDefault()).date, texts)
 
 @Composable
 private fun ArchivedHeader(count: Int, open: Boolean, onClick: () -> Unit) {
     val colors = LocalTimewColors.current
+    val texts = LocalTexts.current
     Row(
         modifier = Modifier
             .padding(start = 12.dp, end = 20.dp, top = 16.dp, bottom = 4.dp)
             .fillMaxWidth()
-            .rowButton(colors.textPrimary, if (open) "Hide archived tags" else "Show archived tags", onClick)
+            .rowButton(colors.textPrimary, if (open) texts.tags.hideArchived else texts.tags.showArchived, onClick)
             .expandable(open, onClick)
             .heightIn(min = TimewDimensions.controlHeight)
             .padding(horizontal = 8.dp),
@@ -410,13 +428,13 @@ private fun ArchivedHeader(count: Int, open: Boolean, onClick: () -> Unit) {
             modifier = Modifier.size(18.dp)
         )
         Text(
-            "Archived ($count)",
+            texts.tags.archived(count),
             style = MaterialTheme.typography.titleMedium,
             color = colors.textPrimary,
             modifier = Modifier.padding(start = 8.dp, end = 12.dp).semantics { heading() }
         )
         Text(
-            "Not suggested when you add tags. Their time is kept.",
+            texts.tags.archivedHint,
             style = MaterialTheme.typography.bodyMedium,
             color = colors.textSecondary,
             maxLines = 1,
@@ -428,6 +446,7 @@ private fun ArchivedHeader(count: Int, open: Boolean, onClick: () -> Unit) {
 @Composable
 private fun SearchField(text: String, label: String, onChange: (String) -> Unit, modifier: Modifier = Modifier) {
     val colors = LocalTimewColors.current
+    val texts = LocalTexts.current
     var focused by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(TimewDimensions.borderRadiusInput)
     BasicTextField(
@@ -457,7 +476,7 @@ private fun SearchField(text: String, label: String, onChange: (String) -> Unit,
                     if (text.isEmpty()) SingleLine(label, colors.textTertiary)
                     field()
                 }
-                if (text.isNotEmpty()) TimewIconButton(TimewIcons.Close, "Clear search", onClick = { onChange("") })
+                if (text.isNotEmpty()) TimewIconButton(TimewIcons.Close, texts.tags.clearSearch, onClick = { onChange("") })
             }
         }
     )

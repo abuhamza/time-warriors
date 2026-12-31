@@ -9,6 +9,7 @@ import com.timewgui.domain.model.RecurrenceRule
 import com.timewgui.domain.model.Task
 import com.timewgui.domain.model.TaskStatus
 import com.timewgui.domain.onListAnyway
+import com.timewgui.domain.text.English
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.Month
 import kotlinx.datetime.toJavaLocalDate
@@ -58,17 +59,17 @@ class TaskListTest {
 
     @Test
     fun `overdue is said in words and only for open tasks`() {
-        assertEquals("Overdue, Thu 24 Dec", task("a", scheduled = thursday).dateText(today))
-        assertEquals("Today", task("a", scheduled = today).dateText(today))
-        assertEquals("Sat 26 Dec", task("a", TaskStatus.DONE, scheduled = thursday, completed = today).dateText(today))
-        assertEquals("Thu 24 Dec", task("a", TaskStatus.ARCHIVED, scheduled = thursday).dateText(today))
-        assertEquals("", task("a").dateText(today))
+        assertEquals("Overdue, Thu 24 Dec", task("a", scheduled = thursday).dateText(today, English))
+        assertEquals("Today", task("a", scheduled = today).dateText(today, English))
+        assertEquals("Sat 26 Dec", task("a", TaskStatus.DONE, scheduled = thursday, completed = today).dateText(today, English))
+        assertEquals("Thu 24 Dec", task("a", TaskStatus.ARCHIVED, scheduled = thursday).dateText(today, English))
+        assertEquals("", task("a").dateText(today, English))
     }
 
     @Test
     fun `due and planned days are told apart in words`() {
         fun text(planned: LocalDate? = null, due: LocalDate? = null, status: TaskStatus = TaskStatus.TODO) =
-            task("a", status, completed = today.takeIf { status == TaskStatus.DONE }).copy(plannedDate = planned, dueDate = due).dateText(today)
+            task("a", status, completed = today.takeIf { status == TaskStatus.DONE }).copy(plannedDate = planned, dueDate = due).dateText(today, English)
         val sunday = LocalDate(2026, Month.DECEMBER, 27)
 
         assertEquals("Overdue, Thu 24 Dec", text(due = thursday))
@@ -84,37 +85,37 @@ class TaskListTest {
 
         // Today's list leaves out what its title says
         val onToday = listOf(task("a").copy(plannedDate = today), task("a", TaskStatus.DONE, completed = today), task("a", scheduled = today), task("a").copy(dueDate = thursday))
-        assertEquals(listOf("", "", "", "Overdue, Thu 24 Dec"), onToday.map { it.dateTextOnToday(today) })
+        assertEquals(listOf("", "", "", "Overdue, Thu 24 Dec"), onToday.map { it.dateTextOnToday(today, English) })
     }
 
     @Test
     fun `incomplete repeat rules are refused`() {
-        assertNull(RepeatInput(frequency = RecurrenceFrequency.WEEKLY).toRule())
-        assertNull(RepeatInput(endType = RecurrenceEndType.UNTIL_DATE, endDate = "31/12/2026").toRule())
-        assertNull(RepeatInput(endType = RecurrenceEndType.AFTER_OCCURRENCES).toRule())
-        assertNull(RepeatInput(endType = RecurrenceEndType.AFTER_OCCURRENCES, count = "0").toRule())
+        assertNull(RepeatInput(frequency = RecurrenceFrequency.WEEKLY).toRule(English))
+        assertNull(RepeatInput(endType = RecurrenceEndType.UNTIL_DATE, endDate = "31/12/2026").toRule(English))
+        assertNull(RepeatInput(endType = RecurrenceEndType.AFTER_OCCURRENCES).toRule(English))
+        assertNull(RepeatInput(endType = RecurrenceEndType.AFTER_OCCURRENCES, count = "0").toRule(English))
     }
 
     @Test
     fun `a rule survives editing unchanged`() {
         val rule = RecurrenceRule(RecurrenceFrequency.WEEKLY, setOf(1, 3), RecurrenceEndType.UNTIL_DATE, endDate = millis(today))
 
-        assertEquals(rule, RepeatInput(rule).toRule())
+        assertEquals(rule, RepeatInput(rule, English).toRule(English))
     }
 
     @Test
     fun `values of options that aren't picked are left out`() {
-        val rule = assertNotNull(RepeatInput(days = setOf(1), endDate = "2026-12-31", count = "5").toRule())
+        val rule = assertNotNull(RepeatInput(days = setOf(1), endDate = "2026-12-31", count = "5").toRule(English))
 
         assertEquals(RecurrenceRule(RecurrenceFrequency.DAILY), rule)
     }
 
     @Test
     fun `rules are described in words`() {
-        assertEquals("Every day", ruleDescription(RecurrenceRule(RecurrenceFrequency.DAILY)))
+        assertEquals("Every day", ruleDescription(RecurrenceRule(RecurrenceFrequency.DAILY), English))
         assertEquals(
             "Every Mon, Fri, 3 times",
-            ruleDescription(RecurrenceRule(RecurrenceFrequency.WEEKLY, setOf(5, 1), RecurrenceEndType.AFTER_OCCURRENCES, maxOccurrences = 3))
+            ruleDescription(RecurrenceRule(RecurrenceFrequency.WEEKLY, setOf(5, 1), RecurrenceEndType.AFTER_OCCURRENCES, maxOccurrences = 3), English)
         )
     }
 

@@ -4,7 +4,6 @@ import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.isoDayNumber
 import kotlin.time.Duration
-import com.timewgui.domain.text.English
 import com.timewgui.domain.text.Texts
 
 /** Compact duration such as "7h 16m", "45m" or "3h". */
@@ -38,8 +37,3 @@ fun DayOfWeek.shortName(texts: Texts): String = texts.dates.weekdaysShort[isoDay
 
 /** Such as "Monday". */
 fun DayOfWeek.fullName(texts: Texts): String = texts.dates.weekdays[isoDayNumber - 1]
-
-// Until every screen has its texts from [Texts]
-fun formatDay(date: LocalDate, currentYear: Int = java.time.LocalDate.now().year) = formatDay(date, English, currentYear)
-fun formatDayMonth(date: LocalDate) = formatDayMonth(date, English)
-val DayOfWeek.shortName: String get() = shortName(English)

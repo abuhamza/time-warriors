@@ -45,8 +45,10 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.timewgui.domain.text.Phrase
 import com.timewgui.ui.components.fieldName
 import com.timewgui.ui.components.timewFieldColors
+import com.timewgui.ui.theme.LocalTexts
 import com.timewgui.ui.theme.LocalTimewColors
 import com.timewgui.ui.theme.TimewDimensions
 
@@ -169,8 +171,9 @@ internal fun <T> SavedField(
     fieldModifier: Modifier = Modifier,
     after: @Composable RowScope.(set: (T) -> Unit) -> Unit = {}
 ) {
+    val texts = LocalTexts.current
     var text by remember(value) { mutableStateOf(format(value)) }
-    var error by remember(value) { mutableStateOf<String?>(null) }
+    var error by remember(value) { mutableStateOf<Phrase?>(null) }
 
     fun set(new: T) {
         text = format(new)
@@ -203,7 +206,7 @@ internal fun <T> SavedField(
                 if (error != null) error = (parse(it) as? Parsed.Invalid)?.reason
             },
             label = label,
-            error = error,
+            error = error?.say(texts),
             textStyle = textStyle,
             placeholder = placeholder,
             onLeave = { commit() },
@@ -217,7 +220,8 @@ internal fun <T> SavedField(
         after { set(it) }
     }
     error?.let { reason ->
-        val inUse = format(value).ifEmpty { "the default" }
-        SettingError("$reason Until then, $inUse stays in use.", Modifier.padding(top = 4.dp))
+        val inUse = format(value)
+        val said = reason.say(texts)
+        SettingError(if (inUse.isEmpty()) texts.input.defaultStays(said) else texts.input.stays(said, inUse), Modifier.padding(top = 4.dp))
     }
 }

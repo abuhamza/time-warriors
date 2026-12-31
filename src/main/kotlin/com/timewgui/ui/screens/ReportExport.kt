@@ -6,6 +6,8 @@ import com.timewgui.domain.model.ReportDocument
 import com.timewgui.domain.model.ReportPeriod
 import com.timewgui.domain.model.ReportRow
 import com.timewgui.domain.model.TagTotal
+import com.timewgui.domain.text.PdfTexts
+import com.timewgui.domain.text.Texts
 import com.timewgui.ui.components.endOfDay
 import com.timewgui.ui.components.formatDurationCompact
 import com.timewgui.ui.components.formatSignedDuration
@@ -19,8 +21,8 @@ import kotlinx.datetime.toJavaLocalDate
 import kotlinx.datetime.toLocalDateTime
 
 /** The report as it is exported. [withOvertime] adds what the overtime balance says about the period. */
-internal fun reportDocument(report: Report, tz: TimeZone, withOvertime: Boolean) = ReportDocument(
-    title = "Report ${report.period.start} — ${report.period.end}",
+internal fun reportDocument(report: Report, tz: TimeZone, withOvertime: Boolean, texts: Texts) = ReportDocument(
+    title = texts.pdf.title("${report.period.start}", "${report.period.end}"),
     rows = report.entries.map { entry ->
         ReportRow(
             date = entry.date.toString(),
@@ -32,21 +34,21 @@ internal fun reportDocument(report: Report, tz: TimeZone, withOvertime: Boolean)
         )
     },
     total = formatDurationCompact(report.worked),
-    tagTotals = report.tags.map { TagTotal(it.tag ?: UNTAGGED, formatDurationCompact(it.worked)) },
-    tagNote = tagNote(report),
-    overtimeLines = if (withOvertime) overtimeLines(report) else emptyList()
+    tagTotals = report.tags.map { TagTotal(it.tag ?: texts.reports.untagged, formatDurationCompact(it.worked)) },
+    tagNote = tagNote(report, texts),
+    overtimeLines = if (withOvertime) overtimeLines(report, texts.pdf) else emptyList()
 )
 
-private fun overtimeLines(report: Report): List<String> = buildList {
+private fun overtimeLines(report: Report, texts: PdfTexts): List<String> = buildList {
     val total = report.total
     total.difference?.let { balance ->
-        add("Days counted: ${total.countedFrom} — ${total.countedTo}")
-        add("Target time: ${formatDurationCompact(total.target)}")
-        add("Worked time: ${formatDurationCompact(total.countedWorked)}")
-        add("Overtime balance: ${formatSignedDuration(balance)}")
+        add(texts.daysCounted("${total.countedFrom}", "${total.countedTo}"))
+        add(texts.targetTime(formatDurationCompact(total.target)))
+        add(texts.workedTime(formatDurationCompact(total.countedWorked)))
+        add(texts.balance(formatSignedDuration(balance)))
     }
     total.open?.let {
-        add("Not counted yet: ${it.date} with ${formatDurationCompact(it.worked)} of ${formatDurationCompact(it.target)}")
+        add(texts.notCountedYet("${it.date}", formatDurationCompact(it.worked), formatDurationCompact(it.target)))
     }
 }
 

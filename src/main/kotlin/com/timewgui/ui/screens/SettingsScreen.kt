@@ -17,6 +17,7 @@ import com.timewgui.ui.components.ScreenHeader
 import com.timewgui.ui.components.SettingSwitch
 import com.timewgui.ui.components.TagSelector
 import com.timewgui.ui.components.TimewCard
+import com.timewgui.ui.theme.LocalTexts
 import com.timewgui.ui.theme.LocalTimewColors
 import com.timewgui.ui.theme.TimewDimensions
 import com.timewgui.ui.theme.TimewTypography
@@ -45,7 +46,7 @@ fun SettingsScreen(
             modifier = Modifier.widthIn(max = 1000.dp).padding(horizontal = 20.dp, vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(TimewDimensions.sectionGap)
         ) {
-            ScreenHeader("Settings")
+            ScreenHeader(LocalTexts.current.common.settings)
             AppearanceCard(appState)
             WorkingTimeCard(appState, overtimeViewModel)
             OvertimeCard(appState, overtimeViewModel)
@@ -61,37 +62,38 @@ fun SettingsScreen(
 
 @Composable
 private fun AppBehaviorCard(appState: AppState, idleViewModel: IdleViewModel, launchAtLoginViewModel: LaunchAtLoginViewModel) {
-    TimewCard(title = "App behavior") {
+    val texts = LocalTexts.current
+    TimewCard(title = texts.settings.behavior) {
         SettingSwitch(
-            title = "Detect when you\u2019re away",
+            title = texts.settings.detectAway,
             description = if (idleViewModel.isAvailable) {
-                "Shows a dialog when no input is detected while the timer is running"
+                texts.settings.detectAwayHint
             } else {
-                "Idle detection isn\u2019t available on this desktop. On Linux it needs X11 with the libXss library, or GNOME."
+                texts.settings.detectAwayUnavailable
             },
             checked = appState.idleDetectionEnabled && idleViewModel.isAvailable,
             onCheckedChange = appState::updateIdleDetectionEnabled,
             enabled = idleViewModel.isAvailable
         )
         if (appState.idleDetectionEnabled && idleViewModel.isAvailable) {
-            SettingRow("Away after", Modifier.padding(top = 12.dp)) {
+            SettingRow(texts.settings.awayAfter, Modifier.padding(top = 12.dp)) {
                 SavedField(
                     value = appState.idleThresholdMinutes,
                     format = Int::toString,
                     parse = ::parseIdleMinutes,
                     onSave = appState::updateIdleThresholdMinutes,
-                    label = "Away after, in minutes",
+                    label = texts.settings.awayAfterName,
                     width = 72.dp,
                     textStyle = TimewTypography.monospace
-                ) { SettingHint("minutes without input") }
+                ) { SettingHint(texts.settings.awayAfterUnit) }
             }
         }
         SettingSwitch(
-            title = "Start automatically",
+            title = texts.settings.startAutomatically,
             description = if (launchAtLoginViewModel.canEnable) {
-                "Open TimewGUI when you log in"
+                texts.settings.startAutomaticallyHint
             } else {
-                "Only an installed TimewGUI can start at login. This copy runs from Gradle or a JAR file."
+                texts.settings.startAutomaticallyUnavailable
             },
             checked = launchAtLoginViewModel.isEnabled,
             onCheckedChange = launchAtLoginViewModel::updateEnabled,
@@ -104,8 +106,9 @@ private fun AppBehaviorCard(appState: AppState, idleViewModel: IdleViewModel, la
 
 @Composable
 private fun TaskDefaultsCard(appState: AppState, tagViewModel: TagViewModel) {
-    TimewCard(title = "Default context tags") {
-        SettingHint("Tags automatically added to new tasks, such as \u201Cwork\u201D", Modifier.padding(bottom = 12.dp))
+    val texts = LocalTexts.current
+    TimewCard(title = texts.settings.defaultTags) {
+        SettingHint(texts.settings.defaultTagsHint, Modifier.padding(bottom = 12.dp))
         TagSelector(
             selectedTags = appState.defaultContextTags,
             availableTags = tagViewModel.activeTags,

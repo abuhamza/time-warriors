@@ -62,6 +62,8 @@ import com.timewgui.domain.model.RecurrenceFrequency
 import com.timewgui.domain.model.RecurrenceRule
 import com.timewgui.domain.model.Task
 import com.timewgui.domain.model.TaskStatus
+import com.timewgui.domain.text.Phrase
+import com.timewgui.domain.text.asPhrase
 import com.timewgui.ui.components.ButtonKind
 import com.timewgui.ui.components.DatePickerButton
 import com.timewgui.ui.components.DayToggle
@@ -74,6 +76,7 @@ import com.timewgui.ui.components.focusRing
 import com.timewgui.ui.components.formatDay
 import com.timewgui.ui.components.formatDurationCompact
 import com.timewgui.ui.components.timewFieldColors
+import com.timewgui.ui.theme.LocalTexts
 import com.timewgui.ui.theme.LocalTimewColors
 import com.timewgui.ui.theme.TimewDimensions
 import java.time.DayOfWeek
@@ -112,18 +115,19 @@ internal fun TaskDialog(
     onSave: suspend (TaskInput) -> Result<Unit>,
     onDismiss: () -> Unit
 ) {
+    val texts = LocalTexts.current
     var title by remember { mutableStateOf(task?.title.orEmpty()) }
     var tags by remember { mutableStateOf(task?.contextTags ?: defaultTags) }
     var pendingTag by remember { mutableStateOf("") }
     var note by remember { mutableStateOf(task?.note.orEmpty()) }
     var status by remember { mutableStateOf(task?.status ?: TaskStatus.TODO) }
     var repeats by remember { mutableStateOf(task?.recurrenceRule != null) }
-    var repeat by remember { mutableStateOf(task?.recurrenceRule?.let(::RepeatInput) ?: RepeatInput()) }
+    var repeat by remember { mutableStateOf(task?.recurrenceRule?.let { RepeatInput(it, texts) } ?: RepeatInput()) }
     // A single day of a repeating task is due on that day
     val hasDue = task?.recurrenceTemplateId == null && !repeats
-    var due by remember { mutableStateOf(task?.dueDate?.let(::formatDayInput).orEmpty()) }
-    val parsedDue = if (due.isBlank()) null else parseDay(due)
-    var failure by remember { mutableStateOf<String?>(null) }
+    var due by remember { mutableStateOf(task?.dueDate?.let { formatDayInput(it, texts) }.orEmpty()) }
+    val parsedDue = if (due.isBlank()) null else parseDay(due, texts)
+    var failure by remember { mutableStateOf<Phrase?>(null) }
     var saving by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val titleFocus = remember { FocusRequester() }
@@ -139,7 +143,7 @@ internal fun TaskDialog(
 
     LaunchedEffect(title, tags, pendingTag, note, status, repeats, repeat, due) { failure = null }
 
-    val rule = if (repeats) repeat.toRule() else null
+    val rule = if (repeats) repeat.toRule(texts) else null
     val valid = title.isNotBlank() && (!repeats || rule != null) && (!hasDue || parsedDue !is Parsed.Invalid)
 
     fun save() {
@@ -149,18 +153,18 @@ internal fun TaskDialog(
         val allTags = cleanContextTags(tags + pendingTag)
         val input = TaskInput(title.trim(), allTags, note, status.takeIf { !repeats }, rule, (parsedDue as? Parsed.Valid)?.value?.takeIf { hasDue })
         scope.launch {
-            failure = onSave(input).exceptionOrNull()?.message
+            failure = onSave(input).exceptionOrNull()?.asPhrase()
             saving = false
         }
     }
 
     TimewDialog(
         title = when {
-            task == null -> "New task"
-            task.recurrenceRule != null -> "Edit repeating task"
-            else -> "Edit task"
+            task == null -> texts.tasks.new
+            task.recurrenceRule != null -> texts.tasks.editRepeating
+            else -> texts.tasks.edit
         },
-        confirmText = if (task == null) "Create" else "Save",
+        confirmText = if (task == null) texts.tasks.create else texts.common.save,
         confirmEnabled = valid && !saving,
         onConfirm = ::save,
         onDismiss = onDismiss,
@@ -169,17 +173,17 @@ internal fun TaskDialog(
             OutlinedTextField(
                 value = title,
                 onValueChange = { title = it },
-                label = { Text("Title") },
+                label = { Text(texts.tasks.title) },
                 isError = task != null && title.isBlank(),
-                supportingText = if (task != null && title.isBlank()) ({ Text("A task needs a title") }) else null,
+                supportingText = if (task != null && title.isBlank()) ({ Text(texts.tasks.titleMissing) }) else null,
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                 keyboardActions = KeyboardActions(onDone = { save() }),
                 modifier = Modifier.fillMaxWidth().focusRequester(titleFocus)
-                    .fieldName("Title", "A task needs a title".takeIf { task != null && title.isBlank() }),
+                    .fieldName(texts.tasks.title, texts.tasks.titleMissing.takeIf { task != null && title.isBlank() }),
                 colors = timewFieldColors(onCard = false),
             )
-            Labelled("Tags added to its timer" + task?.let { ", besides ${it.tag}" }.orEmpty()) {
+            Labelled(task?.let { texts.tasks.timerTagsBesides(it.tag) } ?: texts.tasks.timerTags) {
                 TagSelector(
                     selectedTags = tags,
                     availableTags = suggestedTags,
@@ -190,15 +194,15 @@ internal fun TaskDialog(
                 )
             }
             if (task != null && !repeats) {
-                Labelled("State") {
-                    SegmentedChoice(TaskStatus.entries, status, onSelect = { status = it }, label = { it.label })
+                Labelled(texts.tasks.state) {
+                    SegmentedChoice(TaskStatus.entries, status, onSelect = { status = it }, label = { it.label(texts) })
                 }
             }
             if (hasDue) DueField(due, parsedDue, onChange = { due = it }, onSubmit = ::save)
             NoteField(note, onChange = { note = it })
-            if (task == null) CheckRow("Repeating task", repeats) { repeats = it }
+            if (task == null) CheckRow(texts.tasks.repeating, repeats) { repeats = it }
             if (repeats) RepeatFields(repeat, onChange = { repeat = it }, onSubmit = ::save)
-            failure?.let { FailureText(it) }
+            failure?.let { FailureText(it.say(texts)) }
         }
     }
 }
@@ -213,34 +217,36 @@ private fun Labelled(label: String, content: @Composable () -> Unit) {
 
 @Composable
 private fun DueField(text: String, parsed: Parsed<LocalDate>?, onChange: (String) -> Unit, onSubmit: () -> Unit) {
-    val error = (parsed as? Parsed.Invalid)?.reason
+    val texts = LocalTexts.current
+    val error = (parsed as? Parsed.Invalid)?.reason?.say(texts)
     OutlinedTextField(
         value = text,
         onValueChange = onChange,
-        label = { Text("Due (optional)") },
+        label = { Text(texts.tasks.dueOptional) },
         trailingIcon = {
-            DatePickerButton("Pick the due date", (parsed as? Parsed.Valid)?.value, onPick = { onChange(formatDayInput(it)) })
+            DatePickerButton(texts.tasks.pickDue, (parsed as? Parsed.Valid)?.value, onPick = { onChange(formatDayInput(it, texts)) })
         },
         isError = error != null,
         supportingText = error?.let { { Text(it) } },
         singleLine = true,
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
         keyboardActions = KeyboardActions(onDone = { onSubmit() }),
-        modifier = Modifier.width(280.dp).fieldName("Due", error),
+        modifier = Modifier.width(280.dp).fieldName(texts.tasks.due, error),
         colors = timewFieldColors(onCard = false),
     )
 }
 
 @Composable
 private fun NoteField(note: String, onChange: (String) -> Unit) {
+    val texts = LocalTexts.current
     val focusManager = LocalFocusManager.current
     OutlinedTextField(
         value = note,
         onValueChange = onChange,
-        label = { Text("Note") },
+        label = { Text(texts.common.note) },
         minLines = 2,
         maxLines = 5,
-        modifier = Modifier.fillMaxWidth().fieldName("Note").onPreviewKeyEvent {
+        modifier = Modifier.fillMaxWidth().fieldName(texts.common.note).onPreviewKeyEvent {
             // A field of several lines would take Tab as text and never let go of the focus
             if (it.key != Key.Tab) return@onPreviewKeyEvent false
             if (it.type == KeyEventType.KeyDown) {
@@ -255,16 +261,17 @@ private fun NoteField(note: String, onChange: (String) -> Unit) {
 @Composable
 private fun RepeatFields(repeat: RepeatInput, onChange: (RepeatInput) -> Unit, onSubmit: () -> Unit) {
     val colors = LocalTimewColors.current
-    Labelled("Repeats") {
+    val texts = LocalTexts.current
+    Labelled(texts.tasks.repeats) {
         SegmentedChoice(
             options = RecurrenceFrequency.entries,
             selected = repeat.frequency,
             onSelect = { onChange(repeat.copy(frequency = it)) },
             label = {
                 when (it) {
-                    RecurrenceFrequency.DAILY -> "Every day"
-                    RecurrenceFrequency.WEEKDAYS -> "Weekdays"
-                    RecurrenceFrequency.WEEKLY -> "Certain days"
+                    RecurrenceFrequency.DAILY -> texts.tasks.everyDay
+                    RecurrenceFrequency.WEEKDAYS -> texts.tasks.weekdays
+                    RecurrenceFrequency.WEEKLY -> texts.tasks.certainDays
                 }
             },
         )
@@ -272,19 +279,19 @@ private fun RepeatFields(repeat: RepeatInput, onChange: (RepeatInput) -> Unit, o
     if (repeat.frequency == RecurrenceFrequency.WEEKLY) {
         WeekdayPicker(repeat.days, onChange = { onChange(repeat.copy(days = it)) })
         if (repeat.daysMissing) {
-            Text("Pick at least one day", style = MaterialTheme.typography.bodyMedium, color = colors.destructive)
+            Text(texts.tasks.pickOneDay, style = MaterialTheme.typography.bodyMedium, color = colors.destructive)
         }
     }
-    Labelled("Ends") {
+    Labelled(texts.tasks.ends) {
         SegmentedChoice(
             options = RecurrenceEndType.entries,
             selected = repeat.endType,
             onSelect = { onChange(repeat.copy(endType = it)) },
             label = {
                 when (it) {
-                    RecurrenceEndType.FOREVER -> "Never"
-                    RecurrenceEndType.UNTIL_DATE -> "On a date"
-                    RecurrenceEndType.AFTER_OCCURRENCES -> "After a number of times"
+                    RecurrenceEndType.FOREVER -> texts.tasks.never
+                    RecurrenceEndType.UNTIL_DATE -> texts.tasks.onDate
+                    RecurrenceEndType.AFTER_OCCURRENCES -> texts.tasks.afterTimes
                 }
             },
         )
@@ -296,30 +303,30 @@ private fun RepeatFields(repeat: RepeatInput, onChange: (RepeatInput) -> Unit, o
         RecurrenceEndType.UNTIL_DATE -> OutlinedTextField(
             value = repeat.endDate,
             onValueChange = { onChange(repeat.copy(endDate = it)) },
-            label = { Text("Last day") },
+            label = { Text(texts.tasks.lastDay) },
             trailingIcon = {
-                DatePickerButton("Pick the last day", repeat.parsedEndDate, onPick = { onChange(repeat.copy(endDate = formatDayInput(it))) })
+                DatePickerButton(texts.tasks.pickLastDay, repeat.parsedEndDate(texts), onPick = { onChange(repeat.copy(endDate = formatDayInput(it, texts))) })
             },
-            isError = repeat.endDateInvalid && repeat.endDate.isNotBlank(),
+            isError = repeat.endDateInvalid(texts) && repeat.endDate.isNotBlank(),
             supportingText = {
-                Text((parseDay(repeat.endDate) as? Parsed.Invalid)?.reason ?: "The task repeats for the last time on this day or before.")
+                Text((parseDay(repeat.endDate, texts) as? Parsed.Invalid)?.reason?.say(texts) ?: texts.tasks.lastDayHint)
             },
             singleLine = true,
             keyboardOptions = doneOptions,
             keyboardActions = done,
-            modifier = Modifier.width(280.dp).fieldName("Last day", (parseDay(repeat.endDate) as? Parsed.Invalid)?.reason.takeIf { repeat.endDate.isNotBlank() }),
+            modifier = Modifier.width(280.dp).fieldName(texts.tasks.lastDay, (parseDay(repeat.endDate, texts) as? Parsed.Invalid)?.reason?.say(texts).takeIf { repeat.endDate.isNotBlank() }),
             colors = timewFieldColors(onCard = false),
         )
         RecurrenceEndType.AFTER_OCCURRENCES -> OutlinedTextField(
             value = repeat.count,
             onValueChange = { text -> onChange(repeat.copy(count = text.filter { it.isDigit() })) },
-            label = { Text("Number of times") },
+            label = { Text(texts.tasks.numberOfTimes) },
             isError = repeat.countInvalid && repeat.count.isNotBlank(),
-            supportingText = if (repeat.countInvalid) ({ Text("Enter 1 or more") }) else null,
+            supportingText = if (repeat.countInvalid) ({ Text(texts.tasks.oneOrMore) }) else null,
             singleLine = true,
             keyboardOptions = doneOptions,
             keyboardActions = done,
-            modifier = Modifier.width(280.dp).fieldName("Number of times", "Enter 1 or more".takeIf { repeat.countInvalid && repeat.count.isNotBlank() }),
+            modifier = Modifier.width(280.dp).fieldName(texts.tasks.numberOfTimes, texts.tasks.oneOrMore.takeIf { repeat.countInvalid && repeat.count.isNotBlank() }),
             colors = timewFieldColors(onCard = false),
         )
     }
@@ -368,22 +375,23 @@ private fun CheckRow(text: String, checked: Boolean, onChange: (Boolean) -> Unit
 /** Asks before [task] is deleted and says what goes with it. */
 @Composable
 internal fun DeleteTaskDialog(task: Task, tracked: Duration?, onConfirm: () -> Unit, onDismiss: () -> Unit) {
+    val texts = LocalTexts.current
     val repeating = task.recurrenceRule != null
     TimewDialog(
-        title = if (repeating) "Delete repeating task?" else "Delete task?",
-        confirmText = "Delete",
+        title = if (repeating) texts.tasks.deleteRepeatingTitle else texts.tasks.deleteTitle,
+        confirmText = texts.common.delete,
         confirmKind = ButtonKind.DESTRUCTIVE,
         onConfirm = onConfirm,
         onDismiss = onDismiss,
     ) {
         val colors = LocalTimewColors.current
-        Text("“${task.title}”", style = MaterialTheme.typography.titleMedium, color = colors.textPrimary)
+        Text(texts.tasks.quoted(task.title), style = MaterialTheme.typography.titleMedium, color = colors.textPrimary)
         Text(
             text = when {
-                repeating -> "It stops repeating, and its task for today is deleted too. Those of earlier days stay."
-                task.note.isNotBlank() -> "The task and its note are deleted."
-                else -> "The task is deleted."
-            } + if (tracked == null) "" else " The ${formatDurationCompact(tracked)} tracked for it stays on your timeline.",
+                repeating -> texts.tasks.deletedRepeating
+                task.note.isNotBlank() -> texts.tasks.deletedWithNote
+                else -> texts.tasks.deleted
+            } + if (tracked == null) "" else " " + texts.tasks.timeStays(formatDurationCompact(tracked)),
             style = MaterialTheme.typography.bodyMedium,
             color = colors.textSecondary
         )

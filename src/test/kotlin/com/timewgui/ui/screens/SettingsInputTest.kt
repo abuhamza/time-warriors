@@ -1,6 +1,7 @@
 package com.timewgui.ui.screens
 
 import com.timewgui.domain.model.ExcludedDateRange
+import com.timewgui.domain.text.English
 import com.timewgui.ui.components.calendarWeeks
 import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalDate
@@ -14,12 +15,12 @@ class SettingsInputTest {
 
     private val day = LocalDate(2026, 11, 24)
 
-    private fun reason(parsed: Parsed<*>): String = assertIs<Parsed.Invalid>(parsed).reason
+    private fun reason(parsed: Parsed<*>): String = assertIs<Parsed.Invalid>(parsed).reason.english
 
     @Test
     fun `whole hours are shown without a decimal part`() {
-        assertEquals("8", formatHoursInput(8.0))
-        assertEquals("38.5", formatHoursInput(38.5))
+        assertEquals("8", formatHoursInput(8.0, English))
+        assertEquals("38.5", formatHoursInput(38.5, English))
     }
 
     @Test
@@ -48,57 +49,57 @@ class SettingsInputTest {
     fun `days can be typed in several ways`() {
         listOf(
             "24 Nov 2026", "24 november 2026", "Tue 24 Nov 2026", "Tue, 24. Nov. 2026", "24.11.2026", "24. 11. 2026", "2026-11-24", " 2026-11-24 "
-        ).forEach { assertEquals(Parsed.Valid(day), parseDay(it), it) }
-        assertEquals(Parsed.Valid(day), parseDay(formatDayInput(day)))
+        ).forEach { assertEquals(Parsed.Valid(day), parseDay(it, English), it) }
+        assertEquals(Parsed.Valid(day), parseDay(formatDayInput(day, English), English))
     }
 
     @Test
     fun `impossible, unclear and far away days are refused`() {
         listOf("", "24 Nov", "24/11/2026", "24 Xyz 2026", "tomorrow", "2026-11").forEach {
-            assertEquals("Write the day like 24 Nov 2026 or 24.11.2026.", reason(parseDay(it)), it)
+            assertEquals("Write the day like 24 Nov 2026 or 24.11.2026.", reason(parseDay(it, English)), it)
         }
-        listOf("31 Feb 2026", "2026-13-01", "0.1.2026").forEach { assertEquals("This day doesn\u2019t exist.", reason(parseDay(it)), it) }
-        listOf("24.11.1026", "24.11.2126").forEach { assertEquals("Enter a day between 2000 and 2099.", reason(parseDay(it)), it) }
+        listOf("31 Feb 2026", "2026-13-01", "0.1.2026").forEach { assertEquals("This day doesn\u2019t exist.", reason(parseDay(it, English)), it) }
+        listOf("24.11.1026", "24.11.2126").forEach { assertEquals("Enter a day between 2000 and 2099.", reason(parseDay(it, English)), it) }
     }
 
     @Test
     fun `the start date is today or earlier`() {
-        assertEquals(Parsed.Valid(day), parseStartDate("24.11.2026", today = day))
-        assertEquals("The start date can\u2019t be in the future.", reason(parseStartDate("25.11.2026", today = day)))
-        assertIs<Parsed.Invalid>(parseStartDate("25", today = day))
+        assertEquals(Parsed.Valid(day), parseStartDate("24.11.2026", English, today = day))
+        assertEquals("The start date can\u2019t be in the future.", reason(parseStartDate("25.11.2026", English, today = day)))
+        assertIs<Parsed.Invalid>(parseStartDate("25", English, today = day))
     }
 
     @Test
     fun `days off are a single day or a range`() {
-        assertEquals(ExcludedDateRange(day, day, "Vacation"), parseDaysOff("24.11.2026", " ", " Vacation ", emptyList()).range)
-        assertEquals(ExcludedDateRange(day, LocalDate(2026, 12, 1)), parseDaysOff("24.11.2026", "1.12.2026", "", emptyList()).range)
+        assertEquals(ExcludedDateRange(day, day, "Vacation"), parseDaysOff("24.11.2026", " ", " Vacation ", emptyList(), English).range)
+        assertEquals(ExcludedDateRange(day, LocalDate(2026, 12, 1)), parseDaysOff("24.11.2026", "1.12.2026", "", emptyList(), English).range)
     }
 
     @Test
     fun `wrong days off say which field is wrong`() {
-        parseDaysOff("x", "", "", emptyList()).let {
+        parseDaysOff("x", "", "", emptyList(), English).let {
             assertNull(it.range)
-            assertEquals("Write the day like 24 Nov 2026 or 24.11.2026.", it.firstError)
-            assertNull(it.lastError)
+            assertEquals("Write the day like 24 Nov 2026 or 24.11.2026.", it.firstError?.english)
+            assertNull(it.lastError?.english)
         }
-        assertEquals("The last day is before the first.", parseDaysOff("24.11.2026", "23.11.2026", "", emptyList()).lastError)
-        parseDaysOff("24.11.2026", "31.2.2027", "", emptyList()).let {
-            assertNull(it.firstError)
-            assertEquals("This day doesn\u2019t exist.", it.lastError)
+        assertEquals("The last day is before the first.", parseDaysOff("24.11.2026", "23.11.2026", "", emptyList(), English).lastError?.english)
+        parseDaysOff("24.11.2026", "31.2.2027", "", emptyList(), English).let {
+            assertNull(it.firstError?.english)
+            assertEquals("This day doesn\u2019t exist.", it.lastError?.english)
         }
     }
 
     @Test
     fun `days that are all off already are not added again`() {
         val existing = listOf(ExcludedDateRange(day, LocalDate(2026, 11, 25)), ExcludedDateRange(LocalDate(2026, 11, 26), LocalDate(2026, 11, 26)))
-        assertEquals("Already in the list of days off.", parseDaysOff("24.11.2026", "26.11.2026", "", existing).firstError)
-        assertEquals(LocalDate(2026, 11, 27), parseDaysOff("24.11.2026", "27.11.2026", "", existing).range?.end)
+        assertEquals("Already in the list of days off.", parseDaysOff("24.11.2026", "26.11.2026", "", existing, English).firstError?.english)
+        assertEquals(LocalDate(2026, 11, 27), parseDaysOff("24.11.2026", "27.11.2026", "", existing, English).range?.end)
     }
 
     @Test
     fun `last sync is shown as a day and time`() {
-        assertTrue(formatLastSync("2020-12-26 14:05") == "Sat 26 Dec 2020, 14:05")
-        assertNull(formatLastSync(""))
+        assertTrue(formatLastSync("2020-12-26 14:05", English) == "Sat 26 Dec 2020, 14:05")
+        assertNull(formatLastSync("", English))
     }
 
     @Test

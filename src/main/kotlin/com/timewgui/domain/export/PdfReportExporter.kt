@@ -4,6 +4,7 @@ import com.timewgui.domain.model.ReportDocument
 import com.timewgui.domain.model.ReportRow
 import com.timewgui.domain.model.TagTotal
 import com.timewgui.domain.text.ExplainedException
+import com.timewgui.domain.text.PdfTexts
 import com.timewgui.domain.text.Phrase
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -20,14 +21,14 @@ import java.io.File
 class PdfReportExporter {
 
     /** Writes [report] to [target], creating its folder and replacing an earlier export. */
-    suspend fun export(report: ReportDocument, target: File): Result<File> = withContext(Dispatchers.IO) {
+    suspend fun export(report: ReportDocument, target: File, texts: PdfTexts): Result<File> = withContext(Dispatchers.IO) {
         runCatching {
             val folder = target.absoluteFile.parentFile
             if (!folder.isDirectory && !folder.mkdirs()) throw ExplainedException(Phrase { it.errors.pdfFolderNotCreated("$folder") })
 
             PDDocument().use { document ->
                 loadFont().use { font ->
-                    ReportWriter(document, font).use { it.write(report) }
+                    ReportWriter(document, font, texts).use { it.write(report) }
                     document.save(target)
                 }
             }
@@ -60,7 +61,7 @@ private const val X_END = X_START + 50f
 private const val X_TAGS = X_END + 50f
 private val X_DURATION = PAGE.width - MARGIN - 60f
 
-private class ReportWriter(private val document: PDDocument, trueType: TrueTypeFont) : Closeable {
+private class ReportWriter(private val document: PDDocument, trueType: TrueTypeFont, private val texts: PdfTexts) : Closeable {
     private val font = PDType0Font.load(document, trueType, true)
     private val glyphs = trueType.unicodeCmapLookup
 
@@ -74,9 +75,9 @@ private class ReportWriter(private val document: PDDocument, trueType: TrueTypeF
         writeTable(report.rows)
 
         y -= LEADING
-        heading("Total: ${report.total}")
+        heading(visual(texts.total(report.total)))
         y -= LEADING
-        heading("Time by Tag", linesBelow = 1)
+        heading(visual(texts.timeByTag), linesBelow = 1)
         report.tagTotals.forEach(::writeTagTotal)
         wrap(listOfNotNull(report.tagNote), PAGE.width - 2 * MARGIN - INDENT).forEach { line ->
             ensureRoom()
@@ -86,7 +87,7 @@ private class ReportWriter(private val document: PDDocument, trueType: TrueTypeF
 
         if (report.overtimeLines.isNotEmpty()) {
             y -= LEADING
-            heading("Overtime", linesBelow = 1)
+            heading(visual(texts.overtime), linesBelow = 1)
             for (line in report.overtimeLines) {
                 ensureRoom()
                 draw(MARGIN + INDENT, visual(line))
@@ -101,7 +102,7 @@ private class ReportWriter(private val document: PDDocument, trueType: TrueTypeF
         for (row in rows) {
             val columnWidth = X_DURATION - X_TAGS - COLUMN_GAP
             val lines = wrap(row.tags, columnWidth).ifEmpty { listOf("—") } +
-                wrap(listOfNotNull(row.annotation?.let { "Note: " + it.replace(Regex("\\s+"), " ") }), columnWidth)
+                wrap(listOfNotNull(row.annotation?.let { texts.note(it.replace(Regex("\\s+"), " ")) }), columnWidth)
             lines.forEachIndexed { index, line ->
                 if (ensureRoom()) {
                     writeTableHeader()
@@ -121,11 +122,11 @@ private class ReportWriter(private val document: PDDocument, trueType: TrueTypeF
     }
 
     private fun writeTableHeader() {
-        draw(X_DATE, "Date")
-        draw(X_START, "Start")
-        draw(X_END, "End")
-        draw(X_TAGS, "Tags")
-        draw(X_DURATION, "Duration")
+        draw(X_DATE, visual(texts.date))
+        draw(X_START, visual(texts.start))
+        draw(X_END, visual(texts.end))
+        draw(X_TAGS, visual(texts.tags))
+        draw(X_DURATION, visual(texts.duration))
         content.setLineWidth(0.5f)
         content.moveTo(MARGIN, y - 4f)
         content.lineTo(PAGE.width - MARGIN, y - 4f)

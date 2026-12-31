@@ -1,11 +1,6 @@
 package com.timewgui.ui.screens
 
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.foundation.LocalIndication
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -16,8 +11,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -30,12 +23,10 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.semantics.CollectionInfo
 import androidx.compose.ui.semantics.CollectionItemInfo
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.collectionInfo
 import androidx.compose.ui.semantics.collectionItemInfo
 import androidx.compose.ui.semantics.contentDescription
@@ -45,6 +36,7 @@ import androidx.compose.ui.unit.dp
 import com.timewgui.domain.model.ExcludedDateRange
 import com.timewgui.domain.model.ExclusionSource
 import com.timewgui.domain.model.dayOff
+import com.timewgui.domain.text.Phrase
 import com.timewgui.domain.text.Texts
 import com.timewgui.ui.components.ButtonKind
 import com.timewgui.ui.components.DatePickerButton
@@ -55,9 +47,7 @@ import com.timewgui.ui.components.TimewCard
 import com.timewgui.ui.components.TimewDialog
 import com.timewgui.ui.components.TimewIconButton
 import com.timewgui.ui.components.TimewIcons
-import com.timewgui.ui.components.focusRing
 import com.timewgui.ui.components.requestSoon
-import com.timewgui.ui.components.shortName
 import com.timewgui.ui.theme.LocalTexts
 import com.timewgui.ui.theme.LocalTimewColors
 import com.timewgui.ui.theme.TimewDimensions
@@ -75,26 +65,27 @@ private val DateFieldWidth = 168.dp
 
 @Composable
 internal fun WorkingTimeCard(appState: AppState, overtimeViewModel: OvertimeViewModel) {
-    TimewCard(title = "Working time") {
+    val texts = LocalTexts.current
+    TimewCard(title = texts.settings.workingTime) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            SettingRow("Daily target") {
+            SettingRow(texts.settings.dailyTarget) {
                 HoursField(
                     value = appState.dailyTargetHours,
                     max = 24,
-                    label = "Daily target, in hours",
-                    unit = "hours on each workday",
+                    label = texts.settings.dailyTargetName,
+                    unit = texts.settings.dailyTargetUnit,
                     onSave = {
                         appState.updateDailyTargetHours(it)
                         overtimeViewModel.refresh()
                     }
                 )
             }
-            SettingRow("Weekly target") {
+            SettingRow(texts.settings.weeklyTarget) {
                 HoursField(
                     value = appState.weeklyTargetHours,
                     max = 168,
-                    label = "Weekly target, in hours",
-                    unit = "hours a week, used in reports",
+                    label = texts.settings.weeklyTargetName,
+                    unit = texts.settings.weeklyTargetUnit,
                     onSave = appState::updateWeeklyTargetHours
                 )
             }
@@ -104,9 +95,10 @@ internal fun WorkingTimeCard(appState: AppState, overtimeViewModel: OvertimeView
 
 @Composable
 private fun HoursField(value: Double, max: Int, label: String, unit: String, onSave: (Double) -> Unit) {
+    val texts = LocalTexts.current
     SavedField(
         value = value,
-        format = ::formatHoursInput,
+        format = { formatHoursInput(it, texts) },
         parse = { parseHours(it, max) },
         onSave = onSave,
         label = label,
@@ -117,15 +109,15 @@ private fun HoursField(value: Double, max: Int, label: String, unit: String, onS
 
 @Composable
 internal fun OvertimeCard(appState: AppState, overtimeViewModel: OvertimeViewModel) {
+    val texts = LocalTexts.current
     val switchFocus = remember { FocusRequester() }
     val startDateFocus = remember { FocusRequester() }
     val scope = rememberCoroutineScope()
     LaunchedEffect(Unit) { if (appState.settingUpOvertime) switchFocus.requestSoon() }
-    TimewCard(title = "Overtime") {
+    TimewCard(title = texts.settings.overtime) {
         SettingSwitch(
-            title = "Overtime tracking",
-            description = "Adds the hours beyond the daily target on workdays and all hours on other days. " +
-                "Missing hours are subtracted once the day is over.",
+            title = texts.settings.overtimeTracking,
+            description = texts.settings.overtimeHint,
             checked = appState.overtimeEnabled,
             modifier = Modifier.focusRequester(switchFocus),
             onCheckedChange = {
@@ -146,18 +138,18 @@ internal fun OvertimeCard(appState: AppState, overtimeViewModel: OvertimeViewMod
                     scope.launch { startDateFocus.requestSoon() }
                 }, modifier = Modifier.padding(top = 16.dp))
             }
-            SettingRow("Start date", Modifier.padding(top = 16.dp)) {
+            SettingRow(texts.settings.startDate, Modifier.padding(top = 16.dp)) {
                 SavedField(
                     value = appState.overtimeStartDate,
-                    format = ::formatDayInput,
-                    parse = { parseStartDate(it, today) },
+                    format = { formatDayInput(it, texts) },
+                    parse = { parseStartDate(it, texts, today) },
                     onSave = { saveStart(it) },
-                    label = "Start date of the overtime balance",
+                    label = texts.settings.startDateName,
                     width = DateFieldWidth,
                     fieldModifier = Modifier.focusRequester(startDateFocus)
-                ) { set -> DatePickerButton("Pick start date", appState.overtimeStartDate, onPick = set, latest = today) }
+                ) { set -> DatePickerButton(texts.settings.pickStartDate, appState.overtimeStartDate, onPick = set, latest = today) }
             }
-            SettingRow("Workdays", Modifier.padding(top = 8.dp)) {
+            SettingRow(texts.settings.workdays, Modifier.padding(top = 8.dp)) {
                 WorkdayPicker(
                     workdays = appState.workdays,
                     onChange = {
@@ -166,7 +158,7 @@ internal fun OvertimeCard(appState: AppState, overtimeViewModel: OvertimeViewMod
                     }
                 )
                 if (appState.workdays.isEmpty()) {
-                    SettingHint("Without workdays, all tracked hours count as overtime.", Modifier.padding(top = 4.dp))
+                    SettingHint(texts.settings.noWorkdays, Modifier.padding(top = 4.dp))
                 }
             }
         }
@@ -177,6 +169,7 @@ internal fun OvertimeCard(appState: AppState, overtimeViewModel: OvertimeViewMod
 @Composable
 private fun MissingStartDate(onUseToday: () -> Unit, modifier: Modifier = Modifier) {
     val colors = LocalTimewColors.current
+    val texts = LocalTexts.current
     FlowRow(
         modifier = modifier,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -184,14 +177,14 @@ private fun MissingStartDate(onUseToday: () -> Unit, modifier: Modifier = Modifi
         itemVerticalAlignment = Alignment.CenterVertically
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Icon(TimewIcons.Warning, contentDescription = "Warning", tint = colors.warningOnCard, modifier = Modifier.size(18.dp))
+            Icon(TimewIcons.Warning, contentDescription = texts.settings.warning, tint = colors.warningOnCard, modifier = Modifier.size(18.dp))
             Text(
-                text = "No start date is set, so the balance starts over every day. Enter the day it should count from.",
+                text = texts.settings.startDateMissing,
                 style = MaterialTheme.typography.bodyMedium,
                 color = colors.textOnCardPrimary
             )
         }
-        TimewButton("Start from today", onClick = onUseToday)
+        TimewButton(texts.settings.startToday, onClick = onUseToday)
     }
 }
 
@@ -208,27 +201,28 @@ private fun WorkdayPicker(workdays: Set<DayOfWeek>, onChange: (Set<DayOfWeek>) -
 @Composable
 internal fun DaysOffCard(appState: AppState, overtimeViewModel: OvertimeViewModel) {
     val colors = LocalTimewColors.current
+    val texts = LocalTexts.current
     val ranges = remember(appState.excludedDateRanges) { appState.excludedDateRanges.sortedByDescending { it.start } }
     var removing by remember { mutableStateOf<ExcludedDateRange?>(null) }
-    var added by remember { mutableStateOf<String?>(null) }
+    var added by remember { mutableStateOf<ExcludedDateRange?>(null) }
     // Takes the focus when the row or button that was used is gone or disabled
     val formFocus = remember { FocusRequester() }
     val scope = rememberCoroutineScope()
 
-    TimewCard(title = "Days off") {
-        SettingHint("Vacation, holidays and sick days. They have no target, so nothing is missing on them.")
+    TimewCard(title = texts.settings.daysOff) {
+        SettingHint(texts.settings.daysOffHint)
         // Above the list, which may become long
-        DaysOffForm(ranges, formFocus, added) { range ->
+        DaysOffForm(ranges, formFocus, added?.let { texts.settings.daysOffAdded(formatDays(it, texts)) }) { range ->
             appState.addExcludedDateRange(range)
             overtimeViewModel.refresh()
-            added = "Added ${formatDays(range)}."
+            added = range
             formFocus.requestFocus()
         }
         Column(
             Modifier.padding(top = 16.dp).semantics { collectionInfo = CollectionInfo(rowCount = ranges.size, columnCount = 1) }
         ) {
             if (ranges.isEmpty()) {
-                Text("No days off yet.", style = MaterialTheme.typography.bodyMedium, color = colors.textOnCardPrimary)
+                Text(texts.settings.noDaysOff, style = MaterialTheme.typography.bodyMedium, color = colors.textOnCardPrimary)
             }
             ranges.forEachIndexed { index, range ->
                 if (index > 0) HorizontalDivider(color = colors.borderOnCard)
@@ -243,8 +237,8 @@ internal fun DaysOffCard(appState: AppState, overtimeViewModel: OvertimeViewMode
 
     removing?.let { range ->
         TimewDialog(
-            title = "Remove day off?",
-            confirmText = "Remove",
+            title = texts.settings.removeTitle,
+            confirmText = texts.settings.remove,
             confirmKind = ButtonKind.DESTRUCTIVE,
             onConfirm = {
                 appState.removeExcludedDateRange(range)
@@ -256,18 +250,18 @@ internal fun DaysOffCard(appState: AppState, overtimeViewModel: OvertimeViewMode
             onDismiss = { removing = null }
         ) {
             Text(
-                text = listOfNotNull(formatDays(range), range.shownReason(LocalTexts.current)).joinToString(", "),
+                text = listOfNotNull(formatDays(range, texts), range.shownReason(texts)).joinToString(", "),
                 style = MaterialTheme.typography.titleMedium,
                 color = colors.textPrimary
             )
             Text(
-                text = "Workdays in it get their target back, so hours missing on them are subtracted again.",
+                text = texts.settings.removeHint,
                 style = MaterialTheme.typography.bodyMedium,
                 color = colors.textSecondary
             )
             if (range.source == ExclusionSource.ABSENCE_IO && appState.absenceIoEnabled) {
                 Text(
-                    text = "It comes from absence.io, so the next sync adds it again.",
+                    text = texts.settings.removeSynced,
                     style = MaterialTheme.typography.bodyMedium,
                     color = colors.textSecondary
                 )
@@ -282,7 +276,8 @@ private fun ExcludedDateRange.shownReason(texts: Texts): String? = dayOff.takeIf
 @Composable
 private fun DaysOffRow(range: ExcludedDateRange, onRemove: () -> Unit, modifier: Modifier = Modifier) {
     val colors = LocalTimewColors.current
-    val days = formatDays(range)
+    val texts = LocalTexts.current
+    val days = formatDays(range, texts)
     Row(
         modifier = modifier.fillMaxWidth().heightIn(min = TimewDimensions.controlHeight),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -290,15 +285,15 @@ private fun DaysOffRow(range: ExcludedDateRange, onRemove: () -> Unit, modifier:
     ) {
         Text(days, style = MaterialTheme.typography.bodyMedium, color = colors.textOnCardPrimary, modifier = Modifier.width(220.dp))
         Text(
-            text = range.shownReason(LocalTexts.current).orEmpty(),
+            text = range.shownReason(texts).orEmpty(),
             style = MaterialTheme.typography.bodyMedium,
             color = colors.textOnCardPrimary,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f)
         )
-        if (range.source == ExclusionSource.ABSENCE_IO) SettingHint("from absence.io")
-        TimewIconButton(TimewIcons.Close, "Remove $days", onClick = onRemove, tint = colors.textOnCardSecondary)
+        if (range.source == ExclusionSource.ABSENCE_IO) SettingHint(texts.settings.fromAbsenceIo)
+        TimewIconButton(TimewIcons.Close, texts.settings.removeDays(days), onClick = onRemove, tint = colors.textOnCardSecondary)
     }
 }
 
@@ -311,13 +306,14 @@ private fun DaysOffForm(
     added: String?,
     onAdd: (ExcludedDateRange) -> Unit
 ) {
+    val texts = LocalTexts.current
     var first by remember { mutableStateOf("") }
     var last by remember { mutableStateOf("") }
     var label by remember { mutableStateOf("") }
     var errors by remember { mutableStateOf<DaysOffForm?>(null) }
 
     fun add() {
-        val form = parseDaysOff(first, last, label, existing)
+        val form = parseDaysOff(first, last, label, existing, texts)
         if (form.range == null) {
             errors = form
             return
@@ -330,23 +326,23 @@ private fun DaysOffForm(
     }
 
     Column(Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        SettingRow("First day") {
-            DayInput(first, { first = it; errors = null }, "First day off", "e.g. 24 Nov 2026", errors?.firstError, onEnter = { add() }, modifier = Modifier.focusRequester(focus), done = added.takeIf { first.isEmpty() })
+        SettingRow(texts.settings.firstDay) {
+            DayInput(first, { first = it; errors = null }, texts.settings.firstDayName, texts.settings.pickFirstDay, texts.settings.firstDayExample, errors?.firstError, onEnter = { add() }, modifier = Modifier.focusRequester(focus), done = added.takeIf { first.isEmpty() })
         }
-        SettingRow("Last day") {
-            DayInput(last, { last = it; errors = null }, "Last day off", "Same day", errors?.lastError, onEnter = { add() })
+        SettingRow(texts.settings.lastDay) {
+            DayInput(last, { last = it; errors = null }, texts.settings.lastDayName, texts.settings.pickLastDay, texts.settings.sameDay, errors?.lastError, onEnter = { add() })
         }
-        SettingRow("Reason") {
+        SettingRow(texts.settings.reason) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 CompactField(
                     value = label,
                     onValueChange = { label = it },
-                    label = "Reason for the days off",
-                    placeholder = "e.g. vacation",
+                    label = texts.settings.reasonName,
+                    placeholder = texts.settings.reasonExample,
                     onEnter = { add() },
                     modifier = Modifier.weight(1f)
                 )
-                TimewButton("Add days off", onClick = { add() }, enabled = first.isNotBlank())
+                TimewButton(texts.settings.addDaysOff, onClick = { add() }, enabled = first.isNotBlank())
             }
         }
     }
@@ -357,17 +353,20 @@ private fun DayInput(
     text: String,
     onChange: (String) -> Unit,
     label: String,
+    /** Name of the button that opens the calendar. */
+    pickLabel: String,
     placeholder: String,
-    error: String?,
+    error: Phrase?,
     onEnter: () -> Unit,
     modifier: Modifier = Modifier,
     /** What was done with the last text. */
     done: String? = null
 ) {
+    val texts = LocalTexts.current
     // Only complains once the user has left the field
-    var leaveError by remember { mutableStateOf<String?>(null) }
-    val shownError = error ?: leaveError
-    val parsed = parseDay(text) as? Parsed.Valid
+    var leaveError by remember { mutableStateOf<Phrase?>(null) }
+    val shownError = (error ?: leaveError)?.say(texts)
+    val parsed = parseDay(text, texts) as? Parsed.Valid
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
         CompactField(
             value = text,
@@ -376,15 +375,15 @@ private fun DayInput(
             placeholder = placeholder,
             error = shownError,
             onLeave = {
-                when (val day = parseDay(text)) {
-                    is Parsed.Valid -> if (text != formatDayInput(day.value)) onChange(formatDayInput(day.value))
+                when (val day = parseDay(text, texts)) {
+                    is Parsed.Valid -> if (text != formatDayInput(day.value, texts)) onChange(formatDayInput(day.value, texts))
                     is Parsed.Invalid -> if (text.isNotBlank()) leaveError = day.reason
                 }
             },
             onEnter = onEnter,
             modifier = modifier.width(DateFieldWidth)
         )
-        DatePickerButton("Pick ${label.lowercase()}", parsed?.value, onPick = { leaveError = null; onChange(formatDayInput(it)) })
+        DatePickerButton(pickLabel, parsed?.value, onPick = { leaveError = null; onChange(formatDayInput(it, texts)) })
     }
     if (shownError != null) SettingError(shownError, Modifier.padding(top = 4.dp))
     else if (done != null) SettingHint(done, Modifier.padding(top = 4.dp))

@@ -69,8 +69,8 @@ class McpSetupTest {
 
     @Test
     fun `Windows users are told to avoid PowerShell`() {
-        assertEquals("Run this command in Command Prompt, not in PowerShell.", setup(windowsApp, windows = true).textFor(AiApp.CLAUDE_CODE)!!.hint)
-        assertEquals("Run this command in a terminal.", setup(linuxApp).textFor(AiApp.CLAUDE_CODE)!!.hint)
+        assertEquals("Run this command in Command Prompt, not in PowerShell.", setup(windowsApp, windows = true).textFor(AiApp.CLAUDE_CODE)!!.hint.english)
+        assertEquals("Run this command in a terminal.", setup(linuxApp).textFor(AiApp.CLAUDE_CODE)!!.hint.english)
     }
 
     @Test
@@ -165,8 +165,8 @@ class McpSetupTest {
 
     @Test
     fun `the settings file is named as on this system`() {
-        assertContains(setup(linuxApp).textFor(AiApp.CURSOR)!!.hint, "~/.cursor/mcp.json")
-        assertContains(setup(windowsApp, windows = true).textFor(AiApp.ANTIGRAVITY)!!.hint, """%USERPROFILE%\.gemini\config\mcp_config.json""")
+        assertContains(setup(linuxApp).textFor(AiApp.CURSOR)!!.hint.english, "~/.cursor/mcp.json")
+        assertContains(setup(windowsApp, windows = true).textFor(AiApp.ANTIGRAVITY)!!.hint.english, """%USERPROFILE%\.gemini\config\mcp_config.json""")
     }
 
     @Test

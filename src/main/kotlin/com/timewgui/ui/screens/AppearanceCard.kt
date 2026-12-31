@@ -33,6 +33,7 @@ import com.timewgui.ui.components.SettingSwitch
 import com.timewgui.ui.components.TimewCard
 import com.timewgui.ui.components.innerFocusRing
 import com.timewgui.ui.theme.AppTheme
+import com.timewgui.ui.theme.LocalTexts
 import com.timewgui.ui.theme.LocalTimewColors
 import com.timewgui.ui.theme.TimewColors
 import com.timewgui.ui.theme.TimewDimensions
@@ -44,8 +45,9 @@ private val Swatch = RoundedCornerShape(TimewDimensions.borderRadiusCard)
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun AppearanceCard(appState: AppState, modifier: Modifier = Modifier) {
+    val texts = LocalTexts.current
     val isDark = LocalTimewColors.current.isDark
-    TimewCard(modifier = modifier, title = "Appearance") {
+    TimewCard(modifier = modifier, title = texts.settings.appearance) {
         FlowRow(
             modifier = Modifier.selectableGroup(),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -59,16 +61,16 @@ internal fun AppearanceCard(appState: AppState, modifier: Modifier = Modifier) {
             options = listOf(null, false, true),
             selected = appState.isDarkTheme,
             onSelect = appState::updateDarkTheme,
-            label = { dark -> if (dark == null) "System" else if (dark) "Dark" else "Light" },
+            label = { dark -> if (dark == null) texts.settings.system else if (dark) texts.settings.dark else texts.settings.light },
             modifier = Modifier.padding(top = 16.dp)
         )
         if (appState.isDarkTheme == null && appState.systemIsDark == null) {
-            SettingHint("This desktop doesn't tell whether it is light or dark, so the app stays light.", Modifier.padding(top = 4.dp))
+            SettingHint(texts.settings.systemUnknown, Modifier.padding(top = 4.dp))
         }
         if (appState.theme.hasBanner) {
             SettingSwitch(
-                title = "Landscape follows the time of day",
-                description = "Sunrise, daylight, sunset and a night sky on the home screen. When off, it always shows the sunset.",
+                title = texts.settings.landscape,
+                description = texts.settings.landscapeHint,
                 checked = appState.landscapeFollowsClock,
                 onCheckedChange = appState::updateLandscapeFollowsClock,
                 modifier = Modifier.padding(top = 16.dp)
@@ -81,6 +83,7 @@ internal fun AppearanceCard(appState: AppState, modifier: Modifier = Modifier) {
 @Composable
 private fun ThemeOption(theme: AppTheme, preview: TimewColors, selected: Boolean, onSelect: () -> Unit) {
     val colors = LocalTimewColors.current
+    val texts = LocalTexts.current
     val interactionSource = remember { MutableInteractionSource() }
     val focused by interactionSource.collectIsFocusedAsState()
     Column(
@@ -115,7 +118,7 @@ private fun ThemeOption(theme: AppTheme, preview: TimewColors, selected: Boolean
             }
         }
         Text(
-            text = if (selected) "${theme.label} (current)" else theme.label,
+            text = if (selected) texts.settings.currentTheme(theme.label) else theme.label,
             style = MaterialTheme.typography.labelLarge,
             color = if (selected) colors.selected else colors.textOnCardPrimary
         )

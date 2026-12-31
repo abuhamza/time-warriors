@@ -112,7 +112,7 @@ internal fun LazyListScope.todayList(
         }
     }
     itemsIndexed(tasks, key = { _, task -> task.id }) { index, task ->
-        host.Row(task, first = index == 0 && left.isEmpty(), last = false, tagColor) { it.dateTextOnToday(host.today) }
+        host.Row(task, first = index == 0 && left.isEmpty(), last = false, tagColor) { it.dateTextOnToday(host.today, LocalTexts.current) }
     }
     item(key = "new task") {
         TableSheet(first = false, last = true) {

@@ -26,6 +26,7 @@ import com.timewgui.ui.components.TimewIcons
 import com.timewgui.ui.components.rememberMinute
 import com.timewgui.ui.components.reorderRow
 import com.timewgui.ui.components.requestSoon
+import com.timewgui.ui.theme.LocalTexts
 import com.timewgui.ui.theme.LocalTimewColors
 import com.timewgui.viewmodel.TaskViewModel
 import com.timewgui.viewmodel.TimerViewModel
@@ -128,7 +129,7 @@ internal class TaskListHost(
     }
 
     @Composable
-    fun Row(task: Task, first: Boolean, last: Boolean, tagColor: (String) -> Color, dateText: (Task) -> String = { it.dateText(today) }) {
+    fun Row(task: Task, first: Boolean, last: Boolean, tagColor: (String) -> Color, dateText: @Composable (Task) -> String = { it.dateText(today, LocalTexts.current) }) {
         val up = neighbour(task, up = true) != null
         val down = neighbour(task, up = false) != null
         TableSheet(first, last, Modifier.reorderRow(reorder, task.id)) {
@@ -207,6 +208,6 @@ internal fun rememberTaskListHost(
 internal fun UnreadableTasksNotice(taskViewModel: TaskViewModel, modifier: Modifier = Modifier) {
     val file = taskViewModel.unreadableFile ?: return
     Box(modifier) {
-        Notice(TimewIcons.Warning, LocalTimewColors.current.destructive, "Your tasks couldn't be read when the app started. The file was kept as $file.")
+        Notice(TimewIcons.Warning, LocalTimewColors.current.destructive, LocalTexts.current.tasks.unreadable("$file"))
     }
 }
