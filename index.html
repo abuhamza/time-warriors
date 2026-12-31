@@ -144,7 +144,7 @@
           <source type="image/avif" srcset="assets/img/home-light-1200.avif 1200w, assets/img/home-light-2400.avif 2400w" sizes="(min-width: 86.5rem) 84rem, 94vw">
           <source type="image/webp" media="(max-width: 40rem)" srcset="assets/img/home-light-phone.webp" width="1328" height="1560">
           <source type="image/webp" srcset="assets/img/home-light-1200.webp 1200w, assets/img/home-light-2400.webp 2400w" sizes="(min-width: 86.5rem) 84rem, 94vw">
-          <img src="assets/img/home-light-1200.webp" width="1200" height="800" alt="TimewGUI’s home screen: overtime balance −5h 10m since Mon 16 Nov, a notice that Thu 3 Dec has no tracked time, the balance curve, and today’s intervals with two untracked gaps." loading="lazy" decoding="async">
+          <img src="assets/img/home-light-1200.webp" width="1200" height="800" alt="TimewGUI’s home screen: overtime balance −5h 10m since Mon 16 Nov, a notice that Thu 3 Dec has no tracked time, the balance curve, today’s intervals with two untracked gaps, and three tasks for today." loading="lazy" decoding="async">
         </picture>
       </figure>
     </section>
@@ -221,29 +221,42 @@
 
     <section class="looks" aria-labelledby="looks-title">
       <div class="intro">
-        <h2 id="looks-title">Two themes, light and dark</h2>
-        <p>Tide has the colors of this page. African Savanna has a landscape that follows the time of day, unless you switch that off.</p>
+        <h2 id="looks-title">Three themes, light and dark</h2>
+        <p>Each picture is one window: light on the left, dark on the right. The app can follow your system or stay with one of the two.</p>
       </div>
-      <ul class="strips">
-        <li><time datetime="06:50">06:50</time><picture><source type="image/avif" srcset="assets/img/savanna-morning.avif"><img src="assets/img/savanna-morning.webp" width="2000" height="260" alt="The sun rises behind an acacia." loading="lazy" decoding="async"></picture></li>
-        <li><time datetime="12:20">12:20</time><picture><source type="image/avif" srcset="assets/img/savanna-noon.avif"><img src="assets/img/savanna-noon.webp" width="2000" height="260" alt="The sun stands high in a blue sky." loading="lazy" decoding="async"></picture></li>
-        <li><time datetime="18:35">18:35</time><picture><source type="image/avif" srcset="assets/img/savanna-evening.avif"><img src="assets/img/savanna-evening.webp" width="2000" height="260" alt="The sun sets in an orange sky." loading="lazy" decoding="async"></picture></li>
-        <li><time datetime="21:40">21:40</time><picture><source type="image/avif" srcset="assets/img/savanna-night.avif"><img src="assets/img/savanna-night.webp" width="2000" height="260" alt="A crescent moon and stars." loading="lazy" decoding="async"></picture></li>
+      <ul class="themes">
+        <li>
+          <h3>Tide</h3>
+          <picture>
+            <source type="image/avif" srcset="assets/img/theme-tide-720.avif 720w, assets/img/theme-tide-1440.avif 1440w" sizes="(min-width: 90rem) 26.7rem, (min-width: 52rem) 30vw, (min-width: 34rem) 50vw, 90vw">
+            <img src="assets/img/theme-tide-720.webp" srcset="assets/img/theme-tide-720.webp 720w, assets/img/theme-tide-1440.webp 1440w" sizes="(min-width: 90rem) 26.7rem, (min-width: 52rem) 30vw, (min-width: 34rem) 50vw, 90vw" width="720" height="840" alt="The home screen in Tide, the left half light and the right half dark." loading="lazy" decoding="async">
+          </picture>
+          <p>The colors of this page: cool blues, and magenta where something needs you.</p>
+        </li>
+        <li>
+          <h3>Granite</h3>
+          <picture>
+            <source type="image/avif" srcset="assets/img/theme-granite-720.avif 720w, assets/img/theme-granite-1440.avif 1440w" sizes="(min-width: 90rem) 26.7rem, (min-width: 52rem) 30vw, (min-width: 34rem) 50vw, 90vw">
+            <img src="assets/img/theme-granite-720.webp" srcset="assets/img/theme-granite-720.webp 720w, assets/img/theme-granite-1440.webp 1440w" sizes="(min-width: 90rem) 26.7rem, (min-width: 52rem) 30vw, (min-width: 34rem) 50vw, 90vw" width="720" height="840" alt="The home screen in Granite, the left half light and the right half dark." loading="lazy" decoding="async">
+          </picture>
+          <p>Neutral gray, and blue for actions. Secondary text has extra contrast, and the colors are chosen to stay apart with red-green color blindness.</p>
+        </li>
+        <li>
+          <h3>African Savanna</h3>
+          <picture>
+            <source type="image/avif" srcset="assets/img/theme-savanna-720.avif 720w, assets/img/theme-savanna-1440.avif 1440w" sizes="(min-width: 90rem) 26.7rem, (min-width: 52rem) 30vw, (min-width: 34rem) 50vw, 90vw">
+            <img src="assets/img/theme-savanna-720.webp" srcset="assets/img/theme-savanna-720.webp 720w, assets/img/theme-savanna-1440.webp 1440w" sizes="(min-width: 90rem) 26.7rem, (min-width: 52rem) 30vw, (min-width: 34rem) 50vw, 90vw" width="720" height="840" alt="The home screen in African Savanna, the left half light and the right half dark." loading="lazy" decoding="async">
+          </picture>
+          <p>Acacia green and sandy white, with a landscape on the home screen.</p>
+        </li>
       </ul>
-      <div class="pair">
-        <figure><picture>
-          <source type="image/avif" media="(prefers-color-scheme: dark)" srcset="assets/img/home-light-1200.avif 1200w, assets/img/home-light-2400.avif 2400w" sizes="(min-width: 60rem) 36rem, 94vw">
-          <source type="image/webp" media="(prefers-color-scheme: dark)" srcset="assets/img/home-light-1200.webp 1200w, assets/img/home-light-2400.webp 2400w" sizes="(min-width: 60rem) 36rem, 94vw">
-          <source type="image/avif" srcset="assets/img/home-dark-1200.avif 1200w, assets/img/home-dark-2400.avif 2400w" sizes="(min-width: 60rem) 36rem, 94vw">
-          <source type="image/webp" srcset="assets/img/home-dark-1200.webp 1200w, assets/img/home-dark-2400.webp 2400w" sizes="(min-width: 60rem) 36rem, 94vw">
-          <img src="assets/img/home-dark-1200.webp" width="1200" height="800" alt="The home screen in Tide, in the other brightness than the pictures above." loading="lazy" decoding="async">
-        </picture><figcaption>Tide, <span class="for-light">dark</span><span class="for-dark">light</span></figcaption></figure>
-        <figure><picture>
-          <source type="image/avif" srcset="assets/img/home-savanna-1200.avif 1200w, assets/img/home-savanna-2400.avif 2400w" sizes="(min-width: 60rem) 36rem, 94vw">
-          <source type="image/webp" srcset="assets/img/home-savanna-1200.webp 1200w, assets/img/home-savanna-2400.webp 2400w" sizes="(min-width: 60rem) 36rem, 94vw">
-          <img src="assets/img/home-savanna-1200.webp" width="1200" height="800" alt="The home screen in African Savanna, light, with the landscape in the early afternoon." loading="lazy" decoding="async">
-        </picture><figcaption>African Savanna, light</figcaption></figure>
-      </div>
+      <p class="clock">The landscape of African Savanna follows the time of day, unless you switch that off.</p>
+      <ul class="strips">
+        <li><time datetime="06:50">06:50</time><picture><source type="image/avif" srcset="assets/img/savanna-morning.avif"><img src="assets/img/savanna-morning.webp" width="2000" height="180" alt="Morning, light: the sun rises behind an acacia." loading="lazy" decoding="async"></picture></li>
+        <li><time datetime="12:20">12:20</time><picture><source type="image/avif" srcset="assets/img/savanna-noon.avif"><img src="assets/img/savanna-noon.webp" width="2000" height="180" alt="Noon, light: the sun stands high in a pale blue sky." loading="lazy" decoding="async"></picture></li>
+        <li><time datetime="18:35">18:35</time><picture><source type="image/avif" srcset="assets/img/savanna-evening.avif"><img src="assets/img/savanna-evening.webp" width="2000" height="180" alt="Evening, dark: the sun sets behind an acacia in an orange and purple sky." loading="lazy" decoding="async"></picture></li>
+        <li><time datetime="21:40">21:40</time><picture><source type="image/avif" srcset="assets/img/savanna-night.avif"><img src="assets/img/savanna-night.webp" width="2000" height="180" alt="Night, dark: a crescent moon and stars." loading="lazy" decoding="async"></picture></li>
+      </ul>
     </section>
 
     <section class="install" id="install" aria-labelledby="install-title">
