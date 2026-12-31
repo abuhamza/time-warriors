@@ -1,8 +1,10 @@
 package com.timewgui.viewmodel
 
 import com.timewgui.domain.cli.ScriptedTimew
+import com.timewgui.domain.cli.TimewException
 import com.timewgui.domain.model.Interval
 import com.timewgui.domain.model.TimewarriorDateFormat
+import com.timewgui.domain.text.Phrase
 import com.timewgui.ui.components.startFailure
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -111,8 +113,16 @@ class TimerViewModelTest {
         val vm = TimerViewModel(timew.cli()) { errors += it.english }
         val failure = assertNotNull(vm.start(listOf("api"), "09:05").exceptionOrNull())
         vm.cancel()
-        assertEquals("Time after this start is already tracked. Enter a later start time.", startFailure(failure))
+        assertEquals("Time after this start is already tracked. Enter a later start time.", startFailure(failure).english)
         assertEquals(emptyList(), errors)
+    }
+
+    @Test
+    fun `an overlap is recognised by what timew said, not by the app's own words`() {
+        val own = TimewException(Phrase { "Both timers overlap." })
+        assertEquals("Both timers overlap.", startFailure(own).english)
+        val timews = TimewException(Phrase { "Refusé." }, output = "You cannot overlap intervals.")
+        assertEquals("Time after this start is already tracked. Enter a later start time.", startFailure(timews).english)
     }
 
     @Test

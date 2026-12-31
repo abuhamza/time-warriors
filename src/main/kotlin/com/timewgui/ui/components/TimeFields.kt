@@ -16,15 +16,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.error
-import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import com.timewgui.domain.model.Interval
+import com.timewgui.domain.text.Phrase
+import com.timewgui.ui.theme.LocalTexts
 import com.timewgui.ui.theme.LocalTimewColors
 import com.timewgui.ui.theme.TimewTypography
 import kotlinx.datetime.DatePeriod
@@ -41,8 +40,9 @@ import kotlin.time.Instant
 
 private val ClockTime = Regex("([01]?\\d|2[0-3]):([0-5]\\d)")
 private const val END_OF_DAY = "24:00"
-private const val NOT_A_TIME = "Enter a time such as 9:05."
-private const val IN_THE_FUTURE = "This time is still to come."
+private val NotATime = Phrase { it.interval.notATime }
+private val InTheFuture = Phrase { it.interval.inTheFuture }
+private val EndBeforeStart = Phrase { it.interval.endBeforeStart }
 
 /** Longest interval for which an end before the start is taken as the next day rather than as a mistake. */
 private val LongestNight = 12.hours
@@ -51,8 +51,8 @@ private val LongestNight = 12.hours
 internal data class EnteredTimes(
     val start: Instant?,
     val end: Instant?,
-    val startError: String? = null,
-    val endError: String? = null
+    val startError: Phrase? = null,
+    val endError: Phrase? = null
 ) {
     val isValid: Boolean get() = startError == null && endError == null
 }
@@ -89,13 +89,13 @@ internal fun readTimes(
     val enteredEnd = if (untilMidnight) LocalTime(0, 0) else endText?.let(::parseClockTime)
 
     val startTime = parseClockTime(startText)
-        ?: return EnteredTimes(null, null, startError = NOT_A_TIME, endError = NOT_A_TIME.takeIf { endText != null && enteredEnd == null })
+        ?: return EnteredTimes(null, null, startError = NotATime, endError = NotATime.takeIf { endText != null && enteredEnd == null })
     val start = initialStart?.takeIf { it.clock() == startTime } ?: at(date, startTime, others.mapNotNull { it.end })
 
     val nextDay = date.plus(DatePeriod(days = 1))
     val initialEndDate = initialEnd?.toLocalDateTime(tz)?.date
     val end = if (endText == null) null else {
-        val endTime = enteredEnd ?: return EnteredTimes(start, null, endError = NOT_A_TIME)
+        val endTime = enteredEnd ?: return EnteredTimes(start, null, endError = NotATime)
         initialEnd?.takeIf { it.clock() == endTime && it > start } ?: at(
             day = when {
                 initialEndDate != null && initialEndDate > nextDay -> initialEndDate
@@ -107,24 +107,29 @@ internal fun readTimes(
         )
     }
 
-    fun overlap(isHit: (Interval) -> Boolean): String? = others.find(isHit)?.let { other ->
-        val name = other.tags.joinToString(", ").ifEmpty { "an untagged interval" }
-        "Overlaps $name, ${formatInstantToTime(other.start)} – ${other.end?.let(::formatInstantToTime) ?: "now"}."
+    fun overlap(isHit: (Interval) -> Boolean): Phrase? = others.find(isHit)?.let { other ->
+        val otherStart = formatInstantToTime(other.start)
+        val otherEnd = other.end?.let(::formatInstantToTime)
+        Phrase {
+            val until = otherEnd ?: it.common.now
+            if (other.tags.isEmpty()) it.interval.overlapsUntagged(otherStart, until)
+            else it.interval.overlaps(other.tags.joinToString(", "), otherStart, until)
+        }
     }
     if (start == initialStart && end == initialEnd) return EnteredTimes(start, end)
 
     val startError = when {
-        start != initialStart && start > now -> IN_THE_FUTURE
+        start != initialStart && start > now -> InTheFuture
         else -> overlap { it.start <= start && (it.end ?: Instant.DISTANT_FUTURE) > start }
             ?: if (end == null) overlap { it.start > start } else null
     }
     val endError = when {
         end == null || end == initialEnd -> null
-        end <= start -> "Must be after the start."
+        end <= start -> EndBeforeStart
         // Only an interval that already lasted past midnight may have a long night
         !untilMidnight && end - start > LongestNight && end.toLocalDateTime(tz).date > date &&
-            (initialEndDate == null || initialEndDate == date) -> "Must be after the start."
-        end > now -> IN_THE_FUTURE
+            (initialEndDate == null || initialEndDate == date) -> EndBeforeStart
+        end > now -> InTheFuture
         else -> null
     } ?: if (startError == null && end != null) overlap { it.start < end && it.start > start } else null
     return EnteredTimes(start, end, startError, endError)
@@ -143,20 +148,21 @@ internal fun TimeFields(
     startModifier: Modifier = Modifier
 ) {
     val colors = LocalTimewColors.current
+    val texts = LocalTexts.current
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            TimeField("Start", startText, times.start, times.startError, onStartChange, onSubmit, startModifier.weight(1f))
+            TimeField(texts.interval.start, startText, times.start, times.startError, onStartChange, onSubmit, startModifier.weight(1f))
             if (endText == null) {
-                TimeField("End", "now", null, null, {}, onSubmit, Modifier.weight(1f), enabled = false)
+                TimeField(texts.interval.end, texts.common.now, null, null, {}, onSubmit, Modifier.weight(1f), enabled = false)
             } else {
-                TimeField("End", endText, times.end, times.endError, onEndChange, onSubmit, Modifier.weight(1f))
+                TimeField(texts.interval.end, endText, times.end, times.endError, onEndChange, onSubmit, Modifier.weight(1f))
             }
         }
         // Empty fields are not a mistake yet
         val error = times.startError?.takeIf { startText.isNotBlank() } ?: times.endError?.takeIf { !endText.isNullOrBlank() }
         if (error != null) {
             Text(
-                text = error,
+                text = error.say(texts),
                 style = MaterialTheme.typography.bodyMedium,
                 color = colors.destructive
             )
@@ -169,13 +175,14 @@ private fun TimeField(
     label: String,
     value: String,
     instant: Instant?,
-    error: String?,
+    error: Phrase?,
     onValueChange: (String) -> Unit,
     onSubmit: () -> Unit,
     modifier: Modifier,
     enabled: Boolean = true
 ) {
     val colors = LocalTimewColors.current
+    val texts = LocalTexts.current
     val showError = error != null && value.isNotBlank()
     var selection by remember { mutableStateOf(TextRange(value.length)) }
     OutlinedTextField(
@@ -190,8 +197,8 @@ private fun TimeField(
         supportingText = {
             Text(
                 text = when {
-                    !enabled -> "Running"
-                    instant != null -> formatDay(instant.toLocalDateTime(TimeZone.currentSystemDefault()).date)
+                    !enabled -> texts.common.running
+                    instant != null -> formatDay(instant.toLocalDateTime(TimeZone.currentSystemDefault()).date, texts)
                     else -> ""
                 },
                 maxLines = 1
@@ -212,6 +219,6 @@ private fun TimeField(
             .fillMaxWidth()
             // So that typing replaces the old time; a click then puts the cursor where it was made
             .onFocusChanged { if (it.isFocused) selection = TextRange(0, value.length) }
-            .fieldName(label, error.takeIf { showError })
+            .fieldName(label, error?.say(texts).takeIf { showError })
     )
 }

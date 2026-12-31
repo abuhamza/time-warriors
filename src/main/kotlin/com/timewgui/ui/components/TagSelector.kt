@@ -57,6 +57,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
+import com.timewgui.ui.theme.LocalTexts
 import com.timewgui.ui.theme.LocalTimewColors
 import com.timewgui.ui.theme.TimewDimensions
 
@@ -74,6 +75,7 @@ fun TagSelector(
     onSubmit: () -> Unit = {},
     requestFocus: Boolean = false,
 ) {
+    val texts = LocalTexts.current
     var inputText by remember { mutableStateOf("") }
     val focusRequester = remember { FocusRequester() }
     LaunchedEffect(inputText) { onPendingTextChange(inputText) }
@@ -105,9 +107,9 @@ fun TagSelector(
     val options = if (offerNew) suggestions + query else suggestions
 
     val fieldState = when {
-        !isDropdownExpanded || options.isEmpty() -> "Add tag"
-        highlighted in options.indices -> "Add tag. ${options[highlighted]}, ${highlighted + 1} of ${options.size}"
-        else -> "Add tag. ${if (options.size == 1) "1 suggestion" else "${options.size} suggestions"}, arrow keys pick one"
+        !isDropdownExpanded || options.isEmpty() -> texts.interval.addTag
+        highlighted in options.indices -> texts.interval.suggestion(options[highlighted], highlighted + 1, options.size)
+        else -> texts.interval.suggestions(options.size)
     }
 
     fun closeSuggestions() {
@@ -197,7 +199,7 @@ fun TagSelector(
                     Box {
                         if (inputText.isEmpty()) {
                             Text(
-                                text = "Add tag...",
+                                text = texts.interval.addTagHint,
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = colors.textTertiary
                             )
@@ -225,7 +227,7 @@ fun TagSelector(
                     ) {
                         options.forEachIndexed { index, tag ->
                             Suggestion(
-                                text = if (offerNew && index == options.lastIndex) "Add \"$tag\"" else tag,
+                                text = if (offerNew && index == options.lastIndex) texts.interval.newTag(tag) else tag,
                                 highlighted = index == highlighted,
                                 onClick = { add(tag) }
                             )
@@ -264,6 +266,7 @@ private fun TagChip(
     onRemove: () -> Unit,
     colors: com.timewgui.ui.theme.TimewColors
 ) {
+    val texts = LocalTexts.current
     Row(
         modifier = Modifier
             .clip(RoundedCornerShape(TimewDimensions.borderRadiusControl))
@@ -289,7 +292,7 @@ private fun TagChip(
         ) {
             Icon(
                 imageVector = TimewIcons.Close,
-                contentDescription = "Remove tag $tag",
+                contentDescription = texts.interval.removeTag(tag),
                 tint = colors.textSecondary,
                 modifier = Modifier.size(14.dp)
             )

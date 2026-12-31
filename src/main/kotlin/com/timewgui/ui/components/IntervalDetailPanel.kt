@@ -40,6 +40,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.timewgui.domain.model.Interval
+import com.timewgui.domain.text.Phrase
+import com.timewgui.ui.theme.LocalTexts
 import com.timewgui.ui.theme.LocalTimewColors
 import com.timewgui.ui.theme.TimewTypography
 import kotlin.time.Clock
@@ -79,13 +81,14 @@ fun IntervalDetailPanel(
     modifier: Modifier = Modifier
 ) {
     val colors = LocalTimewColors.current
+    val texts = LocalTexts.current
     val tz = TimeZone.currentSystemDefault()
     var startText by remember { mutableStateOf(formatInstantToTime(interval.start)) }
     var endText by remember { mutableStateOf(interval.end?.let(::formatInstantToTime).orEmpty()) }
     var tags by remember { mutableStateOf(interval.tags) }
     var pendingTag by remember { mutableStateOf("") }
     var annotation by remember { mutableStateOf(interval.annotation.orEmpty()) }
-    var failure by remember { mutableStateOf<String?>(null) }
+    var failure by remember { mutableStateOf<Phrase?>(null) }
     var saving by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
@@ -109,7 +112,7 @@ fun IntervalDetailPanel(
         scope.launch {
             // A tag that was typed but not confirmed with Enter counts too
             val newTags = (tags + pendingTag.trim()).filter { it.isNotEmpty() }.distinct()
-            failure = onSave(start, times.end, newTags, annotation.trim().ifEmpty { null }).exceptionOrNull()?.shortMessage()
+            failure = onSave(start, times.end, newTags, annotation.trim().ifEmpty { null }).exceptionOrNull()?.shortPhrase()
             saving = false
         }
     }
@@ -125,12 +128,12 @@ fun IntervalDetailPanel(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "Edit interval",
+                    text = texts.interval.edit,
                     style = MaterialTheme.typography.titleLarge,
                     color = colors.textPrimary,
                     modifier = Modifier.weight(1f).semantics { heading() }
                 )
-                TimewIconButton(TimewIcons.Close, "Close without saving", onDismiss)
+                TimewIconButton(TimewIcons.Close, texts.interval.closeUnsaved, onDismiss)
             }
             Column(
                 modifier = Modifier
@@ -150,7 +153,7 @@ fun IntervalDetailPanel(
                 )
                 DurationLine(times)
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("Tags", style = MaterialTheme.typography.labelMedium, color = colors.textSecondary)
+                    Text(texts.common.tags, style = MaterialTheme.typography.labelMedium, color = colors.textSecondary)
                     TagSelector(
                         selectedTags = tags,
                         availableTags = availableTags,
@@ -164,14 +167,14 @@ fun IntervalDetailPanel(
                     value = annotation,
                     // timew keeps a note on one line
                     onValueChange = { annotation = it.replace('\n', ' ') },
-                    label = { Text("Note") },
+                    label = { Text(texts.common.note) },
                     minLines = 2,
                     maxLines = 5,
                     textStyle = MaterialTheme.typography.bodyMedium,
                     colors = timewFieldColors(onCard = false),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .fieldName("Note")
+                        .fieldName(texts.common.note)
                         .onPreviewKeyEvent { event ->
                             // A field with several lines would insert these as characters
                             val isEnter = event.key == Key.Enter || event.key == Key.NumPadEnter
@@ -183,17 +186,17 @@ fun IntervalDetailPanel(
                             true
                         }
                 )
-                failure?.let { FailureText(it) }
+                failure?.let { FailureText(it.say(texts)) }
             }
             HorizontalDivider(color = colors.border)
             Row(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                TimewButton("Split in half", onClick = onSplit, enabled = !saving)
-                TimewButton("Delete", onClick = { confirmDelete = true }, enabled = !saving)
+                TimewButton(texts.interval.split, onClick = onSplit, enabled = !saving)
+                TimewButton(texts.common.delete, onClick = { confirmDelete = true }, enabled = !saving)
                 Spacer(Modifier.weight(1f))
-                TimewButton("Save", onClick = ::save, kind = ButtonKind.PRIMARY, enabled = times.isValid && !saving)
+                TimewButton(texts.common.save, onClick = ::save, kind = ButtonKind.PRIMARY, enabled = times.isValid && !saving)
             }
         }
     }
@@ -213,25 +216,26 @@ fun IntervalDetailPanel(
 @Composable
 private fun DeleteIntervalDialog(interval: Interval, onConfirm: () -> Unit, onDismiss: () -> Unit) {
     val colors = LocalTimewColors.current
-    val day = formatDay(interval.start.toLocalDateTime(TimeZone.currentSystemDefault()).date)
-    val end = interval.end?.let(::formatInstantToTime) ?: "now"
+    val texts = LocalTexts.current
+    val day = formatDay(interval.start.toLocalDateTime(TimeZone.currentSystemDefault()).date, texts)
+    val end = interval.end?.let(::formatInstantToTime) ?: texts.common.now
     TimewDialog(
-        title = "Delete this interval?",
-        confirmText = "Delete",
+        title = texts.interval.deleteTitle,
+        confirmText = texts.common.delete,
         confirmKind = ButtonKind.DESTRUCTIVE,
         onConfirm = onConfirm,
         onDismiss = onDismiss
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(
-                interval.tags.joinToString(", ").ifEmpty { "No tags" },
+                interval.tags.joinToString(", ").ifEmpty { texts.common.noTags },
                 style = MaterialTheme.typography.titleMedium,
                 color = colors.textPrimary,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
             Text(
-                "$day, ${formatInstantToTime(interval.start)} – $end  (${formatDurationCompact(interval.duration)})",
+                "${texts.common.dayAndTime(day, formatInstantToTime(interval.start))} – $end  (${formatDurationCompact(interval.duration)})",
                 style = TimewTypography.monospace,
                 color = colors.textPrimary
             )
@@ -246,7 +250,7 @@ private fun DeleteIntervalDialog(interval: Interval, onConfirm: () -> Unit, onDi
             }
         }
         if (interval.isActive) {
-            Text("The timer is still running and will stop.", style = MaterialTheme.typography.bodyMedium)
+            Text(texts.interval.timerWillStop, style = MaterialTheme.typography.bodyMedium)
         }
     }
 }

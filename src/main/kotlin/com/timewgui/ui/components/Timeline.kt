@@ -127,6 +127,7 @@ fun DayTimeline(
     /** Interval to outline, because it is being edited. */
     selected: Interval? = null
 ) {
+    val texts = LocalTexts.current
     val tz = TimeZone.currentSystemDefault()
     val now = rememberNow(intervals)
 
@@ -162,7 +163,7 @@ fun DayTimeline(
                 .fillMaxWidth()
                 .height(BlocksHeight)
                 .semantics {
-                    contentDescription = "Timeline of ${formatDay(date)}. The table below lists the same intervals."
+                    contentDescription = texts.timeline.description(formatDay(date, texts))
                 }
         )
     }
@@ -594,6 +595,7 @@ private fun DayTimelineContent(
 @Composable
 private fun IntervalTooltip(block: DisplayInterval, axis: TimelineAxis, now: Instant) {
     val colors = LocalTimewColors.current
+    val texts = LocalTexts.current
     val shape = RoundedCornerShape(TimewDimensions.borderRadiusControl)
     Column(
         Modifier
@@ -604,12 +606,12 @@ private fun IntervalTooltip(block: DisplayInterval, axis: TimelineAxis, now: Ins
             .padding(horizontal = 10.dp, vertical = 6.dp)
     ) {
         Text(
-            block.interval.tags.joinToString(", ").ifEmpty { "No tags" },
+            block.interval.tags.joinToString(", ").ifEmpty { texts.common.noTags },
             style = MaterialTheme.typography.labelLarge,
             color = colors.textPrimary
         )
         Text(
-            "${timeOfDay(block.startTime, axis.tz)} – ${if (block.interval.isActive && now < axis.end) "now" else endOfDay(block.endTime, block.startTime, axis.tz)}  " +
+            "${timeOfDay(block.startTime, axis.tz)} – ${if (block.interval.isActive && now < axis.end) texts.common.now else endOfDay(block.endTime, block.startTime, axis.tz)}  " +
                 formatDurationCompact(block.endTime - block.startTime),
             style = TimewTypography.monospace,
             color = colors.textPrimary
@@ -624,6 +626,7 @@ private fun IntervalTooltip(block: DisplayInterval, axis: TimelineAxis, now: Ins
 @Composable
 private fun DragTimes(interval: Interval, center: (width: Float) -> Float) {
     val colors = LocalTimewColors.current
+    val texts = LocalTexts.current
     Surface(
         shape = RoundedCornerShape(6.dp),
         color = colors.textPrimary,
@@ -635,7 +638,7 @@ private fun DragTimes(interval: Interval, center: (width: Float) -> Float) {
             }
         }
     ) {
-        val end = interval.end?.let { formatInstantToTime(it) } ?: "now"
+        val end = interval.end?.let { formatInstantToTime(it) } ?: texts.common.now
         Text(
             text = "${formatInstantToTime(interval.start)} – $end  ${formatDurationCompact(interval.duration)}",
             style = TimewTypography.monospace,
@@ -730,6 +733,7 @@ private fun WeekRow(
     blocks: @Composable () -> Unit
 ) {
     val colors = LocalTimewColors.current
+    val texts = LocalTexts.current
     val interactionSource = remember { MutableInteractionSource() }
     val focused by interactionSource.collectIsFocusedAsState()
     val hovered by interactionSource.collectIsHoveredAsState()
@@ -741,31 +745,31 @@ private fun WeekRow(
             .focusRing(focused)
             .pointerHoverIcon(PointerIcon.Hand)
             .clickable(
-                interactionSource, LocalIndication.current, role = Role.Button, onClickLabel = "Open day", onClick = onClick
+                interactionSource, LocalIndication.current, role = Role.Button, onClickLabel = texts.timeline.openDay, onClick = onClick
             )
             .padding(vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column(Modifier.width(WeekDayWidth).padding(start = 8.dp)) {
             Text(
-                formatDay(day, day.year), // the week above has the year
+                formatDay(day, texts, day.year), // the week above has the year
                 style = MaterialTheme.typography.titleMedium,
                 color = colors.textPrimary,
                 textDecoration = if (hovered) TextDecoration.Underline else null,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
-            if (day == today) Text("Today", style = MaterialTheme.typography.labelSmall, color = colors.accentText)
+            if (day == today) Text(texts.common.today, style = MaterialTheme.typography.labelSmall, color = colors.accentText)
         }
         Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.CenterStart) {
             blocks()
             if (empty != null) {
                 Row(Modifier.padding(horizontal = 8.dp).background(colors.bgTertiary).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     if (empty.isMissing) {
-                        Icon(TimewIcons.Warning, "Counts as missing", tint = colors.warning, modifier = Modifier.padding(end = 6.dp).size(16.dp))
+                        Icon(TimewIcons.Warning, texts.days.countsAsMissing, tint = colors.warning, modifier = Modifier.padding(end = 6.dp).size(16.dp))
                     }
                     Text(
-                        empty.name(LocalTexts.current),
+                        empty.name(texts),
                         style = MaterialTheme.typography.bodyMedium,
                         color = if (empty.isMissing) colors.warning else colors.textSecondary,
                         maxLines = 1,

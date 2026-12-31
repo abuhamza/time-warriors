@@ -16,6 +16,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.timewgui.ui.theme.LocalTexts
 import com.timewgui.ui.theme.LocalTimewColors
 import com.timewgui.ui.theme.TimewDimensions
 
@@ -37,6 +38,7 @@ fun TopBar(
     buttonModifier: Modifier = Modifier
 ) {
     val colors = LocalTimewColors.current
+    val texts = LocalTexts.current
     val unknown = loadFailed && !isTimerRunning
     val showStopping = rememberIsSlow(isStopping)
     val showLoading = rememberIsSlow(isLoading)
@@ -56,10 +58,10 @@ fun TopBar(
         }
         Text(
             text = when {
-                isLoading -> if (showLoading) "Loading…" else ""
-                unknown -> "The timer couldn't be loaded"
-                !isTimerRunning -> "No timer running"
-                else -> activeTags.joinToString(", ").ifEmpty { "No tags" } + if (loadFailed) " (may be out of date)" else ""
+                isLoading -> if (showLoading) texts.common.loading else ""
+                unknown -> texts.timer.notLoaded
+                !isTimerRunning -> texts.timer.noneRunning
+                else -> activeTags.joinToString(", ").ifEmpty { texts.common.noTags }.let { if (loadFailed) texts.timer.maybeOutdated(it) else it }
             },
             style = MaterialTheme.typography.bodyLarge,
             color = colors.textOnCardSecondary,
@@ -70,10 +72,10 @@ fun TopBar(
         // One button for all states, so that it keeps the focus
         TimewButton(
             text = when {
-                unknown -> "Try again"
-                showStopping -> "Stopping\u2026"
-                isTimerRunning -> "Stop timer"
-                else -> "Start timer"
+                unknown -> texts.common.tryAgain
+                showStopping -> texts.timer.stopping
+                isTimerRunning -> texts.common.stopTimer
+                else -> texts.common.startTimer
             },
             onClick = if (unknown) onRetry else if (isTimerRunning) onStopClick else onStartClick,
             modifier = buttonModifier,

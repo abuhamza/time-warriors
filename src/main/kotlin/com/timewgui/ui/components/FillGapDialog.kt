@@ -24,6 +24,9 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.unit.dp
 import com.timewgui.domain.cli.TimewException
 import com.timewgui.domain.model.Interval
+import com.timewgui.domain.text.Phrase
+import com.timewgui.domain.text.asPhrase
+import com.timewgui.ui.theme.LocalTexts
 import com.timewgui.ui.theme.LocalTimewColors
 import com.timewgui.ui.theme.TimewTypography
 import kotlinx.coroutines.launch
@@ -45,11 +48,12 @@ fun FillGapDialog(
     onConfirm: suspend (start: Instant, end: Instant, tags: List<String>) -> Result<Unit>,
     onDismiss: () -> Unit
 ) {
+    val texts = LocalTexts.current
     var startText by remember { mutableStateOf(gap.start?.let(::formatInstantToTime).orEmpty()) }
     var endText by remember { mutableStateOf(gap.end?.let(::formatInstantToTime).orEmpty()) }
     var tags by remember { mutableStateOf(emptyList<String>()) }
     var pendingTag by remember { mutableStateOf("") }
-    var failure by remember { mutableStateOf<String?>(null) }
+    var failure by remember { mutableStateOf<Phrase?>(null) }
     var saving by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val startFocus = remember { FocusRequester() }
@@ -67,7 +71,7 @@ fun FillGapDialog(
             // A tag that was typed but not confirmed with Enter counts too
             onConfirm(start, end, (tags + pendingTag.trim()).filter { it.isNotEmpty() }.distinct())
                 .onSuccess { onDismiss() }
-                .onFailure { failure = it.shortMessage() }
+                .onFailure { failure = it.shortPhrase() }
             saving = false
         }
     }
@@ -75,8 +79,8 @@ fun FillGapDialog(
     LaunchedEffect(Unit) { if (!hasTimes) startFocus.requestFocus() }
     LaunchedEffect(startText, endText, tags, pendingTag) { failure = null }
     TimewDialog(
-        title = "Add interval",
-        confirmText = "Add",
+        title = texts.timeline.addInterval,
+        confirmText = texts.interval.add,
         confirmEnabled = times.isValid && !saving,
         onConfirm = ::confirm,
         onDismiss = onDismiss
@@ -101,7 +105,7 @@ fun FillGapDialog(
                 onSubmit = ::confirm,
                 requestFocus = hasTimes
             )
-            failure?.let { FailureText(it) }
+            failure?.let { FailureText(it.say(texts)) }
         }
     }
 }
@@ -109,6 +113,7 @@ fun FillGapDialog(
 /** How long the entered times are. Keeps its line while they can't be read. */
 @Composable
 internal fun DurationLine(times: EnteredTimes) {
+    val texts = LocalTexts.current
     val start = times.start
     val length = when {
         !times.isValid || start == null -> "–"
@@ -116,7 +121,7 @@ internal fun DurationLine(times: EnteredTimes) {
     }
     val colors = LocalTimewColors.current
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("Duration", style = MaterialTheme.typography.bodyMedium, color = colors.textSecondary, modifier = Modifier.alignByBaseline())
+        Text(texts.interval.duration, style = MaterialTheme.typography.bodyMedium, color = colors.textSecondary, modifier = Modifier.alignByBaseline())
         Text(length, style = TimewTypography.monospace, color = colors.textPrimary, modifier = Modifier.alignByBaseline())
     }
 }
@@ -142,5 +147,7 @@ internal fun FailureText(message: String) {
 }
 
 /** What timew itself said, without the command it was asked to run. */
-internal fun Throwable.shortMessage(): String =
-    (this as? TimewException)?.output?.takeIf { it.isNotBlank() } ?: message ?: "Timewarrior refused this change."
+internal fun Throwable.shortPhrase(): Phrase {
+    val output = (this as? TimewException)?.output?.takeIf { it.isNotBlank() } ?: return asPhrase { it.errors.refused }
+    return Phrase { output }
+}

@@ -28,18 +28,19 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.timewgui.domain.model.Task
+import com.timewgui.domain.text.Phrase
+import com.timewgui.domain.text.asPhrase
 import com.timewgui.ui.components.ListCheckRow
 import com.timewgui.ui.components.TableSheet
 import com.timewgui.ui.components.TimewButton
 import com.timewgui.ui.components.TimewDialog
 import com.timewgui.ui.components.requestSoon
+import com.timewgui.ui.theme.LocalTexts
 import com.timewgui.ui.theme.LocalTimewColors
 import com.timewgui.viewmodel.TaskViewModel
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.datetime.LocalDate
-
-private const val ADD_LABEL = "Add a task for today"
 
 /** The field for a new task. It lives outside the list, so that scrolling doesn't lose what was typed. */
 @Stable
@@ -47,7 +48,7 @@ internal class QuickAdd(private val taskViewModel: TaskViewModel, private val sc
     val focus = FocusRequester()
     var text by mutableStateOf("")
         private set
-    var failure by mutableStateOf<String?>(null)
+    var failure by mutableStateOf<Phrase?>(null)
         private set
     private var isSaving = false
 
@@ -69,7 +70,7 @@ internal class QuickAdd(private val taskViewModel: TaskViewModel, private val sc
             try {
                 taskViewModel.createTask(submitted.trim(), tags, planned = today)
                     .onSuccess { if (text == submitted) text = "" }
-                    .onFailure { failure = it.message ?: "The task couldn't be saved." }
+                    .onFailure { failure = it.asPhrase { texts -> texts.errors.taskNotSaved } }
             } finally {
                 isSaving = false
             }
@@ -91,7 +92,7 @@ internal fun LazyListScope.todayList(
 ) {
     item(key = "tasks for today") {
         Text(
-            "Tasks for today",
+            LocalTexts.current.today.title,
             style = MaterialTheme.typography.titleMedium,
             color = LocalTimewColors.current.textPrimary,
             modifier = Modifier.padding(start = 20.dp, bottom = 8.dp).semantics { heading() }
@@ -103,7 +104,7 @@ internal fun LazyListScope.todayList(
     if (tasks.isEmpty()) item(key = "nothing planned") {
         TableSheet(first = left.isEmpty(), last = false) {
             Text(
-                "Nothing planned yet. What do you want to get done today?",
+                LocalTexts.current.today.nothingPlanned,
                 style = MaterialTheme.typography.bodyMedium,
                 color = LocalTimewColors.current.textOnCardSecondary,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
@@ -119,13 +120,13 @@ internal fun LazyListScope.todayList(
                 CompactField(
                     value = quickAdd.text,
                     onValueChange = quickAdd::type,
-                    label = ADD_LABEL,
-                    placeholder = ADD_LABEL,
-                    error = quickAdd.failure,
+                    label = LocalTexts.current.today.addTask,
+                    placeholder = LocalTexts.current.today.addTask,
+                    error = quickAdd.failure?.say(LocalTexts.current),
                     onEnter = { quickAdd.submit(defaultTags, host.today) },
                     modifier = Modifier.fillMaxWidth().focusRequester(quickAdd.focus)
                 )
-                quickAdd.failure?.let { SettingError(it, Modifier.padding(top = 4.dp)) }
+                quickAdd.failure?.let { SettingError(it.say(LocalTexts.current), Modifier.padding(top = 4.dp)) }
             }
         }
     }
@@ -134,6 +135,7 @@ internal fun LazyListScope.todayList(
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun LeftRow(count: Int, onAdd: () -> Unit, onChoose: () -> Unit, onDismiss: () -> Unit) {
+    val texts = LocalTexts.current
     FlowRow(
         modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 12.dp, top = 6.dp, bottom = 6.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -141,30 +143,31 @@ private fun LeftRow(count: Int, onAdd: () -> Unit, onChoose: () -> Unit, onDismi
         itemVerticalAlignment = Alignment.CenterVertically
     ) {
         Text(
-            if (count == 1) "1 task left from earlier" else "$count tasks left from earlier",
+            texts.today.left(count),
             style = MaterialTheme.typography.bodyMedium,
             color = LocalTimewColors.current.textOnCardPrimary,
             modifier = Modifier.weight(1f)
         )
-        TimewButton(if (count == 1) "Add to today" else "Add all", onAdd)
-        if (count > 1) TimewButton("Choose…", onChoose)
-        TimewButton("Dismiss", onDismiss)
+        TimewButton(if (count == 1) texts.today.addOne else texts.today.addAll, onAdd)
+        if (count > 1) TimewButton(texts.today.choose, onChoose)
+        TimewButton(texts.common.dismiss, onDismiss)
     }
 }
 
 /** Lets the user pick which of the [tasks] left from earlier to plan for today. All are ticked at first. */
 @Composable
 internal fun LeftTasksDialog(tasks: List<Task>, onConfirm: (chosen: Set<String>) -> Unit, onDismiss: () -> Unit) {
+    val texts = LocalTexts.current
     var skipped by remember { mutableStateOf(emptySet<String>()) }
     val chosen = tasks.map { it.id }.toSet() - skipped
     TimewDialog(
-        title = "Left from earlier",
-        confirmText = if (chosen.isEmpty()) "Add none" else "Add ${chosen.size} to today",
+        title = texts.today.chooseTitle,
+        confirmText = if (chosen.isEmpty()) texts.today.addNone else texts.today.addChosen(chosen.size),
         onConfirm = { onConfirm(chosen) },
         onDismiss = onDismiss
     ) {
         Text(
-            "Tick what you want to do today. The others stay on the Tasks screen, and you won't be asked about them again.",
+            texts.today.chooseHint,
             style = MaterialTheme.typography.bodyMedium,
             color = LocalTimewColors.current.textSecondary
         )

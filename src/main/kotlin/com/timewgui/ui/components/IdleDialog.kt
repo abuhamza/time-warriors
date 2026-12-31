@@ -30,6 +30,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import com.timewgui.ui.theme.LocalTexts
 import com.timewgui.ui.theme.LocalTimewColors
 import kotlin.time.Duration.Companion.minutes
 
@@ -43,6 +44,7 @@ fun IdleDialog(
     onStopTimer: () -> Unit
 ) {
     val colors = LocalTimewColors.current
+    val texts = LocalTexts.current
     // The text gets the focus, not a button: the user may be typing when the window appears. Screen readers read it out.
     val focus = remember { FocusRequester() }
     var focused by remember { mutableStateOf(false) }
@@ -70,13 +72,13 @@ fun IdleDialog(
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Text(
-                text = "You were away for ${formatDurationCompact(idleDurationMinutes.minutes)}",
+                text = texts.timer.awayFor(formatDurationCompact(idleDurationMinutes.minutes)),
                 style = MaterialTheme.typography.headlineMedium,
                 color = colors.textPrimary,
                 modifier = Modifier.semantics { heading() }
             )
             Text(
-                text = "The timer kept running. \u201CKeep tracking\u201D counts the time away. \u201CPause & resume\u201D and \u201CStop timer\u201D take it out.",
+                text = texts.timer.awayExplanation,
                 style = MaterialTheme.typography.bodyMedium,
                 color = colors.textSecondary
             )
@@ -86,9 +88,9 @@ fun IdleDialog(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            TimewButton("Keep tracking", onClick = onKeepTracking, kind = ButtonKind.PRIMARY)
-            TimewButton("Pause & resume", onClick = onPauseAndResume)
-            TimewButton("Stop timer", onClick = onStopTimer)
+            TimewButton(texts.timer.keepTracking, onClick = onKeepTracking, kind = ButtonKind.PRIMARY)
+            TimewButton(texts.timer.pauseAndResume, onClick = onPauseAndResume)
+            TimewButton(texts.common.stopTimer, onClick = onStopTimer)
         }
     }
 }
