@@ -35,7 +35,7 @@ dependencies {
     implementation("io.github.vinceglb:filekit-dialogs-jvm:0.17.1")
 
     testImplementation(kotlin("test"))
-    testImplementation("io.mockk:mockk:1.13.16")
+    testImplementation("io.mockk:mockk:1.14.13")
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.11.0")
     testImplementation("io.modelcontextprotocol:kotlin-sdk-client:0.17.0")
     testImplementation("io.modelcontextprotocol:kotlin-sdk-testing:0.17.0")
