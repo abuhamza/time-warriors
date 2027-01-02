@@ -30,7 +30,7 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-datetime-jvm:0.9.1")
     implementation("org.apache.pdfbox:pdfbox:2.0.37")
     implementation("net.java.dev.jna:jna:5.19.1")
-    implementation("io.modelcontextprotocol:kotlin-sdk-server:0.17.0")
+    implementation("io.modelcontextprotocol:kotlin-sdk-server:0.17.1")
     // The system's own dialog to choose a folder, which Java only has on macOS
     implementation("io.github.vinceglb:filekit-dialogs-jvm:0.17.1")
 
