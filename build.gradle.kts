@@ -28,7 +28,7 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-swing:1.11.0")
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.13.0")
     implementation("org.jetbrains.kotlinx:kotlinx-datetime-jvm:0.9.1")
-    implementation("org.apache.pdfbox:pdfbox:2.0.37")
+    implementation("org.apache.pdfbox:pdfbox:3.0.8")
     implementation("net.java.dev.jna:jna:5.19.1")
     implementation("io.modelcontextprotocol:kotlin-sdk-server:0.17.0")
     // The system's own dialog to choose a folder, which Java only has on macOS
